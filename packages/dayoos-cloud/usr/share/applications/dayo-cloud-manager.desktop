@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Cloud Manager
+GenericName=Cloud & Device Synchronization
+Comment=Dayo ID account, device sync, cloud backup, LAN sharing and remote-access policy (optional, off by default)
+Exec=dayo-cloud-manager
+Icon=dayoos-cloud
+Terminal=false
+Categories=System;Network;
+Keywords=cloud;sync;account;backup;sharing;devices;
+StartupNotify=true

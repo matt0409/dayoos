@@ -17,6 +17,25 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 21 — Cloud Ecosystem & Device Synchronization)
+
+- Optional cloud layer (`dayoos-cloud`): Dayo ID OIDC client
+  (discovery, Authorization Code + PKCE S256, userinfo,
+  revocation; Secret-Service or memory-only tokens; no
+  Dayo-operated backend exists or is implied), local device
+  registry, LocalFolder + WebDAV providers (S3/Google/
+  OneDrive documented, not implemented), three-way file-sync
+  engine with preserved conflicts + offline queue, settings
+  sync (preview → confirm → backup → apply), Phase 6
+  verification-gated cloud backup upload, paired LAN sharing
+  (discovery, 6-digit codes, SHA-256 verification, path
+  sanitisation), clipboard sensitive-content classifier,
+  policy-first remote access (off, audited, no listener),
+  Dayo Cloud Manager GUI. Everything off/unconfigured by
+  default; OS fully functional offline.
+- ISO: `dayoos-cloud` added to both package lists (SBOM
+  trixie 120 / resolute 119 components).
+
 ### Added (Phase 17 — Dayo AI)
 
 - Native AI assistant (`dayoos-ai`): chat window + settings

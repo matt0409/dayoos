@@ -1,0 +1,10 @@
+dayoos-cloud (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Cloud (Phase 21): OIDC Dayo ID client
+    (PKCE, Secret-Service tokens, no operated backend),
+    local + WebDAV providers, three-way sync engine with
+    conflict preservation and offline queue, settings sync
+    preview/apply, Phase 6 backup upload gating, paired LAN
+    sharing with hash verification, clipboard classifier,
+    remote-access policy + audit, Cloud Manager GUI.
+    All features off/unconfigured by default.
