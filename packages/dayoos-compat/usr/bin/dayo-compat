@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Dayo Universal Runtime Manager — command line.
+
+Detection is honest: a runtime shows as installed only when its binary
+exists and answers.  Installers (.exe/.msi/.apk/.AppImage/.deb) are never
+executed without explicit confirmation (--yes, or an interactive prompt
+after the relevant warning).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_compat import engine as eng  # noqa: E402
+
+
+def interactive():
+    return sys.stdin.isatty()
+
+
+def confirm_or_raise(args, prompt, warning=None):
+    if getattr(args, "yes", False):
+        return True
+    if warning:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    if not interactive():
+        raise eng.ConfirmationRequired(
+            "Confirmation required but stdin is not interactive. "
+            "Re-run with --yes after reviewing the warnings printed above.")
+    answer = input(f"{prompt} [y/N] ").strip().lower()
+    return answer in ("y", "yes")
+
+
+def show_checks(status):
+    health = status["health"]
+    installed = status["installed"]
+    state = "INSTALLED" if installed else "not installed"
+    print(f"{status['label']}: {state}"
+          + (f" — {status['version']}" if status.get("version") else "")
+          + f"  [health: {health}]")
+    for c in status["checks"]:
+        print(f"  [{c['level'].upper()}] {c['name']}: {c['detail']}")
+    print(f"  storage managed by Dayo: {status['storage_bytes']} bytes")
+    if status.get("warning"):
+        print(f"  WARNING: {status['warning']}")
+    if status.get("gapps_note"):
+        print(f"  NOTE: {status['gapps_note']}")
+    if status.get("experimental"):
+        print(f"  {status['experimental_label']}")
+
+
+def cmd_status(args):
+    if args.runtime:
+        statuses = [eng.runtime_status(args.runtime)]
+    else:
+        statuses = eng.all_statuses()
+    if args.json:
+        print(json.dumps(statuses, indent=2, ensure_ascii=False, default=str))
+        return 0
+    for st in statuses:
+        show_checks(st)
+        print()
+    return 0
+
+
+def cmd_linux(args):
+    action = args.action
+    if action == "list":
+        apps = eng.flatpak_list()
+        if args.json:
+            print(json.dumps(apps, indent=2))
+        elif not apps:
+            print("No Flatpak apps installed (or flatpak has no apps registered).")
+        else:
+            for a in apps:
+                print(f"{a['id']}\t{a['name']}\t{a.get('version') or ''}")
+        return 0
+    if action == "updates":
+        data = eng.runtime_updates(eng.LINUX)
+        print(json.dumps(data, indent=2) if args.json else
+              (f"{len(data['flatpak'])} Flatpak update(s) available."
+               if data["flatpak"] else "No Flatpak updates reported."))
+        return 0
+    if action == "install":
+        ok = confirm_or_raise(args, f"Install Flatpak app {args.app}?")
+        if not ok:
+            print("Aborted; nothing installed.")
+            return 1
+        print(json.dumps(eng.flatpak_install(args.app, confirm=True),
+                         indent=2, default=str))
+        return 0
+    if action == "remove":
+        ok = confirm_or_raise(args, f"Remove Flatpak app {args.app}?")
+        if not ok:
+            print("Aborted; nothing removed.")
+            return 1
+        print(json.dumps(eng.flatpak_remove(args.app, confirm=True), indent=2))
+        return 0
+    if action == "update":
+        ok = confirm_or_raise(args, "Update all Flatpak apps/runtimes?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.flatpak_update(confirm=True), indent=2, default=str))
+        return 0
+    if action == "repair":
+        ok = confirm_or_raise(args, "Run `flatpak repair`?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.flatpak_repair(confirm=True), indent=2, default=str))
+        return 0
+    if action == "deb-info":
+        info = eng.deb_info(args.file)
+        ok, msg = eng.deb_arch_supported(info)
+        info["architecture_supported"] = ok
+        info["architecture_note"] = msg
+        if args.json:
+            print(json.dumps(info, indent=2))
+        else:
+            for key in ("package", "version", "architecture", "description"):
+                if info.get(key):
+                    print(f"{key}: {info[key]}")
+            print(f"architecture: {msg}")
+        return 0 if ok else 1
+    if action == "install-deb":
+        ok = confirm_or_raise(
+            args, f"Install DEB package {args.file} system-wide (admin)?")
+        if not ok:
+            print("Aborted; nothing installed.")
+            return 1
+        print(json.dumps(eng.deb_install(args.file, confirm=True),
+                         indent=2, default=str))
+        return 0
+    if action == "appimage-info":
+        info = eng.appimage_info(args.file)
+        print(json.dumps(info, indent=2) if args.json else
+              f"AppImage: {info['is_appimage']}  ELF: {info['is_elf']}  "
+              f"FUSE: {info['fuse_available']}"
+              + (f"\nNote: {info['note']}" if info.get("note") else ""))
+        return 0 if info["is_appimage"] else 1
+    if action == "appimage-integrate":
+        ok = confirm_or_raise(args, f"Integrate AppImage {args.file}?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.appimage_integrate(args.file, confirm=True),
+                         indent=2, default=str))
+        return 0
+    if action == "appimage-launch":
+        ok = confirm_or_raise(args, f"Run AppImage {args.file}?", warning=
+                              "AppImages run with your user privileges. "
+                              "Only run files from sources you trust.")
+        if not ok:
+            print("Aborted; nothing executed.")
+            return 1
+        print(json.dumps(eng.appimage_launch(args.file, confirm=True), indent=2))
+        return 0
+    return 1
+
+
+def cmd_windows(args):
+    action = args.action
+    if action == "status":
+        st = eng.windows_status()
+        if args.json:
+            print(json.dumps(st, indent=2, default=str))
+        else:
+            show_checks(st)
+            for p in st["prefixes"]:
+                print(f"  prefix {p['name']} ({p['profile']}, "
+                      f"{'valid' if p['valid'] else 'INVALID'}, "
+                      f"{p['size_bytes']} bytes) -> {p['path']}")
+        return 0
+    if action == "prefixes":
+        prefixes = eng.list_wine_prefixes()
+        if args.json:
+            print(json.dumps(prefixes, indent=2))
+        else:
+            for p in prefixes:
+                print(f"{p['name']}\t{p['profile']}\t{p['path']}")
+            if not prefixes:
+                print("No Wine prefixes yet.")
+        return 0
+    if action == "create-prefix":
+        ok = confirm_or_raise(args, f"Create Wine prefix '{args.name}' "
+                                     f"(profile {args.profile})?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.create_wine_prefix(args.name, args.profile,
+                                                 confirm=True),
+                         indent=2, default=str))
+        return 0
+    if action == "run-installer":
+        ok = confirm_or_raise(
+            args, f"Run installer {args.installer} in prefix {args.prefix}?",
+            warning=eng.WINDOWS_WARNING)
+        if not ok:
+            print("Aborted; the installer was NOT executed.")
+            return 1
+        print(json.dumps(eng.wine_run_installer(args.prefix, args.installer,
+                                                 confirm=True),
+                         indent=2, default=str))
+        return 0
+    if action == "launch":
+        ok = confirm_or_raise(args, f"Launch {args.target} in prefix "
+                                     f"{args.prefix}?",
+                              warning=eng.WINDOWS_WARNING)
+        if not ok:
+            print("Aborted; nothing launched.")
+            return 1
+        print(json.dumps(eng.wine_launch(args.prefix, args.target,
+                                         confirm=True), indent=2, default=str))
+        return 0
+    if action == "delete-prefix":
+        ok = confirm_or_raise(args, f"Delete Wine prefix '{args.prefix}' and "
+                                     "ALL of its data?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.wine_delete_prefix(args.prefix, confirm=True),
+                         indent=2))
+        return 0
+    if action == "repair":
+        ok = confirm_or_raise(args, f"Update prefix {args.prefix} "
+                                     "(wineboot -u)?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.wine_repair(args.prefix, confirm=True),
+                         indent=2, default=str))
+        return 0
+    return 1
+
+
+def cmd_android(args):
+    action = args.action
+    if action == "status":
+        st = eng.android_status()
+        if args.json:
+            print(json.dumps(st, indent=2, default=str))
+        else:
+            show_checks(st)
+            print(f"  containers status: {st['container_status'] or 'unavailable'}")
+        return 0
+    if action == "init":
+        warning = (eng.GAPPS_NOTE if not args.gapps else
+                   "You chose the GAPPS image yourself; Dayo does not bundle "
+                   "Google components and Waydroid downloads them directly.")
+        ok = confirm_or_raise(args, "Initialize Waydroid (downloads Android "
+                                     "images; admin rights required)?",
+                              warning=warning)
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.android_init(confirm=True, gapps=args.gapps),
+                         indent=2, default=str))
+        return 0
+    if action in ("start", "stop"):
+        ok = confirm_or_raise(args, f"{action.capitalize()} the Waydroid "
+                                     "container service (admin)?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.android_container(action, confirm=True), indent=2))
+        return 0
+    if action == "apps":
+        result = eng.android_apps()
+        print(result["raw"] or "(no output)")
+        return 0
+    if action == "install-apk":
+        ok = confirm_or_raise(args, f"Install APK {args.file} into Waydroid?",
+                              warning=eng.APK_WARNING)
+        if not ok:
+            print("Aborted; the APK was NOT installed.")
+            return 1
+        print(json.dumps(eng.android_install_apk(args.file, confirm=True),
+                         indent=2, default=str))
+        return 0
+    if action == "remove-app":
+        ok = confirm_or_raise(args, f"Remove Android app {args.package}?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(eng.android_remove_app(args.package, confirm=True),
+                         indent=2))
+        return 0
+    return 1
+
+
+def cmd_macos(args):
+    if args.action == "status":
+        st = eng.macos_status()
+        if args.json:
+            print(json.dumps(st, indent=2, default=str))
+        else:
+            show_checks(st)
+            print(f"  {st['licence_note']}")
+        return 0
+    if args.action == "file-info":
+        info = eng.macho_info(args.file)
+        print(json.dumps(info, indent=2) if args.json else
+              (f"Mach-O: {info['kind']}" if info["is_macho"] else
+               "Not a Mach-O binary (this file is not a macOS executable)."))
+        print(f"{eng.EXPERIMENTAL_LABEL}: identification only — Dayo does "
+              "not run this file automatically.", file=sys.stderr)
+        return 0 if info["is_macho"] else 1
+    return 1
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="dayo-compat",
+        description="Dayo Universal Runtime Manager (Linux / Windows-Wine / "
+                    "Android-Waydroid / macOS-Darling experimental).")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true")
+    common.add_argument("--yes", action="store_true",
+                        help="Confirm execution/installation explicitly "
+                             "(after reviewing printed warnings)")
+    sub = p.add_subparsers(dest="command")
+
+    s = sub.add_parser("status", parents=[common], help="Runtime dashboard (real detection)")
+    s.add_argument("--runtime", choices=list(eng.RUNTIMES))
+    s.set_defaults(func=cmd_status)
+
+    s = sub.add_parser("linux", parents=[common], help="Linux runtime (Flatpak/DEB/AppImage)")
+    s.add_argument("action", choices=["list", "updates", "install", "remove",
+                                      "update", "repair", "deb-info",
+                                      "install-deb", "appimage-info",
+                                      "appimage-integrate", "appimage-launch"])
+    s.add_argument("--app", help="Flatpak app id")
+    s.add_argument("--file", help="DEB/AppImage file path")
+    s.set_defaults(func=cmd_linux)
+
+    s = sub.add_parser("windows", parents=[common], help="Windows runtime (Wine prefixes)")
+    s.add_argument("action", choices=["status", "prefixes", "create-prefix",
+                                      "run-installer", "launch",
+                                      "delete-prefix", "repair"])
+    s.add_argument("--name", help="New prefix name")
+    s.add_argument("--prefix", help="Prefix name")
+    s.add_argument("--profile", choices=sorted(eng.WINE_PROFILES),
+                   default="default")
+    s.add_argument("--installer", help=".exe/.msi installer path")
+    s.add_argument("--target", help="Windows program path (.exe) to launch")
+    s.set_defaults(func=cmd_windows)
+
+    s = sub.add_parser("android", parents=[common], help="Android runtime (Waydroid)")
+    s.add_argument("action", choices=["status", "init", "start", "stop",
+                                      "apps", "install-apk", "remove-app"])
+    s.add_argument("--gapps", action="store_true",
+                   help="Use GAPPS image (user choice; not bundled by Dayo)")
+    s.add_argument("--file", help="APK path")
+    s.add_argument("--package", help="Android package id to remove")
+    s.set_defaults(func=cmd_android)
+
+    s = sub.add_parser("macos", parents=[common],
+                       help="macOS research module (Darling, experimental)")
+    s.add_argument("action", choices=["status", "file-info"])
+    s.add_argument("--file", help="File to identify as Mach-O or not")
+    s.set_defaults(func=cmd_macos)
+    return p
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.command:
+        parser.print_help()
+        return 2
+    try:
+        return args.func(args)
+    except eng.ConfirmationRequired as exc:
+        print(f"Confirmation required: {exc}", file=sys.stderr)
+        return 1
+    except eng.CompatError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,24 @@
+Source: dayoos-compat
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-compat
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), flatpak, dpkg-dev, util-linux, polkitd, python3-pyqt6
+Recommends: wine64
+Description: Dayo Universal Runtime Manager (compatibility engine)
+ Modular application-compatibility management for Dayo OS: native Linux
+ applications (repository packages, Flatpak, AppImage, DEB inspection with
+ architecture guards), Windows applications via isolated Wine prefixes
+ (default/desktop/gaming/legacy/custom profiles, confirmation-gated
+ installers), Android applications via Waydroid (kernel binder, Wayland
+ and GPU pre-flight checks; vanilla images only by default), and an
+ experimental macOS (Darling) identification module.
+ .
+ Runtimes are detected honestly: nothing is reported as working until its
+ binary is installed and verified. Wine/Waydroid/Darling themselves are
+ user-installed (see wine64 in Recommends); no proprietary payloads
+ (GAPPS, Steam, Windows/macOS/Android applications) are bundled.

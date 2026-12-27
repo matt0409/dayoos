@@ -1,0 +1,10 @@
+usr/bin/dayo-compat usr/bin
+usr/bin/dayo-universal-runtime-manager usr/bin
+usr/lib/python3/dist-packages/dayo_compat usr/lib/python3/dist-packages
+usr/share/applications/dayo-universal-runtime-manager.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayo-universal-runtime-manager.svg usr/share/icons/hicolor/scalable/apps
+usr/share/polkit-1/actions/org.dayoos.compat.policy usr/share/polkit-1/actions
+usr/share/kio/servicemenus/dayo-compat-deb.desktop usr/share/kio/servicemenus
+usr/share/kio/servicemenus/dayo-compat-windows.desktop usr/share/kio/servicemenus
+usr/share/kio/servicemenus/dayo-compat-apk.desktop usr/share/kio/servicemenus
+usr/share/doc/dayoos-compat/UNIVERSAL-RUNTIME.md usr/share/doc/dayoos-compat

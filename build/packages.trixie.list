@@ -11,6 +11,7 @@ dayoos-base
 dayoos-desktop
 dayoos-live
 dayoos-backup
+dayoos-compat
 
 # --- Kernel & boot ---
 linux-image-amd64

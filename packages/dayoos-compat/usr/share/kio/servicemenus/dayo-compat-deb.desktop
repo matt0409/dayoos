@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=application/vnd.debian.binary-package
+Actions=dayoCompatInspectDeb;
+
+[Desktop Action dayoCompatInspectDeb]
+Name=Inspect with Dayo Universal Runtime Manager…
+Icon=dayo-universal-runtime-manager
+Exec=dayo-universal-runtime-manager --deb %U

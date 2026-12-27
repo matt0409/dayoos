@@ -141,7 +141,12 @@ Ship Calamares config (branding, modules, user creation), remove `liveuser`
 add `plasma-systemmonitor`, branding assets (wallpaper/GRUB theme/logo).
 Verify install → reboot → desktop → Backup Manager on VM snapshots. ⚠️
 
-**Phase 9 — Universal Compatibility Manager (core).**
+**Phase 9 — Universal Compatibility Manager (core).** ✅ Implemented as
+`dayoos-compat` (engine/CLI/Qt GUI, detection-first; see
+`docs/DAYO-OS-PHASE7-COMPAT-REPORT.md`). Phases 10–12 below are delivered
+as v1 modules within it (Linux runtime complete; Wine prefix manager;
+Waydroid pre-flight + management; Darling research/identification only),
+pending VM/hardware verification.
 New native service + GUI shell (`dayo-compat`): per-runtime detection,
 install/configure/update, logs and troubleshooting — each runtime isolated
 (prefixes under `~/.local/share/dayoos/compat/<runtime>/`, own config/state).
