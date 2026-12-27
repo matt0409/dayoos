@@ -1,0 +1,12 @@
+Source: dayoos-live
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-live
+Architecture: all
+Description: DAYO OS dayoos-live meta-package
+ Meta-package pulling in the DAYO OS dayoos-live package set.
+Depends: ${misc:Depends}, calamares, live-boot, live-config, squashfs-tools, dayoos-base, dayoos-desktop

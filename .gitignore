@@ -1,0 +1,36 @@
+# Build output
+out/
+*.iso
+*.img
+*.squashfs
+*.tar.gz
+*.zip
+!tools/*.zip
+
+# Docker / build scratch
+.work/
+.cache/
+build/work/
+
+# Debian package build artifacts
+*.deb
+*.buildinfo
+*.changes
+*.dsc
+*.tar.xz
+packages/*/debian/.debhelper/
+packages/*/debian/files
+packages/*/obj*/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# Local secrets
+*.key
+*.asc
+.env
