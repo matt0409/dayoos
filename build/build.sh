@@ -132,6 +132,11 @@ done
 ls -lh "$WORK/efi-debs/" || true
 
 # ---------------------------------------------------------------- hooks
+# Release meta for in-chroot hooks (hooks cannot see $SRC inside the
+# chroot; hook 99-release-branding reads these, then removes them).
+mkdir -p "$ROOTFS/tmp/dayo-meta"
+cp "$SRC/VERSION" "$ROOTFS/tmp/dayo-meta/VERSION" 2>/dev/null || true
+cp "$SRC/build/build.conf" "$ROOTFS/tmp/dayo-meta/build.conf" 2>/dev/null || true
 log "Running chroot hooks…"
 for hook in "$SRC"/build/hooks/*.sh; do
     [ -f "$hook" ] || continue
@@ -198,6 +203,7 @@ manifest = {
     "version": "$VERSION",
     "build_id": "$BUILD_ID",
     "channel": "$CHANNEL",
+    "codename": "${DAYOOS_CODENAME:-Aurora}",
     "architecture": "$ARCH",
     "distro": "$DISTRO",
     "suite": "$SUITE",

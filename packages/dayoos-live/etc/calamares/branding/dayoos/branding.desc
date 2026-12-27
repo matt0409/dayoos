@@ -5,10 +5,11 @@ componentName: dayoos
 welcomeStyleCalamares: true
 welcomeStyles: [ "Dayo OS" ]
 productName: Dayo OS
+logo: logo.png
 shortProductName: Dayo OS
 version: "1.0.0"
 shortVersion: "1.0"
-versionedName: "Dayo OS 1.0"
+versionedName: "Dayo OS 1.0 \"Aurora\""
 bootloaderEntryName: "Dayo OS"
 productUrl: https://github.com/matt0409/dayoos
 supportUrl: https://github.com/matt0409/dayoos/issues

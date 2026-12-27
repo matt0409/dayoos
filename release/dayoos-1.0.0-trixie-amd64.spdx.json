@@ -1,0 +1,2703 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "dayoos-1.0.0-trixie-amd64",
+  "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-trixie-amd64-a64cd059-9533-53dd-9d6f-359b677ebe12",
+  "creationInfo": {
+    "created": "2026-12-27T00:00:00Z",
+    "creators": [
+      "Tool: dayoos-make-sbom (tools/make_sbom.py)",
+      "Organization: DAYO OS Project"
+    ],
+    "comment": "Inventory source: build package list build/packages.trixie.list (versions NOASSERTION). Licensing for non-Dayo components is NOASSERTION here; authoritative copyright/license files ship in the image under /usr/share/doc/*/copyright."
+  },
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-dayo-root",
+      "name": "dayoos-1.0.0",
+      "versionInfo": "1.0.0",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "comment": "Dayo OS 1.0.0 \"Aurora\" (development) root package for trixie/amd64. Source of inventory: build package list build/packages.trixie.list (versions NOASSERTION)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-7zip",
+      "name": "7zip",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/7zip@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/7zip/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-alsa-utils",
+      "name": "alsa-utils",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/alsa-utils@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/alsa-utils/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-amd64-microcode",
+      "name": "amd64-microcode",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/amd64-microcode@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/amd64-microcode/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-apparmor",
+      "name": "apparmor",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/apparmor@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/apparmor/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-ark",
+      "name": "ark",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/ark@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/ark/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-bash-completion",
+      "name": "bash-completion",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/bash-completion@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/bash-completion/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-blueman",
+      "name": "blueman",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/blueman@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/blueman/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-bluez",
+      "name": "bluez",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/bluez@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/bluez/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-breeze-icon-theme",
+      "name": "breeze-icon-theme",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/breeze-icon-theme@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/breeze-icon-theme/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-breeze-theme",
+      "name": "breeze-theme",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/breeze-theme@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/breeze-theme/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-btrfs-progs",
+      "name": "btrfs-progs",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/btrfs-progs@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/btrfs-progs/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-calamares",
+      "name": "calamares",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/calamares@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/calamares/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-clamav",
+      "name": "clamav",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/clamav@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/clamav/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-clamav-freshclam",
+      "name": "clamav-freshclam",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/clamav-freshclam@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/clamav-freshclam/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-console-setup",
+      "name": "console-setup",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/console-setup@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/console-setup/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-cryptsetup",
+      "name": "cryptsetup",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/cryptsetup@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/cryptsetup/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-curl",
+      "name": "curl",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/curl@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/curl/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-appcenter",
+      "name": "dayoos-appcenter",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-appcenter@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-backup",
+      "name": "dayoos-backup",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-backup@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-base",
+      "name": "dayoos-base",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-base@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-compat",
+      "name": "dayoos-compat",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-compat@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-desktop",
+      "name": "dayoos-desktop",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-desktop@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-devices",
+      "name": "dayoos-devices",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-devices@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-installer",
+      "name": "dayoos-installer",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-installer@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-live",
+      "name": "dayoos-live",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-live@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-performance",
+      "name": "dayoos-performance",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-performance@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-security",
+      "name": "dayoos-security",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-security@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-updates",
+      "name": "dayoos-updates",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-updates@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dolphin",
+      "name": "dolphin",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dolphin@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/dolphin/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dosfstools",
+      "name": "dosfstools",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dosfstools@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/dosfstools/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dracut",
+      "name": "dracut",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dracut@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/dracut/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-e2fsprogs",
+      "name": "e2fsprogs",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/e2fsprogs@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/e2fsprogs/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firefox-esr",
+      "name": "firefox-esr",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firefox-esr@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firefox-esr/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-amd-graphics",
+      "name": "firmware-amd-graphics",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-amd-graphics@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-amd-graphics/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-atheros",
+      "name": "firmware-atheros",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-atheros@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-atheros/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-brcm80211",
+      "name": "firmware-brcm80211",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-brcm80211@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-brcm80211/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-intel-graphics",
+      "name": "firmware-intel-graphics",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-intel-graphics@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-intel-graphics/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-intel-misc",
+      "name": "firmware-intel-misc",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-intel-misc@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-intel-misc/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-iwlwifi",
+      "name": "firmware-iwlwifi",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-iwlwifi@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-iwlwifi/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-linux-free",
+      "name": "firmware-linux-free",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-linux-free@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-linux-free/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-mediatek",
+      "name": "firmware-mediatek",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-mediatek@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-mediatek/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-misc-nonfree",
+      "name": "firmware-misc-nonfree",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-misc-nonfree@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-misc-nonfree/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-nvidia-graphics",
+      "name": "firmware-nvidia-graphics",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-nvidia-graphics@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-nvidia-graphics/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-realtek",
+      "name": "firmware-realtek",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-realtek@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-realtek/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-firmware-sof-signed",
+      "name": "firmware-sof-signed",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/firmware-sof-signed@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/firmware-sof-signed/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-flatpak",
+      "name": "flatpak",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/flatpak@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/flatpak/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-fonts-dejavu-core",
+      "name": "fonts-dejavu-core",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/fonts-dejavu-core@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/fonts-dejavu-core/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-fonts-noto-cjk",
+      "name": "fonts-noto-cjk",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/fonts-noto-cjk@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/fonts-noto-cjk/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-fonts-noto-core",
+      "name": "fonts-noto-core",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/fonts-noto-core@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/fonts-noto-core/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-fwupd",
+      "name": "fwupd",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/fwupd@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/fwupd/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-gimp",
+      "name": "gimp",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/gimp@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/gimp/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-git",
+      "name": "git",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/git@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/git/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-grub-efi-amd64",
+      "name": "grub-efi-amd64",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/grub-efi-amd64@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/grub-efi-amd64/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-grub-efi-amd64-signed",
+      "name": "grub-efi-amd64-signed",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/grub-efi-amd64-signed@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/grub-efi-amd64-signed/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-grub-pc",
+      "name": "grub-pc",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/grub-pc@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/grub-pc/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-gwenview",
+      "name": "gwenview",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/gwenview@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/gwenview/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-htop",
+      "name": "htop",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/htop@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/htop/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-inkscape",
+      "name": "inkscape",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/inkscape@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/inkscape/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-intel-microcode",
+      "name": "intel-microcode",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/intel-microcode@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/intel-microcode/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-kate",
+      "name": "kate",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/kate@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/kate/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-kcalc",
+      "name": "kcalc",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/kcalc@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/kcalc/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-kde-config-screenlock",
+      "name": "kde-config-screenlock",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/kde-config-screenlock@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/kde-config-screenlock/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-kde-plasma-desktop",
+      "name": "kde-plasma-desktop",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/kde-plasma-desktop@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/kde-plasma-desktop/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-kdeconnect",
+      "name": "kdeconnect",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/kdeconnect@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/kdeconnect/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-keyboard-configuration",
+      "name": "keyboard-configuration",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/keyboard-configuration@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/keyboard-configuration/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-kfind",
+      "name": "kfind",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/kfind@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/kfind/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-khelpcenter",
+      "name": "khelpcenter",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/khelpcenter@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/khelpcenter/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-konsole",
+      "name": "konsole",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/konsole@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/konsole/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-libnotify-bin",
+      "name": "libnotify-bin",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/libnotify-bin@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/libnotify-bin/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-libreoffice-calc",
+      "name": "libreoffice-calc",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/libreoffice-calc@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/libreoffice-calc/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-libreoffice-impress",
+      "name": "libreoffice-impress",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/libreoffice-impress@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/libreoffice-impress/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-libreoffice-writer",
+      "name": "libreoffice-writer",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/libreoffice-writer@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/libreoffice-writer/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-linux-image-amd64",
+      "name": "linux-image-amd64",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/linux-image-amd64@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/linux-image-amd64/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-live-boot",
+      "name": "live-boot",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/live-boot@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/live-boot/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-live-config",
+      "name": "live-config",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/live-config@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/live-config/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-live-tools",
+      "name": "live-tools",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/live-tools@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/live-tools/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-lm-sensors",
+      "name": "lm-sensors",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/lm-sensors@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/lm-sensors/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-locales",
+      "name": "locales",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/locales@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/locales/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-mesa-utils",
+      "name": "mesa-utils",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/mesa-utils@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/mesa-utils/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-mokutil",
+      "name": "mokutil",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/mokutil@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/mokutil/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-network-manager",
+      "name": "network-manager",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/network-manager@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/network-manager/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-network-manager-gnome",
+      "name": "network-manager-gnome",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/network-manager-gnome@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/network-manager-gnome/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-nftables",
+      "name": "nftables",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/nftables@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/nftables/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-okular",
+      "name": "okular",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/okular@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/okular/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-openssh-client",
+      "name": "openssh-client",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/openssh-client@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/openssh-client/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-parted",
+      "name": "parted",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/parted@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/parted/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-pavucontrol",
+      "name": "pavucontrol",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/pavucontrol@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/pavucontrol/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-pciutils",
+      "name": "pciutils",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/pciutils@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/pciutils/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-pipewire",
+      "name": "pipewire",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/pipewire@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/pipewire/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-pipewire-pulse",
+      "name": "pipewire-pulse",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/pipewire-pulse@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/pipewire-pulse/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-plasma-desktop",
+      "name": "plasma-desktop",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/plasma-desktop@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/plasma-desktop/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-plasma-discover",
+      "name": "plasma-discover",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/plasma-discover@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/plasma-discover/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-plasma-nm",
+      "name": "plasma-nm",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/plasma-nm@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/plasma-nm/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-plasma-pa",
+      "name": "plasma-pa",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/plasma-pa@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/plasma-pa/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-plasma-systemmonitor",
+      "name": "plasma-systemmonitor",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/plasma-systemmonitor@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/plasma-systemmonitor/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-plymouth",
+      "name": "plymouth",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/plymouth@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/plymouth/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-power-profiles-daemon",
+      "name": "power-profiles-daemon",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/power-profiles-daemon@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/power-profiles-daemon/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-powerdevil",
+      "name": "powerdevil",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/powerdevil@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/powerdevil/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-pulseaudio-utils",
+      "name": "pulseaudio-utils",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/pulseaudio-utils@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/pulseaudio-utils/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-rsync",
+      "name": "rsync",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/rsync@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/rsync/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-sddm",
+      "name": "sddm",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/sddm@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/sddm/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-shim-signed",
+      "name": "shim-signed",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/shim-signed@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/shim-signed/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-smartmontools",
+      "name": "smartmontools",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/smartmontools@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/smartmontools/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-spectacle",
+      "name": "spectacle",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/spectacle@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/spectacle/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-squashfs-tools",
+      "name": "squashfs-tools",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/squashfs-tools@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/squashfs-tools/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-sudo",
+      "name": "sudo",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/sudo@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/sudo/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-sweeper",
+      "name": "sweeper",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/sweeper@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/sweeper/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-tzdata",
+      "name": "tzdata",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/tzdata@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/tzdata/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-unattended-upgrades",
+      "name": "unattended-upgrades",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/unattended-upgrades@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/unattended-upgrades/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-unzip",
+      "name": "unzip",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/unzip@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/unzip/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-usbutils",
+      "name": "usbutils",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/usbutils@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/usbutils/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-vlc",
+      "name": "vlc",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/vlc@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/vlc/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-wget",
+      "name": "wget",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/wget@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/wget/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-wireless-regdb",
+      "name": "wireless-regdb",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/wireless-regdb@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/wireless-regdb/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-wireplumber",
+      "name": "wireplumber",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/wireplumber@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/wireplumber/copyright in the image."
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-dayo-root"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-7zip"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-alsa-utils"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-amd64-microcode"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-apparmor"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-ark"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-bash-completion"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-blueman"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-bluez"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-breeze-icon-theme"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-breeze-theme"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-btrfs-progs"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-calamares"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-clamav"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-clamav-freshclam"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-console-setup"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-cryptsetup"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-curl"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-appcenter"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-backup"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-base"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-compat"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-desktop"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-devices"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-installer"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-live"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-performance"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-security"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-updates"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dolphin"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dosfstools"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dracut"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-e2fsprogs"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firefox-esr"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-amd-graphics"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-atheros"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-brcm80211"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-intel-graphics"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-intel-misc"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-iwlwifi"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-linux-free"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-mediatek"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-misc-nonfree"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-nvidia-graphics"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-realtek"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-firmware-sof-signed"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-flatpak"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-fonts-dejavu-core"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-fonts-noto-cjk"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-fonts-noto-core"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-fwupd"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-gimp"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-git"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-grub-efi-amd64"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-grub-efi-amd64-signed"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-grub-pc"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-gwenview"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-htop"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-inkscape"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-intel-microcode"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-kate"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-kcalc"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-kde-config-screenlock"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-kde-plasma-desktop"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-kdeconnect"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-keyboard-configuration"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-kfind"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-khelpcenter"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-konsole"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-libnotify-bin"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-libreoffice-calc"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-libreoffice-impress"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-libreoffice-writer"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-linux-image-amd64"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-live-boot"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-live-config"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-live-tools"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-lm-sensors"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-locales"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-mesa-utils"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-mokutil"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-network-manager"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-network-manager-gnome"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-nftables"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-okular"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-openssh-client"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-parted"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-pavucontrol"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-pciutils"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-pipewire"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-pipewire-pulse"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-plasma-desktop"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-plasma-discover"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-plasma-nm"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-plasma-pa"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-plasma-systemmonitor"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-plymouth"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-power-profiles-daemon"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-powerdevil"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-pulseaudio-utils"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-rsync"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-sddm"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-shim-signed"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-smartmontools"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-spectacle"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-squashfs-tools"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-sudo"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-sweeper"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-tzdata"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-unattended-upgrades"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-unzip"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-usbutils"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-vlc"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-wget"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-wireless-regdb"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-wireplumber"
+    }
+  ],
+  "documentDescribes": [
+    "SPDXRef-dayo-root"
+  ]
+}
