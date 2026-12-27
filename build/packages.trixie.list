@@ -16,6 +16,9 @@ dayoos-appcenter
 dayoos-devices
 dayoos-installer
 dayoos-updates
+dayoos-performance
+power-profiles-daemon
+mesa-utils
 
 # --- Kernel & boot ---
 linux-image-amd64

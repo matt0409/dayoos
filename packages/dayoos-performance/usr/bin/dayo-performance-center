@@ -1,0 +1,1030 @@
+#!/usr/bin/env python3
+"""Dayo Performance Center GUI (Phase 13).
+
+Native dashboard over the dayo_perf engine: live CPU/memory/GPU/
+storage/network/battery/thermal metrics from /proc and /sys, a
+guarded Startup & Services manager, power profiles, a review-first
+optimization catalog (every action explains what/why/risk/reversal),
+rule-based diagnostics, and repeatable benchmarks with before/after
+comparison. No fake scores: every number is measured.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QComboBox, QFormLayout, QGroupBox, QHBoxLayout,
+    QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QPlainTextEdit, QPushButton, QRadioButton, QButtonGroup,
+    QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout,
+    QWidget, QFileDialog,
+)
+
+from dayo_perf import engine as perf  # noqa: E402
+
+
+def fmt_bytes(n):
+    if n is None:
+        return "n/a"
+    value = float(n)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{value:.1f} TiB"
+
+
+def fmt_rate(bps):
+    return f"{fmt_bytes(bps)}/s"
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            result = self._func()
+        except perf.ProtectedError as exc:
+            self.failed.emit(f"Protected: {exc}")
+            return
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user
+            self.failed.emit(str(exc))
+            return
+        self.done.emit(result)
+
+
+class PerformanceCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Performance Center")
+        self.resize(980, 680)
+        self._workers = []
+        self._overview_timer = QTimer(self)
+        self._overview_timer.timeout.connect(self._refresh_overview)
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_overview(), "Overview")
+        tabs.addTab(self._build_cpu(), "CPU")
+        tabs.addTab(self._build_memory(), "Memory")
+        tabs.addTab(self._build_graphics_storage(), "Graphics & Storage")
+        tabs.addTab(self._build_network(), "Network")
+        tabs.addTab(self._build_battery(), "Battery & Thermal")
+        tabs.addTab(self._build_processes(), "Processes")
+        tabs.addTab(self._build_startup_services(),
+                    "Startup & Services")
+        tabs.addTab(self._build_profiles_optimize(),
+                    "Profiles & Optimize")
+        tabs.addTab(self._build_diagnostics_bench(),
+                    "Diagnostics & Benchmarks")
+        tabs.currentChanged.connect(self._on_tab_changed)
+        self.setCentralWidget(tabs)
+        self._tabs = tabs
+        self._refresh_overview()
+
+    # -- plumbing ----------------------------------------------------- #
+    def _run(self, func, on_done):
+        worker = Worker(func)
+        worker.done.connect(on_done)
+        worker.failed.connect(
+            lambda msg: QMessageBox.warning(self, "Performance Center",
+                                            msg))
+        worker.finished.connect(worker.deleteLater)
+        self._workers.append(worker)
+        worker.start()
+
+    def _on_tab_changed(self, index):
+        if self._tabs.widget(index) is self._overview_page:
+            self._overview_timer.start(5000)
+        else:
+            self._overview_timer.stop()
+
+    def _table(self, headers):
+        table = QTableWidget(0, len(headers))
+        table.setHorizontalHeaderLabels(headers)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows)
+        table.verticalHeader().setVisible(False)
+        return table
+
+    @staticmethod
+    def _fill(table, rows):
+        table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, value in enumerate(row):
+                table.setItem(r, c, QTableWidgetItem(str(value)))
+
+    def _confirm(self, text):
+        return QMessageBox.question(
+            self, "Confirm", text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No) \
+            == QMessageBox.StandardButton.Yes
+
+    # -- Overview ----------------------------------------------------- #
+    def _build_overview(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._overview_labels = {}
+        form = QFormLayout()
+        for key in ("cpu", "ram", "swap", "load", "freq", "temp",
+                    "battery", "gpu", "profile", "uptime"):
+            label = QLabel("—")
+            label.setWordWrap(True)
+            self._overview_labels[key] = label
+            form.addRow(key.replace("_", " ").title(), label)
+        layout.addLayout(form)
+        self._boot_text = QPlainTextEdit()
+        self._boot_text.setReadOnly(True)
+        self._boot_text.setPlaceholderText(
+            "Boot analysis appears after pressing the button below.")
+        layout.addWidget(self._boot_text, 1)
+        buttons = QHBoxLayout()
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_overview)
+        boot = QPushButton("Analyze boot (systemd-analyze)")
+        boot.clicked.connect(self._refresh_boot)
+        buttons.addWidget(refresh)
+        buttons.addWidget(boot)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+        self._overview_page = page
+        self._overview_timer.start(5000)
+        return page
+
+    def _refresh_overview(self):
+        def work():
+            return perf.overview()
+
+        def done(ov):
+            labels = self._overview_labels
+            cpu = ov["cpu_info"]
+            labels["cpu"].setText(
+                f"{cpu.get('model') or 'unknown'} "
+                f"({cpu.get('logical_cpus')} logical CPUs)")
+            mem = ov["memory"]
+            labels["ram"].setText(
+                f"{fmt_bytes(mem.get('used_bytes'))} / "
+                f"{fmt_bytes(mem.get('total_bytes'))} "
+                f"({mem.get('used_pct', 0):.1f}% used), "
+                f"{fmt_bytes(mem.get('available_bytes'))} available")
+            labels["swap"].setText(
+                f"{fmt_bytes(mem.get('swap_used_bytes'))} / "
+                f"{fmt_bytes(mem.get('swap_total_bytes'))} used "
+                f"({mem.get('swap_used_pct', 0):.1f}%)")
+            load = ov["load"]
+            labels["load"].setText(
+                f"{load['load1']:.2f} / {load['load5']:.2f} / "
+                f"{load['load15']:.2f} (1/5/15 min)")
+            freq = ov["cpu_freq"]
+            labels["freq"].setText(
+                f"~{freq['current_mhz_avg']:.0f} MHz (max "
+                f"{freq['max_mhz']:.0f} MHz), governors: "
+                f"{', '.join(freq['governors']) or '?'}"
+                if freq.get("current_mhz_avg")
+                else "not exposed by this platform")
+            temps = ov["temperatures"]
+            if temps:
+                hottest = max(temps, key=lambda t: t["celsius"])
+                labels["temp"].setText(
+                    f"{hottest['source']}/{hottest['label']}: "
+                    f"{hottest['celsius']:.0f}°C (hottest of "
+                    f"{len(temps)} sensors)")
+            else:
+                labels["temp"].setText("no sensors exposed")
+            bats = ov["battery"]["batteries"]
+            if bats:
+                b = bats[0]
+                health = (f", health {b['health_pct']:.0f}%"
+                          if b.get("health_pct") is not None else "")
+                labels["battery"].setText(
+                    f"{b.get('capacity_pct')}% ({b.get('status')})"
+                    f"{health}; AC: {ov['battery'].get('on_ac')}")
+            else:
+                labels["battery"].setText("none detected")
+            gpus = ov["gpus"]
+            if gpus:
+                g = gpus[0]
+                rend = (g.get("renderers") or {}).get("renderer")
+                labels["gpu"].setText(
+                    f"{g['vendor']} ({g.get('driver') or '?'}): "
+                    f"{rend or 'renderer unknown'}")
+            else:
+                labels["gpu"].setText("none detected via DRM sysfs")
+            labels["profile"].setText(
+                f"{ov.get('profile') or 'unavailable'} "
+                f"(recommended: "
+                f"{perf.recommended_profile(ov['battery'])})")
+            up = ov.get("uptime_seconds")
+            labels["uptime"].setText(
+                f"{up / 3600:.1f} h" if up else "unknown")
+
+        self._run(work, done)
+
+    def _refresh_boot(self):
+        def done(boot):
+            if not boot["available"]:
+                self._boot_text.setPlainText(
+                    f"Boot analysis unavailable: {boot['reason']}")
+                return
+            lines = ["Boot times:"]
+            for label, secs in boot["times_seconds"].items():
+                lines.append(f"  {label}: {secs:.2f}s")
+            lines.append("Slowest services:")
+            for slow in boot["slowest_services"]:
+                lines.append(f"  {slow['seconds']:6.2f}s  "
+                             f"{slow['service']}")
+            self._boot_text.setPlainText("\n".join(lines))
+
+        self._run(perf.boot_analysis, done)
+
+    # -- CPU ---------------------------------------------------------- #
+    def _build_cpu(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._cpu_value = QLabel("—")
+        self._cpu_value.setStyleSheet("font-size: 20px; font-weight: bold;")
+        layout.addWidget(self._cpu_value)
+        self._cpu_table = self._table(
+            ["Policy", "Current", "Max", "Governor", "Driver"])
+        layout.addWidget(self._cpu_table, 1)
+        refresh = QPushButton("Measure (1 s sample)")
+        refresh.clicked.connect(self._refresh_cpu)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_cpu(self):
+        def work():
+            return perf.measure(seconds=1.0)
+
+        def done(data):
+            rates = data["rates"]
+            self._cpu_value.setText(
+                f"CPU busy: {rates['cpu_pct']:.1f}% "
+                f"(sampled {rates['interval_seconds']:.1f} s)")
+            freq = perf.cpu_freq_info()
+            self._fill(self._cpu_table, [
+                [p["policy"], f"{p['current_mhz'] or '?'} MHz",
+                 f"{p['max_mhz'] or '?'} MHz", p["governor"] or "?",
+                 p["driver"] or "?"] for p in freq["policies"]])
+
+        self._run(work, done)
+
+    # -- Memory ------------------------------------------------------- #
+    def _build_memory(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._mem_labels = {}
+        form = QFormLayout()
+        for key in ("total", "used", "available", "cache", "swap",
+                    "pressure", "swappiness"):
+            label = QLabel("—")
+            label.setWordWrap(True)
+            self._mem_labels[key] = label
+            form.addRow(key.title(), label)
+        layout.addLayout(form)
+        note = QLabel(
+            "Cache is not waste — the kernel reclaims it under "
+            "pressure. Dayo never clears caches aggressively and "
+            "never changes kernel memory settings (see Optimize → "
+            "swappiness-review).")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_memory)
+        layout.addWidget(refresh)
+        layout.addStretch(1)
+        return page
+
+    def _refresh_memory(self):
+        def work():
+            return {"mem": perf.meminfo(),
+                    "pressure": perf.pressure_info(),
+                    "swappiness": perf.swappiness_value()}
+
+        def done(data):
+            mem = data["mem"]
+            labels = self._mem_labels
+            labels["total"].setText(fmt_bytes(mem.get("total_bytes")))
+            labels["used"].setText(
+                f"{fmt_bytes(mem.get('used_bytes'))} "
+                f"({mem.get('used_pct', 0):.1f}%)")
+            labels["available"].setText(
+                fmt_bytes(mem.get("available_bytes")))
+            labels["cache"].setText(
+                f"{fmt_bytes(mem.get('cached_bytes'))} cached + "
+                f"{fmt_bytes(mem.get('buffers_bytes'))} buffers")
+            labels["swap"].setText(
+                f"{fmt_bytes(mem.get('swap_used_bytes'))} / "
+                f"{fmt_bytes(mem.get('swap_total_bytes'))} used "
+                f"({mem.get('swap_used_pct', 0):.1f}%)")
+            pressure = (data["pressure"].get("memory") or {}).get("some")
+            labels["pressure"].setText(
+                f"PSI some avg10: {pressure.get('avg10', 0):.2f}%"
+                if pressure else "not exposed by this kernel")
+            labels["swappiness"].setText(
+                str(data["swappiness"]) if data["swappiness"] is not None
+                else "unknown")
+
+        self._run(work, done)
+
+    # -- Graphics & Storage ------------------------------------------- #
+    def _build_graphics_storage(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        gpu_box = QGroupBox("Graphics")
+        gpu_layout = QVBoxLayout(gpu_box)
+        self._gpu_table = self._table(
+            ["Card", "Vendor", "Driver", "Busy", "VRAM used/total",
+             "Renderer"])
+        gpu_layout.addWidget(self._gpu_table)
+        layout.addWidget(gpu_box, 1)
+        disk_box = QGroupBox("Storage activity (1 s sample)")
+        disk_layout = QVBoxLayout(disk_box)
+        self._disk_table = self._table(
+            ["Device", "Read", "Write", "Busy"])
+        disk_layout.addWidget(self._disk_table)
+        caches = perf.cache_inventory()
+        self._cache_label = QLabel(
+            f"apt cache {fmt_bytes(caches['apt_archives_bytes'])} · "
+            f"journal {fmt_bytes(caches['journal_bytes'])} · "
+            f"thumbnails {fmt_bytes(caches['thumbnails_bytes'])} "
+            "(manage in Profiles & Optimize)")
+        disk_layout.addWidget(self._cache_label)
+        layout.addWidget(disk_box, 1)
+        refresh = QPushButton("Measure")
+        refresh.clicked.connect(self._refresh_graphics_storage)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_graphics_storage(self):
+        def work():
+            return {"gpus": perf.gpu_info(),
+                    "rates": perf.measure(seconds=1.0)["rates"],
+                    "caches": perf.cache_inventory()}
+
+        def done(data):
+            rows = []
+            for gpu in data["gpus"]:
+                vram = (f"{fmt_bytes(gpu['vram_used_bytes'] or 0)} / "
+                        f"{fmt_bytes(gpu['vram_total_bytes'])}"
+                        if gpu.get("vram_total_bytes") else "n/a")
+                rend = (gpu.get("renderers") or {}).get("renderer") or "?"
+                rows.append([gpu["card"], gpu["vendor"],
+                             gpu.get("driver") or "?", 
+                             f"{gpu['busy_pct']}%" if gpu.get("busy_pct")
+                             is not None else "n/a", vram, rend])
+            self._fill(self._gpu_table, rows)
+            self._fill(self._disk_table, [
+                [name, fmt_rate(i["read_bps"]), fmt_rate(i["write_bps"]),
+                 f"{i['busy_pct']:.0f}%"]
+                for name, i in sorted(data["rates"]["disks"].items())])
+            caches = data["caches"]
+            self._cache_label.setText(
+                f"apt cache {fmt_bytes(caches['apt_archives_bytes'])} · "
+                f"journal {fmt_bytes(caches['journal_bytes'])} · "
+                f"thumbnails {fmt_bytes(caches['thumbnails_bytes'])} "
+                "(manage in Profiles & Optimize)")
+
+        self._run(work, done)
+
+    # -- Network -------------------------------------------------------- #
+    def _build_network(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._net_table = self._table(
+            ["Interface", "Down", "Up", "Total RX", "Total TX"])
+        layout.addWidget(self._net_table, 1)
+        note = QLabel(
+            "Throughput is sampled live from /proc/net/dev. DNS and "
+            "routing are never changed by Performance Center; "
+            "connection diagnostics live in Device Manager.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        refresh = QPushButton("Measure (1 s sample)")
+        refresh.clicked.connect(self._refresh_network)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_network(self):
+        def work():
+            return perf.measure(seconds=1.0)["rates"]["network"]
+
+        def done(network):
+            self._fill(self._net_table, [
+                [name, fmt_rate(i["rx_bps"]), fmt_rate(i["tx_bps"]),
+                 fmt_bytes(i["rx_bytes"]), fmt_bytes(i["tx_bytes"])]
+                for name, i in sorted(network.items())])
+
+        self._run(work, done)
+
+    # -- Battery & Thermal ---------------------------------------------- #
+    def _build_battery(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._battery_text = QPlainTextEdit()
+        self._battery_text.setReadOnly(True)
+        layout.addWidget(self._battery_text, 1)
+        self._temp_table = self._table(["Source", "Sensor", "Temperature"])
+        layout.addWidget(self._temp_table, 1)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_battery)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_battery(self):
+        def work():
+            return {"battery": perf.battery_info(),
+                    "temps": perf.temps_info(),
+                    "profile": perf.profile_current()}
+
+        def done(data):
+            bat = data["battery"]
+            lines = [f"On AC power: {bat.get('on_ac')}",
+                     f"Current profile: {data['profile'] or 'unavailable'}",
+                     f"Recommended: {perf.recommended_profile(bat)} "
+                     "(apply in Profiles & Optimize)"]
+            for b in bat["batteries"]:
+                lines.append("")
+                lines.append(f"{b['name']}: {b.get('capacity_pct')}% "
+                             f"({b.get('status')})")
+                if b.get("health_pct") is not None:
+                    lines.append(f"  health: {b['health_pct']:.0f}% of "
+                                 "design capacity (software cannot "
+                                 "restore cell health)")
+                if b.get("minutes_to_empty"):
+                    lines.append(f"  time to empty: "
+                                 f"~{b['minutes_to_empty']} min")
+                if b.get("cycle_count") is not None:
+                    lines.append(f"  cycles: {b['cycle_count']}")
+            if not bat["batteries"]:
+                lines.append("")
+                lines.append("No battery detected on this system.")
+            self._battery_text.setPlainText("\n".join(lines))
+            self._fill(self._temp_table, [
+                [t["source"], t["label"], f"{t['celsius']:.0f}°C"]
+                for t in sorted(data["temps"],
+                                key=lambda t: -t["celsius"])])
+
+        self._run(work, done)
+
+    # -- Processes ------------------------------------------------------ #
+    def _build_processes(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._proc_count = QLabel("—")
+        layout.addWidget(self._proc_count)
+        self._proc_table = self._table(
+            ["PID", "CPU %", "Memory", "State", "Command"])
+        layout.addWidget(self._proc_table, 1)
+        refresh = QPushButton("Measure (2 s sample)")
+        refresh.clicked.connect(self._refresh_processes)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_processes(self):
+        def work():
+            return perf.measure(seconds=2.0, top=50)
+
+        def done(data):
+            rows = data["rates"]["processes"]
+            self._proc_count.setText(
+                f"{data['second']['process_count']} processes running; "
+                "top CPU consumers below. Performance Center never "
+                "kills processes automatically.")
+            self._fill(self._proc_table, [
+                [r["pid"], f"{r['cpu_pct']:.1f}", fmt_bytes(r["rss_bytes"]),
+                 r["state"], r["command"]] for r in rows])
+
+        self._run(work, done)
+
+    # -- Startup & Services --------------------------------------------- #
+    def _build_startup_services(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("Startup applications (per-user "
+                                "overrides only — system files are "
+                                "never edited)"))
+        self._startup_table = self._table(
+            ["Application", "Started at login", "Command"])
+        layout.addWidget(self._startup_table, 1)
+        start_buttons = QHBoxLayout()
+        disable_app = QPushButton("Disable selected")
+        disable_app.clicked.connect(
+            lambda: self._toggle_startup(False))
+        enable_app = QPushButton("Enable selected")
+        enable_app.clicked.connect(lambda: self._toggle_startup(True))
+        start_buttons.addWidget(disable_app)
+        start_buttons.addWidget(enable_app)
+        start_buttons.addStretch(1)
+        layout.addLayout(start_buttons)
+
+        svc_row = QHBoxLayout()
+        svc_row.addWidget(QLabel("Services:"))
+        self._scope_combo = QComboBox()
+        self._scope_combo.addItems(["system", "user"])
+        self._scope_combo.currentTextChanged.connect(
+            self._refresh_services)
+        svc_row.addWidget(self._scope_combo)
+        svc_row.addStretch(1)
+        layout.addLayout(svc_row)
+        self._service_table = self._table(
+            ["Unit", "State", "Essential"])
+        layout.addWidget(self._service_table, 1)
+        svc_buttons = QHBoxLayout()
+        disable_svc = QPushButton("Disable selected service")
+        disable_svc.clicked.connect(lambda: self._toggle_service(False))
+        enable_svc = QPushButton("Enable selected service")
+        enable_svc.clicked.connect(lambda: self._toggle_service(True))
+        svc_buttons.addWidget(disable_svc)
+        svc_buttons.addWidget(enable_svc)
+        svc_buttons.addStretch(1)
+        layout.addLayout(svc_buttons)
+        self._refresh_startup()
+        self._refresh_services()
+        return page
+
+    def _refresh_startup(self):
+        def done(apps):
+            self._startup_apps = apps
+            self._fill(self._startup_table, [
+                [a["name"] + ("*" if a["user_override"] else ""),
+                 "yes" if a["enabled"] else "NO", a["exec"]]
+                for a in apps])
+
+        self._run(perf.list_startup_apps, done)
+
+    def _toggle_startup(self, enabled):
+        row = self._startup_table.currentRow()
+        if row < 0 or not hasattr(self, "_startup_apps"):
+            QMessageBox.information(self, "Performance Center",
+                                    "Select an application first.")
+            return
+        app = self._startup_apps[row]
+        verb = "enable" if enabled else "disable"
+        if not self._confirm(
+                f"{verb.capitalize()} startup for '{app['name']}'?\n\n"
+                "This writes only your per-user override "
+                "(~/.config/autostart) and is reversible."):
+            return
+
+        def work():
+            return perf.set_startup_enabled(app["id"], enabled,
+                                            confirm=True)
+
+        def done(_result):
+            self._refresh_startup()
+
+        self._run(work, done)
+
+    def _refresh_services(self, _scope=None):
+        scope = self._scope_combo.currentText()
+
+        def work():
+            return perf.list_services(scope=scope)
+
+        def done(services):
+            self._services = services
+            self._fill(self._service_table, [
+                [s["unit"], s["state"],
+                 "yes — protected" if s["protected"] else "no"]
+                for s in services])
+
+        self._run(work, done)
+
+    def _toggle_service(self, enabled):
+        row = self._service_table.currentRow()
+        if row < 0 or not hasattr(self, "_services"):
+            QMessageBox.information(self, "Performance Center",
+                                    "Select a service first.")
+            return
+        svc = self._services[row]
+        if svc["protected"]:
+            QMessageBox.warning(
+                self, "Essential service protected",
+                f"{svc['unit']} is essential for boot, networking, "
+                "security or the desktop and cannot be disabled "
+                "here.")
+            return
+        scope = self._scope_combo.currentText()
+        verb = "enable" if enabled else "disable"
+        if not self._confirm(
+                f"{verb.capitalize()} {scope} service "
+                f"'{svc['unit']}'?\n\n" +
+                ("Administrator authentication will be requested "
+                 "and an /etc backup is attempted first."
+                 if scope == "system" and not enabled else
+                 "The change is recorded and reversible.")):
+            return
+
+        def work():
+            if not enabled:
+                action = ("disable-user-service" if scope == "user"
+                          else "disable-system-service")
+                return perf.apply_optimization(
+                    action, {"unit": svc["unit"]}, confirm=True)
+            action = ("disable-user-service" if scope == "user"
+                      else "disable-system-service")
+            applied = perf.applied_optimizations()
+            record = applied.get(action) or {}
+            if record.get("params", {}).get("unit") == svc["unit"]:
+                return perf.revert_optimization(action, confirm=True)
+            return perf.set_service_enabled(svc["unit"], True,
+                                            scope=scope, confirm=True)
+
+        def done(_result):
+            self._refresh_services()
+
+        self._run(work, done)
+
+    # -- Profiles & Optimize -------------------------------------------- #
+    def _build_profiles_optimize(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        profile_box = QGroupBox("Power profile (power-profiles-daemon)")
+        profile_layout = QVBoxLayout(profile_box)
+        self._profile_group = QButtonGroup(page)
+        self._profile_radios = {}
+        for name in ("power-saver", "balanced", "performance"):
+            radio = QRadioButton(f"{name} — "
+                                 f"{perf.PROFILES[name]['label']}")
+            self._profile_group.addButton(radio)
+            self._profile_radios[name] = radio
+            profile_layout.addWidget(radio)
+        self._profile_status = QLabel("—")
+        profile_layout.addWidget(self._profile_status)
+        profile_buttons = QHBoxLayout()
+        apply_profile = QPushButton("Apply selected profile")
+        apply_profile.clicked.connect(self._apply_profile)
+        refresh_profile = QPushButton("Refresh")
+        refresh_profile.clicked.connect(self._refresh_profile)
+        profile_buttons.addWidget(apply_profile)
+        profile_buttons.addWidget(refresh_profile)
+        profile_buttons.addStretch(1)
+        profile_layout.addLayout(profile_buttons)
+        layout.addWidget(profile_box)
+        self._refresh_profile()
+
+        layout.addWidget(QLabel(
+            "Safe optimizations — read the explanation before applying. "
+            "Every action is recorded and reversible where supported."))
+        self._opt_table = self._table(
+            ["Optimization", "Category", "Admin", "Reversible",
+             "Applied"])
+        layout.addWidget(self._opt_table, 1)
+        self._opt_detail = QPlainTextEdit()
+        self._opt_detail.setReadOnly(True)
+        self._opt_detail.setFixedHeight(130)
+        layout.addWidget(self._opt_detail)
+        opt_buttons = QHBoxLayout()
+        apply_opt = QPushButton("Apply selected…")
+        apply_opt.clicked.connect(lambda: self._apply_optimization(False))
+        revert_opt = QPushButton("Revert selected")
+        revert_opt.clicked.connect(lambda: self._apply_optimization(True))
+        refresh_opt = QPushButton("Refresh list")
+        refresh_opt.clicked.connect(self._refresh_optimizations)
+        opt_buttons.addWidget(apply_opt)
+        opt_buttons.addWidget(revert_opt)
+        opt_buttons.addWidget(refresh_opt)
+        opt_buttons.addStretch(1)
+        layout.addLayout(opt_buttons)
+        self._opt_table.itemSelectionChanged.connect(
+            self._show_optimization_detail)
+        self._refresh_optimizations()
+        return page
+
+    def _refresh_profile(self):
+        def work():
+            return {"current": perf.profile_current(),
+                    "recommended": perf.recommended_profile()}
+
+        def done(data):
+            current = data["current"]
+            if current in self._profile_radios:
+                self._profile_radios[current].setChecked(True)
+            self._profile_status.setText(
+                f"Current: {current or 'unavailable (power-profiles-daemon not present)'}"
+                f" · Recommended for this hardware: "
+                f"{data['recommended']}")
+
+        self._run(work, done)
+
+    def _apply_profile(self):
+        selected = next((name for name, radio
+                         in self._profile_radios.items()
+                         if radio.isChecked()), None)
+        if not selected:
+            QMessageBox.information(self, "Performance Center",
+                                    "Select a profile first.")
+            return
+        meta = perf.PROFILES[selected]
+        if not self._confirm(
+                f"Set power profile to '{selected}'?\n\n"
+                f"What: {meta['what']}\nWhy: {meta['why']}\n"
+                f"Risk: {meta['risk']}"):
+            return
+
+        def work():
+            return perf.profile_set(selected, confirm=True)
+
+        def done(_result):
+            self._refresh_profile()
+            self._refresh_optimizations()
+
+        self._run(work, done)
+
+    def _refresh_optimizations(self):
+        applied = perf.applied_optimizations()
+        self._opt_items = perf.OPTIMIZATIONS
+        self._fill(self._opt_table, [
+            [o["title"], o["category"],
+             "yes" if o["needs_admin"] else "no",
+             "yes" if o["reversible"] else "regenerable",
+             "APPLIED" if o["id"] in applied else ""]
+            for o in perf.OPTIMIZATIONS])
+
+    def _selected_optimization(self):
+        row = self._opt_table.currentRow()
+        if row < 0 or not hasattr(self, "_opt_items"):
+            return None
+        return self._opt_items[row]
+
+    def _show_optimization_detail(self):
+        opt = self._selected_optimization()
+        if not opt:
+            return
+        self._opt_detail.setPlainText(
+            f"{opt['title']} [{opt['category']}]\n"
+            f"What it changes: {opt['what']}\n"
+            f"Why: {opt['why']}\n"
+            f"Risk: {opt['risk']}\n"
+            f"Expected impact: {opt['impact']}\n"
+            f"Reversal: {'supported' if opt['reversible'] else 'not applicable (regenerable cache)'}")
+
+    def _collect_params(self, opt):
+        """Ask for action parameters; returns None if cancelled."""
+        params = {}
+        action = opt["id"]
+        if action == "disable-autostart":
+            apps = perf.list_startup_apps()
+            if not apps:
+                QMessageBox.information(
+                    self, "Performance Center",
+                    "No startup applications found.")
+                return None
+            choice, ok = QInputDialog.getItem(
+                self, "Startup application", "Application:",
+                [a["name"] for a in apps], editable=False)
+            if not ok:
+                return None
+            params["app_id"] = next(a["id"] for a in apps
+                                    if a["name"] == choice)
+        elif action in ("disable-user-service",
+                        "disable-system-service"):
+            scope = "user" if action == "disable-user-service" \
+                else "system"
+            try:
+                services = [s for s in perf.list_services(scope=scope)
+                            if not s["protected"]]
+            except perf.PerfError as exc:
+                QMessageBox.warning(self, "Performance Center", str(exc))
+                return None
+            if not services:
+                QMessageBox.information(
+                    self, "Performance Center",
+                    "No optional services available to disable.")
+                return None
+            choice, ok = QInputDialog.getItem(
+                self, "Service", "Optional service:",
+                [s["unit"] for s in services], editable=False)
+            if not ok:
+                return None
+            params["unit"] = choice
+        elif action == "journal-vacuum":
+            days, ok = QInputDialog.getInt(
+                self, "Journal window", "Keep how many days of logs?",
+                7, 1, 365)
+            if not ok:
+                return None
+            params["days"] = days
+        elif action == "power-profile":
+            choice, ok = QInputDialog.getItem(
+                self, "Power profile", "Profile:",
+                list(perf.PROFILES), editable=False)
+            if not ok:
+                return None
+            params["profile"] = choice
+        return params
+
+    def _apply_optimization(self, revert):
+        opt = self._selected_optimization()
+        if not opt:
+            QMessageBox.information(self, "Performance Center",
+                                    "Select an optimization first.")
+            return
+        if revert:
+            if not self._confirm(
+                    f"Revert '{opt['title']}'?\n\n{opt['what']}"):
+                return
+
+            def work():
+                return perf.revert_optimization(opt["id"], confirm=True)
+
+            def done(_result):
+                self._refresh_optimizations()
+
+            self._run(work, done)
+            return
+        if not opt["applyable"]:
+            QMessageBox.information(
+                self, "Recommendation only",
+                f"{opt['title']}\n\n{opt['what']}\n\n{opt['risk']}")
+            return
+        params = self._collect_params(opt)
+        if params is None:
+            return
+
+        def work():
+            return perf.apply_optimization(opt["id"], params, confirm=True)
+
+        def done(result):
+            note = result.get("note") or ""
+            QMessageBox.information(
+                self, "Performance Center",
+                f"Applied: {opt['title']}\n{note}\n"
+                "You can revert it from this tab later.")
+            self._refresh_optimizations()
+            self._refresh_startup()
+            self._refresh_services()
+
+        if not self._confirm(
+                f"Apply '{opt['title']}'?\n\nWhat: {opt['what']}\n"
+                f"Why: {opt['why']}\nRisk: {opt['risk']}\n"
+                f"Impact: {opt['impact']}\n"
+                f"Reversal: {'supported' if opt['reversible'] else 'not applicable (regenerable)'}"
+                + ("\n\nAdministrator authentication will be "
+                   "requested." if opt["needs_admin"] else "")):
+            return
+        self._run(work, done)
+
+    # -- Diagnostics & Benchmarks --------------------------------------- #
+    def _build_diagnostics_bench(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel(
+            "Diagnostics explain measured problems; they never change "
+            "anything automatically."))
+        run_diag = QPushButton("Run diagnostics")
+        run_diag.clicked.connect(self._run_diagnostics)
+        layout.addWidget(run_diag)
+        self._diag_text = QPlainTextEdit()
+        self._diag_text.setReadOnly(True)
+        layout.addWidget(self._diag_text, 1)
+
+        bench_box = QGroupBox("Benchmarks (repeatable, raw numbers)")
+        bench_layout = QVBoxLayout(bench_box)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Label:"))
+        self._bench_label = QLineEdit("before")
+        row.addWidget(self._bench_label)
+        run_bench = QPushButton("Run benchmark")
+        run_bench.clicked.connect(self._run_benchmark)
+        row.addWidget(run_bench)
+        save_bench = QPushButton("Save last benchmark…")
+        save_bench.clicked.connect(self._save_benchmark)
+        row.addWidget(save_bench)
+        compare_bench = QPushButton("Compare two saved…")
+        compare_bench.clicked.connect(self._compare_benchmarks)
+        row.addWidget(compare_bench)
+        bench_layout.addLayout(row)
+        self._bench_text = QPlainTextEdit()
+        self._bench_text.setReadOnly(True)
+        self._bench_text.setPlaceholderText(
+            "Benchmark results (idle CPU/RAM, app startup, storage, "
+            "boot) appear here. Compare same-hardware runs before "
+            "and after an optimization.")
+        bench_layout.addWidget(self._bench_text, 1)
+        layout.addWidget(bench_box, 1)
+        self._last_benchmark = None
+        return page
+
+    def _run_diagnostics(self):
+        def work():
+            ov = perf.overview(include_boot=True)
+            measured = perf.measure(seconds=2.0, top=10)
+            return perf.diagnose(ov, rates=measured["rates"],
+                                 processes=measured["rates"]
+                                 ["processes"])
+
+        def done(findings):
+            if not findings:
+                self._diag_text.setPlainText(
+                    "No performance problems detected in the "
+                    "measured snapshot.")
+                return
+            lines = []
+            for f in findings:
+                lines.append(f"[{f['severity'].upper()}] {f['title']}")
+                lines.append(f"  {f['detail']}")
+                lines.append(f"  -> {f['recommendation']}")
+                lines.append("")
+            self._diag_text.setPlainText("\n".join(lines))
+
+        self._run(work, done)
+
+    def _run_benchmark(self):
+        label = self._bench_label.text().strip() or "benchmark"
+
+        def work():
+            return perf.run_benchmarks(label=label)
+
+        def done(data):
+            self._last_benchmark = data
+            idle = data["idle"]
+            lines = [f"Label: {data['label']} @ {data['at']}",
+                     f"Idle CPU: {idle['cpu_pct']:.1f}% "
+                     f"({idle['sample_seconds']:.1f}s sample)",
+                     f"Idle RAM: {fmt_bytes(idle['memory_used_bytes'])} "
+                     f"({idle['memory_used_pct']:.1f}%), "
+                     f"{idle['process_count']} processes"]
+            boot = data.get("boot") or {}
+            if boot.get("available"):
+                lines.append("Boot: " + ", ".join(
+                    f"{k}={v:.2f}s"
+                    for k, v in boot["times_seconds"].items()))
+            else:
+                lines.append(f"Boot: unavailable "
+                             f"({(boot.get('reason') or '')[:90]})")
+            st = data["storage_tmp"]
+            lines.append(f"Storage (tmp): write "
+                         f"{st['write_mib_s']:.0f} MiB/s, read "
+                         f"{st['read_mib_s']:.0f} MiB/s")
+            app = data.get("app_startup") or {}
+            if "median_ms" in app:
+                lines.append(f"App startup ({app['command']}): median "
+                             f"{app['median_ms']:.1f} ms")
+            self._bench_text.setPlainText("\n".join(lines))
+
+        self._run(work, done)
+
+    def _save_benchmark(self):
+        if not self._last_benchmark:
+            QMessageBox.information(
+                self, "Performance Center",
+                "Run a benchmark first.")
+            return
+        path, _filter = QFileDialog.getSaveFileName(
+            self, "Save benchmark", "dayo-benchmark.json",
+            "JSON (*.json)")
+        if not path:
+            return
+        try:
+            perf.save_benchmark(path, self._last_benchmark)
+        except OSError as exc:
+            QMessageBox.warning(self, "Performance Center", str(exc))
+
+    def _compare_benchmarks(self):
+        before_path, _ = QFileDialog.getOpenFileName(
+            self, "Before benchmark", "", "JSON (*.json)")
+        if not before_path:
+            return
+        after_path, _ = QFileDialog.getOpenFileName(
+            self, "After benchmark", "", "JSON (*.json)")
+        if not after_path:
+            return
+        try:
+            before = perf.load_benchmark(before_path)
+            after = perf.load_benchmark(after_path)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Performance Center", str(exc))
+            return
+        report = perf.compare_benchmarks(before, after)
+        lines = [f"Before: {before.get('label')} @ {before.get('at')}",
+                 f"After:  {after.get('label')} @ {after.get('at')}"]
+        for key, entry in report.items():
+            delta = entry["delta_pct"]
+            delta_s = f"{delta:+.1f}%" if delta is not None else "n/a"
+            lines.append(f"  {key:<22} {entry['before']} -> "
+                         f"{entry['after']} ({delta_s})")
+        lines.append("Lower is better except storage throughput. "
+                     "Compare identical hardware/conditions only.")
+        self._bench_text.setPlainText("\n".join(lines))
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = PerformanceCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

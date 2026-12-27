@@ -1,0 +1,7 @@
+dayoos-performance (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Performance Center (Phase 13): live /proc+/sys
+    monitoring, guarded startup/service management, power profiles,
+    diagnostics, reversible optimizations and benchmarks.
+
+ -- DAYO OS Project <dayoos@example.com>  Sat, 27 Dec 2026 00:00:00 +0000

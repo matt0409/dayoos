@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Dayo OS Project</vendor>
+  <vendor_url>https://github.com/matt0409/dayoos</vendor_url>
+
+  <action id="org.dayoos.performance.manage">
+    <description>Apply privileged performance optimizations</description>
+    <message>Authentication is required to disable optional system
+services or clean system caches. Essential boot, network, security
+and desktop services cannot be disabled from the Performance
+Center, every change is explained before applying, and privileged
+changes are recorded for reversal.</message>
+    <icon_name>dayoos-performance</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-perf</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-performance-center</annotate>
+  </action>
+
+</policyconfig>

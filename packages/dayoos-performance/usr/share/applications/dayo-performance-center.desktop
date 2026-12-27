@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Performance Center
+GenericName=System Performance
+Comment=Monitor CPU, memory, GPU, storage, network and battery; manage startup, power profiles and safe optimizations
+Exec=dayo-performance-center
+Icon=dayoos-performance
+Terminal=false
+Categories=System;Monitor;
+Keywords=performance;cpu;memory;gpu;battery;startup;benchmark;
+StartupNotify=true

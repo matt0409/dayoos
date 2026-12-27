@@ -1,0 +1,649 @@
+#!/usr/bin/env python3
+"""Dayo Performance Center CLI (Phase 13).
+
+    dayo-perf overview [--boot] [--json]
+    dayo-perf cpu|storage|network [--seconds N]
+    dayo-perf memory|gpu|battery|temps|boot [--json]
+    dayo-perf processes [--seconds N] [--top N]
+    dayo-perf startup [list|disable ID|enable ID]   (mutations need --yes)
+    dayo-perf services [--user]
+    dayo-perf profile [get|recommend|set NAME]      (set needs --yes)
+    dayo-perf diagnostics [--seconds N] [--json]
+    dayo-perf optimize [list|show ID|apply ID|revert ID]
+    dayo-perf clean [preview|apply apt|journal|thumbnails]
+    dayo-perf bench [--label L] [--save PATH] [--cmd "prog ..."]
+    dayo-perf bench-compare BEFORE.json AFTER.json
+
+All metrics are read live from /proc, /sys and systemd tools.
+Mutations require --yes and are recorded for reversal.
+"""
+
+import argparse
+import json
+import shlex
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_perf import engine as perf  # noqa: E402
+
+
+def fmt_bytes(n):
+    if n is None:
+        return "n/a"
+    value = float(n)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{value:.1f} TiB"
+
+
+def fmt_rate(bps):
+    return f"{fmt_bytes(bps)}/s"
+
+
+def print_json(data):
+    print(json.dumps(data, indent=2, default=str))
+
+
+def cmd_overview(args):
+    ov = perf.overview(include_boot=args.boot)
+    if args.json:
+        print_json(ov)
+        return 0
+    cpu = ov["cpu_info"]
+    print(f"CPU: {cpu.get('model') or 'unknown'} "
+          f"({cpu.get('logical_cpus')} logical)")
+    mem = ov["memory"]
+    print(f"RAM: {fmt_bytes(mem.get('used_bytes'))} / "
+          f"{fmt_bytes(mem.get('total_bytes'))} used "
+          f"({mem.get('used_pct', 0):.1f}%), available "
+          f"{fmt_bytes(mem.get('available_bytes'))}")
+    print(f"Swap: {fmt_bytes(mem.get('swap_used_bytes'))} / "
+          f"{fmt_bytes(mem.get('swap_total_bytes'))} used "
+          f"({mem.get('swap_used_pct', 0):.1f}%)")
+    load = ov["load"]
+    print(f"Load (1/5/15m): {load['load1']:.2f} {load['load5']:.2f} "
+          f"{load['load15']:.2f}")
+    freq = ov["cpu_freq"]
+    if freq["current_mhz_avg"]:
+        govs = ", ".join(freq["governors"]) or "?"
+        print(f"CPU frequency: ~{freq['current_mhz_avg']:.0f} MHz "
+              f"(max {freq['max_mhz']:.0f} MHz), governor {govs}")
+    else:
+        print("CPU frequency: not exposed by this platform")
+    temps = ov["temperatures"]
+    if temps:
+        hottest = max(temps, key=lambda t: t["celsius"])
+        print(f"Hottest sensor: {hottest['source']}/{hottest['label']} "
+              f"{hottest['celsius']:.0f}°C")
+    else:
+        print("Temperatures: no sensors exposed")
+    bat = ov["battery"]
+    for b in bat["batteries"]:
+        health = (f", health {b['health_pct']:.0f}%"
+                  if b.get("health_pct") is not None else "")
+        print(f"Battery {b['name']}: {b.get('capacity_pct')}% "
+              f"({b.get('status')}){health}")
+    if not bat["batteries"]:
+        print("Battery: none detected")
+    for gpu in ov["gpus"]:
+        renderer = (gpu.get("renderers") or {}).get("renderer")
+        print(f"GPU {gpu['card']} ({gpu['vendor']}, "
+              f"driver {gpu.get('driver') or '?'}): "
+              f"{renderer or 'renderer unknown'}")
+    if not ov["gpus"]:
+        print("GPU: none detected via DRM sysfs")
+    print(f"Power profile: {ov.get('profile') or 'unavailable'} "
+          f"(recommended: {perf.recommended_profile(bat)})")
+    if args.boot:
+        boot = ov["boot"]
+        if boot["available"]:
+            print("Boot times (s): " + ", ".join(
+                f"{k}={v:.2f}" for k, v in boot["times_seconds"].items()))
+        else:
+            print(f"Boot analysis unavailable: {boot['reason']}")
+    return 0
+
+
+def cmd_cpu(args):
+    measured = perf.measure(seconds=args.seconds)
+    rates = measured["rates"]
+    print(f"CPU utilization: {rates['cpu_pct']:.1f}% busy "
+          f"(sampled {rates['interval_seconds']:.1f}s)")
+    freq = perf.cpu_freq_info()
+    for pol in freq["policies"]:
+        print(f"  {pol['policy']}: {pol['current_mhz'] or '?'} MHz "
+              f"(max {pol['max_mhz'] or '?'}) governor "
+              f"{pol['governor'] or '?'} driver {pol['driver'] or '?'}")
+    if not freq["policies"]:
+        print("  CPU frequency policies not exposed by this platform.")
+    return 0
+
+
+def cmd_memory(args):
+    mem = perf.meminfo()
+    if args.json:
+        print_json({"memory": mem, "pressure": perf.pressure_info()})
+        return 0
+    print(f"Total:      {fmt_bytes(mem.get('total_bytes'))}")
+    print(f"Used:       {fmt_bytes(mem.get('used_bytes'))} "
+          f"({mem.get('used_pct', 0):.1f}%)")
+    print(f"Available:  {fmt_bytes(mem.get('available_bytes'))}")
+    print(f"Cache:      {fmt_bytes(mem.get('cached_bytes'))} "
+          f"(+buffers {fmt_bytes(mem.get('buffers_bytes'))}) — "
+          "cache is not waste; the kernel reclaims it under pressure")
+    print(f"Swap used:  {fmt_bytes(mem.get('swap_used_bytes'))} / "
+          f"{fmt_bytes(mem.get('swap_total_bytes'))} "
+          f"({mem.get('swap_used_pct', 0):.1f}%)")
+    pressure = perf.pressure_info()
+    mem_pressure = pressure.get("memory")
+    if mem_pressure:
+        some = mem_pressure.get("some", {})
+        print(f"Memory pressure (PSI some avg10): "
+              f"{some.get('avg10', 0):.2f}%")
+    else:
+        print("Memory pressure (PSI): not exposed by this kernel")
+    print(f"vm.swappiness: {perf.swappiness_value()} "
+          "(informational — Dayo never auto-changes kernel settings)")
+    return 0
+
+
+def cmd_gpu(args):
+    gpus = perf.gpu_info()
+    if args.json:
+        print_json(gpus)
+        return 0
+    if not gpus:
+        print("No GPUs detected via /sys/class/drm.")
+        return 0
+    for gpu in gpus:
+        print(f"{gpu['card']}: vendor={gpu['vendor']} "
+              f"driver={gpu.get('driver') or '?'}")
+        if gpu.get("name"):
+            print(f"  model: {gpu['name']}")
+        if gpu.get("busy_pct") is not None:
+            print(f"  busy: {gpu['busy_pct']}%")
+        if gpu.get("vram_total_bytes"):
+            print(f"  VRAM: {fmt_bytes(gpu.get('vram_used_bytes') or 0)}"
+                  f" / {fmt_bytes(gpu['vram_total_bytes'])}")
+        renderers = gpu.get("renderers") or {}
+        if renderers.get("renderer"):
+            print(f"  renderer: {renderers['renderer']}")
+        if gpu.get("outputs"):
+            print(f"  outputs: {json.dumps(gpu['outputs'], default=str)[:200]}")
+    return 0
+
+
+def cmd_storage(args):
+    measured = perf.measure(seconds=args.seconds)
+    rates = measured["rates"]
+    if args.json:
+        print_json({"disks": rates["disks"],
+                    "caches": perf.cache_inventory()})
+        return 0
+    if rates["disks"]:
+        print("Disk activity (sampled):")
+        for name, info in sorted(rates["disks"].items()):
+            print(f"  {name}: read {fmt_rate(info['read_bps'])} "
+                  f"write {fmt_rate(info['write_bps'])} "
+                  f"busy {info['busy_pct']:.0f}%")
+    else:
+        print("Disk activity: no physical disks sampled.")
+    caches = perf.cache_inventory()
+    print(f"apt cache:     {fmt_bytes(caches['apt_archives_bytes'])}")
+    print(f"system journal:{fmt_bytes(caches['journal_bytes']):>12}")
+    print(f"thumbnails:    {fmt_bytes(caches['thumbnails_bytes'])}")
+    print("Use `dayo-perf clean preview` / `clean apply ...` for "
+          "safe, confirm-first cleanup of regenerable caches.")
+    return 0
+
+
+def cmd_network(args):
+    measured = perf.measure(seconds=args.seconds)
+    rates = measured["rates"]
+    if args.json:
+        print_json(rates["network"])
+        return 0
+    print("Network throughput (sampled):")
+    for name, info in sorted(rates["network"].items()):
+        print(f"  {name}: down {fmt_rate(info['rx_bps'])} "
+              f"up {fmt_rate(info['tx_bps'])} "
+              f"(total rx {fmt_bytes(info['rx_bytes'])}, "
+              f"tx {fmt_bytes(info['tx_bytes'])})")
+    print("Connection/DNS diagnostics: see Dayo Device Manager "
+          "(Network section) — this tool never changes DNS or routes.")
+    return 0
+
+
+def cmd_battery(args):
+    bat = perf.battery_info()
+    if args.json:
+        print_json({**bat,
+                    "recommended_profile": perf.recommended_profile(bat)})
+        return 0
+    if not bat["batteries"]:
+        print("No battery detected (desktop/VM?).")
+    for b in bat["batteries"]:
+        print(f"{b['name']}: {b.get('capacity_pct')}% ({b.get('status')})")
+        if b.get("health_pct") is not None:
+            print(f"  estimated health: {b['health_pct']:.0f}% of design "
+                  "capacity (software cannot restore cell health)")
+        if b.get("minutes_to_empty"):
+            print(f"  time to empty: ~{b['minutes_to_empty']} min")
+        if b.get("cycle_count") is not None:
+            print(f"  cycles: {b['cycle_count']}")
+    print(f"On AC power: {bat.get('on_ac')}")
+    print(f"Recommended profile: {perf.recommended_profile(bat)} "
+          f"(current: {perf.profile_current() or 'unavailable'})")
+    return 0
+
+
+def cmd_temps(args):
+    temps = perf.temps_info()
+    if args.json:
+        print_json(temps)
+        return 0
+    if not temps:
+        print("No temperature sensors exposed on this system "
+              "(install lm-sensors and run sensors-detect, or "
+              "hardware/firmware does not expose them).")
+        return 0
+    for temp in sorted(temps, key=lambda t: -t["celsius"]):
+        print(f"{temp['source']}/{temp['label']}: "
+              f"{temp['celsius']:.0f}°C")
+    return 0
+
+
+def cmd_processes(args):
+    measured = perf.measure(seconds=args.seconds, top=args.top)
+    rows = measured["rates"]["processes"]
+    if args.json:
+        print_json(rows)
+        return 0
+    print(f"{'PID':>7} {'CPU%':>6} {'RSS':>10}  COMMAND")
+    for row in rows:
+        print(f"{row['pid']:>7} {row['cpu_pct']:>6.1f} "
+              f"{fmt_bytes(row['rss_bytes']):>10}  {row['command']}")
+    print(f"({measured['second']['process_count']} processes total)")
+    return 0
+
+
+def cmd_boot(args):
+    boot = perf.boot_analysis()
+    if args.json:
+        print_json(boot)
+        return 0
+    if not boot["available"]:
+        print(f"Boot analysis unavailable: {boot['reason']}")
+        print("On a booted Dayo system this uses `systemd-analyze "
+              "time` and `systemd-analyze blame`.")
+        return 0
+    for label, secs in boot["times_seconds"].items():
+        print(f"{label}: {secs:.2f}s")
+    print("Slowest services at boot:")
+    for slow in boot["slowest_services"]:
+        flag = "  <- review (optional services can be disabled)" \
+            if slow["seconds"] >= 5 else ""
+        print(f"  {slow['seconds']:6.2f}s  {slow['service']}{flag}")
+    return 0
+
+
+def cmd_startup(args):
+    action = args.startup_action or "list"
+    if action == "list":
+        if args.json:
+            print_json(perf.list_startup_apps())
+            return 0
+        for app in perf.list_startup_apps():
+            state = "enabled " if app["enabled"] else "DISABLED"
+            origin = " (your override)" if app["user_override"] else ""
+            print(f"[{state}] {app['id']} — {app['name']}{origin}")
+            if app["exec"]:
+                print(f"           {app['exec']}")
+        print("Disable/enable writes a per-user override only; "
+              "system files are never edited.")
+        return 0
+    app_id = args.app_id
+    if not app_id:
+        print(f"Refused: `startup {action}` needs an application id.",
+              file=sys.stderr)
+        return 1
+    if not args.yes:
+        print(f"Refused: re-run with --yes to {action} {app_id}. "
+              "Nothing was changed.", file=sys.stderr)
+        return 1
+    result = perf.set_startup_enabled(app_id, action == "enable",
+                                      confirm=True)
+    print(f"{'Enabled' if result['enabled'] else 'Disabled'}: "
+          f"{app_id} ({result['override']})")
+    return 0
+
+
+def cmd_services(args):
+    services = perf.list_services(scope=args.scope)
+    if args.json:
+        print_json(services)
+        return 0
+    for svc in services:
+        lock = " [essential — protected]" if svc["protected"] else ""
+        print(f"{svc['state']:<10} {svc['unit']}{lock}")
+    print(f"({len(services)} {args.scope} services; "
+          "disable via `dayo-perf optimize apply "
+          "disable-user-service|disable-system-service`)")
+    return 0
+
+
+def cmd_profile(args):
+    action = args.profile_action or "get"
+    if action == "get":
+        current = perf.profile_current()
+        if args.json:
+            print_json({"current": current,
+                        "available": sorted(perf.PROFILES)})
+            return 0
+        print(f"Current profile: {current or 'unavailable (no powerprofilesctl)'}")
+        for name, meta in perf.PROFILES.items():
+            print(f"  {name:<14} {meta['label']}")
+        return 0
+    if action == "recommend":
+        print(perf.recommended_profile())
+        return 0
+    if not args.name:
+        print("Refused: `profile set` needs a profile name.",
+              file=sys.stderr)
+        return 1
+    if not args.yes:
+        print(f"Refused: re-run with --yes to set profile "
+              f"{args.name}. Nothing was changed.", file=sys.stderr)
+        return 1
+    result = perf.profile_set(args.name, confirm=True)
+    print(f"Profile: {result['profile']} "
+          f"(previous: {result['previous'] or 'unknown'}; "
+          "revert with `dayo-perf optimize revert power-profile --yes`)")
+    return 0
+
+
+def cmd_diagnostics(args):
+    ov = perf.overview(include_boot=True)
+    rates = None
+    procs = None
+    if args.seconds > 0:
+        measured = perf.measure(seconds=args.seconds, top=10)
+        rates = measured["rates"]
+        procs = rates["processes"]
+    findings = perf.diagnose(ov, rates=rates, processes=procs)
+    if args.json:
+        print_json(findings)
+        return 0
+    if not findings:
+        print("No performance problems detected in the measured "
+              "snapshot.")
+        return 0
+    for f in findings:
+        print(f"[{f['severity'].upper()}] {f['title']}")
+        print(f"  {f['detail']}")
+        print(f"  -> {f['recommendation']}")
+    print("Diagnostics never change anything automatically; "
+          "apply fixes from the Optimize list after review.")
+    return 0
+
+
+def _parse_params(items):
+    params = {}
+    for item in items or []:
+        if "=" not in item:
+            raise perf.PerfError(f"Invalid --param {item!r} (want k=v).")
+        key, value = item.split("=", 1)
+        params[key] = value
+    return params
+
+
+def cmd_optimize(args):
+    action = args.optimize_action or "list"
+    if action == "list":
+        if args.json:
+            print_json(perf.OPTIMIZATIONS)
+            return 0
+        applied = perf.applied_optimizations()
+        for opt in perf.OPTIMIZATIONS:
+            mark = " [applied]" if opt["id"] in applied else ""
+            flag = "" if opt["applyable"] else " [review-only]"
+            print(f"{opt['id']:<26} {opt['title']}{mark}{flag}")
+        print("Use `optimize show <id>` for what/why/risk/impact/"
+              "reversal details before applying anything.")
+        return 0
+    target = args.target
+    if not target:
+        print(f"Refused: `optimize {action}` needs an id.",
+              file=sys.stderr)
+        return 1
+    opt = perf.optimization_by_id(target)
+    if action == "show":
+        if args.json:
+            print_json(opt)
+            return 0
+        print(f"{opt['title']} [{opt['category']}]")
+        print(f"What:     {opt['what']}")
+        print(f"Why:      {opt['why']}")
+        print(f"Risk:     {opt['risk']}")
+        print(f"Impact:   {opt['impact']}")
+        print(f"Reverse:  {'supported' if opt['reversible'] else 'not applicable — regenerable cache'}")
+        print(f"Admin:    {'yes (pkexec)' if opt['needs_admin'] else 'no'}")
+        return 0
+    if not args.yes:
+        print(f"Refused: re-run with --yes to {action} '{target}'. "
+              "Nothing was changed. (`optimize show "
+              f"{target}` explains it first.)", file=sys.stderr)
+        return 1
+    if action == "apply":
+        params = _parse_params(args.param)
+        # numeric coercion for known numeric params
+        if "days" in params:
+            params["days"] = int(params["days"])
+        result = perf.apply_optimization(target, params, confirm=True)
+    else:
+        result = perf.revert_optimization(target, confirm=True)
+    print_json(result) if args.json else print(
+        f"{action.capitalize()}d: {target} — "
+        f"{result.get('note') or 'done (recorded for reversal)'}")
+    return 0
+
+
+def cmd_clean(args):
+    action = args.clean_action or "preview"
+    inv = perf.cache_inventory()
+    if action == "preview":
+        if args.json:
+            print_json(inv)
+            return 0
+        print(f"apt cache:      {fmt_bytes(inv['apt_archives_bytes'])}"
+              "  (apt-get clean)")
+        print(f"system journal: {fmt_bytes(inv['journal_bytes'])}"
+              "  (journalctl --vacuum-time)")
+        print(f"thumbnails:     {fmt_bytes(inv['thumbnails_bytes'])}"
+              "  (~/.cache/thumbnails)")
+        print("Apply with: dayo-perf clean apply apt|journal|thumbnails "
+              "--yes")
+        return 0
+    mapping = {"apt": "apt-cache-clean", "journal": "journal-vacuum",
+               "thumbnails": "thumbnail-clean"}
+    target = args.target
+    if target not in mapping:
+        print("Refused: clean apply needs apt|journal|thumbnails.",
+              file=sys.stderr)
+        return 1
+    if not args.yes:
+        print(f"Refused: re-run with --yes to clean {target}. "
+              "Nothing was deleted.", file=sys.stderr)
+        return 1
+    result = perf.apply_optimization(mapping[target], {}, confirm=True)
+    print(f"Cleaned {target}: freed "
+          f"{fmt_bytes(result.get('freed_bytes', 0))} "
+          f"(journal: see result output)")
+    if result.get("output"):
+        print(result["output"])
+    return 0
+
+
+def cmd_bench(args):
+    command = shlex.split(args.cmd) if args.cmd else None
+    data = perf.run_benchmarks(label=args.label,
+                               idle_seconds=args.idle_seconds,
+                               startup_command=command)
+    if args.save:
+        perf.save_benchmark(args.save, data)
+        print(f"Benchmark saved to {args.save}")
+    if args.json:
+        print_json(data)
+        return 0
+    idle = data["idle"]
+    print(f"Idle ({data['label']}): CPU {idle['cpu_pct']:.1f}%, "
+          f"RAM {fmt_bytes(idle['memory_used_bytes'])} "
+          f"({idle['memory_used_pct']:.1f}%), "
+          f"{idle['process_count']} processes")
+    boot = data["boot"]
+    if boot.get("available"):
+        print("Boot: " + ", ".join(
+            f"{k}={v:.2f}s" for k, v in boot["times_seconds"].items()))
+    else:
+        print("Boot: unavailable on this system "
+              f"({(boot.get('reason') or '')[:80]})")
+    st = data["storage_tmp"]
+    print(f"Storage (tmp): write {st['write_mib_s']:.0f} MiB/s, "
+          f"read {st['read_mib_s']:.0f} MiB/s")
+    app = data.get("app_startup") or {}
+    if "median_ms" in app:
+        print(f"App startup ({app['command']}): "
+              f"median {app['median_ms']:.1f} ms (x{app['runs']})")
+    elif app.get("error"):
+        print(f"App startup: {app['error']}")
+    return 0
+
+
+def cmd_bench_compare(args):
+    before = perf.load_benchmark(args.before)
+    after = perf.load_benchmark(args.after)
+    report = perf.compare_benchmarks(before, after)
+    if args.json:
+        print_json(report)
+        return 0
+    print(f"Before: {before.get('label')} @ {before.get('at')}")
+    print(f"After:  {after.get('label')} @ {after.get('at')}")
+    units = {"idle_cpu_pct": "%", "idle_memory_bytes": "B",
+             "app_startup_ms": "ms", "storage_write_mib_s": "MiB/s",
+             "storage_read_mib_s": "MiB/s", "boot_total_s": "s"}
+    for key, entry in report.items():
+        delta = entry["delta_pct"]
+        delta_s = f"{delta:+.1f}%" if delta is not None else "n/a"
+        print(f"  {key:<22} {entry['before']} -> {entry['after']} "
+              f"({delta_s}) {units.get(key, '')}")
+    print("Compare like-for-like: same hardware/VM, same conditions. "
+          "Lower is better except storage throughput.")
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="dayo-perf")
+    parser.add_argument("--json", action="store_true",
+                        help="machine-readable output where supported")
+    sub = parser.add_subparsers(dest="command")
+
+    p = sub.add_parser("overview")
+    p.add_argument("--boot", action="store_true")
+    p.set_defaults(func=cmd_overview)
+
+    for name, fn in (("cpu", cmd_cpu), ("storage", cmd_storage),
+                     ("network", cmd_network),
+                     ("processes", cmd_processes)):
+        p = sub.add_parser(name)
+        p.add_argument("--seconds", type=float, default=1.0)
+        if name == "processes":
+            p.add_argument("--top", type=int, default=25)
+        p.set_defaults(func=fn)
+
+    for name, fn in (("memory", cmd_memory), ("gpu", cmd_gpu),
+                     ("battery", cmd_battery), ("temps", cmd_temps),
+                     ("boot", cmd_boot)):
+        p = sub.add_parser(name)
+        p.set_defaults(func=fn)
+
+    p = sub.add_parser("startup")
+    p.add_argument("startup_action", nargs="?", default="list",
+                   choices=["list", "disable", "enable"])
+    p.add_argument("app_id", nargs="?")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_startup)
+
+    p = sub.add_parser("services")
+    p.add_argument("--scope", choices=["system", "user"], default="system")
+    p.set_defaults(func=cmd_services)
+
+    p = sub.add_parser("profile")
+    p.add_argument("profile_action", nargs="?", default="get",
+                   choices=["get", "recommend", "set"])
+    p.add_argument("name", nargs="?")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_profile)
+
+    p = sub.add_parser("diagnostics")
+    p.add_argument("--seconds", type=float, default=2.0,
+                   help="CPU/disk sampling window (0 = snapshot only)")
+    p.set_defaults(func=cmd_diagnostics)
+
+    p = sub.add_parser("optimize")
+    p.add_argument("optimize_action", nargs="?", default="list",
+                   choices=["list", "show", "apply", "revert"])
+    p.add_argument("target", nargs="?")
+    p.add_argument("--param", action="append",
+                   help="k=v parameter (repeatable)")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_optimize)
+
+    p = sub.add_parser("clean")
+    p.add_argument("clean_action", nargs="?", default="preview",
+                   choices=["preview", "apply"])
+    p.add_argument("target", nargs="?", choices=["apt", "journal",
+                                                 "thumbnails"])
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_clean)
+
+    p = sub.add_parser("bench")
+    p.add_argument("--label", default="benchmark")
+    p.add_argument("--save")
+    p.add_argument("--idle-seconds", type=float, default=2.0)
+    p.add_argument("--cmd", help='startup command, e.g. "/usr/bin/true"')
+    p.set_defaults(func=cmd_bench)
+
+    p = sub.add_parser("bench-compare")
+    p.add_argument("before")
+    p.add_argument("after")
+    p.set_defaults(func=cmd_bench_compare)
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 2
+    try:
+        return args.func(args)
+    except perf.ConfirmationRequired as exc:
+        print(f"Refused: {exc}", file=sys.stderr)
+        return 1
+    except perf.ProtectedError as exc:
+        print(f"Protected: {exc}", file=sys.stderr)
+        return 1
+    except perf.PerfError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

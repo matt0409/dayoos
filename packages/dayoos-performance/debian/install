@@ -1,0 +1,7 @@
+usr/lib/python3/dist-packages/dayo_perf usr/lib/python3/dist-packages
+usr/bin/dayo-perf usr/bin
+usr/bin/dayo-performance-center usr/bin
+usr/share/applications/dayo-performance-center.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayoos-performance.svg usr/share/icons/hicolor/scalable/apps
+usr/share/polkit-1/actions/org.dayoos.performance.policy usr/share/polkit-1/actions
+usr/share/doc/dayoos-performance/PERFORMANCE-CENTER.md usr/share/doc/dayoos-performance
