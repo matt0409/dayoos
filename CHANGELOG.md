@@ -17,6 +17,24 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 28 — Application Development Studio & Visual App Builder)
+
+- Development Studio (`dayoos-studio`): `dayo-studio` CLI +
+  Dayo Development Studio GUI over the Phase 20 SDK (never
+  duplicating it): 12 SDK templates + 3 visual templates,
+  versioned `design.json` designer whose generated
+  `src/ui_*.py` is manual-edit protected (checksum sidecar,
+  preserved USER block, .bak on forced regeneration;
+  `src/main.py` never regenerated), confined editor with
+  diagnostics/outline/search/honest formatting, delegated
+  build/test/run (unprivileged, supervised, headless-honest),
+  validation + real dpkg-deb `.deb` builds (Flatpak/AppImage
+  staged/validated only), SPDX SBOM, dependency/permission
+  inspection, safe git (confirmations, token refusal, no push),
+  declarative extension manifests (install reviewed; no code
+  executed in v1), local AST AI assistance with consent-gated
+  Phase 17 delegation. 63 tests; ISO lists 127/126.
+
 ### Added (Phase 27 — Advanced System Monitoring, Diagnostics & Troubleshooting)
 
 - Diagnostics layer (`dayoos-diagnostics`): `dayo-diagnostics`

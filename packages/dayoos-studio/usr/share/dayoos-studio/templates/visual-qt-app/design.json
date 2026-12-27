@@ -1,0 +1,70 @@
+{
+  "format": "dayo-design",
+  "version": 1,
+  "window": {
+    "title": "Visual App",
+    "width": 640,
+    "height": 400
+  },
+  "components": [
+    {
+      "id": "title_label",
+      "type": "label",
+      "x": 24,
+      "y": 20,
+      "width": 320,
+      "height": 28,
+      "parent": null,
+      "properties": {
+        "text": "{{APP_NAME}}"
+      }
+    },
+    {
+      "id": "go_button",
+      "type": "button",
+      "x": 24,
+      "y": 64,
+      "width": 140,
+      "height": 34,
+      "parent": null,
+      "properties": {
+        "text": "Say hello"
+      }
+    },
+    {
+      "id": "status_label",
+      "type": "label",
+      "x": 24,
+      "y": 116,
+      "width": 420,
+      "height": 24,
+      "parent": null,
+      "properties": {
+        "text": "Ready"
+      }
+    },
+    {
+      "id": "options_panel",
+      "type": "panel",
+      "x": 24,
+      "y": 160,
+      "width": 360,
+      "height": 120,
+      "parent": null,
+      "properties": {}
+    },
+    {
+      "id": "loud_check",
+      "type": "checkbox",
+      "x": 16,
+      "y": 14,
+      "width": 140,
+      "height": 24,
+      "parent": "options_panel",
+      "properties": {
+        "text": "Shout the greeting",
+        "checked": false
+      }
+    }
+  ]
+}

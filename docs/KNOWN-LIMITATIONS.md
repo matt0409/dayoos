@@ -332,3 +332,23 @@ Dayo System Diagnostics Center implemented + 43 tests
   no apport/abrt installed. PDF reports require a
   converter (pandoc/wkhtmltopdf/weasyprint) on the system.
 - **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+## Phase 28 update (Application Development Studio & Visual App Builder)
+
+Dayo Development Studio implemented + 63 tests (sandbox:
+no PyQt6/display/cmake/meson/cargo/flatpak-builder/
+appimagetool/black/VS Code). Honest limits:
+
+- GUI compiles only (never rendered here); canvas is a
+  labelled preview, generated source is the deliverable
+  (compile-proven). No bundled third-party IDE by design.
+- .deb builds are real (dpkg-deb present); Flatpak/
+  AppImage final binaries need tools absent here and are
+  reported as manifest/staging only — never "published"
+  or fake-signed.
+- Extension *code execution* is NOT IMPLEMENTED in v1
+  (manifests validated + stored only).
+- AI LLM path delegates to Phase 17 only on explicit
+  consent; local AST assistance is the default.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+

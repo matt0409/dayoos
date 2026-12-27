@@ -54,7 +54,7 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
-**Release status: pre-release (Phase 27 Diagnostics implemented; NOT READY
+**Release status: pre-release (Phase 28 Development Studio implemented; NOT READY
 for publication — first ISO build/boot verification still pending).** All native components (installer,
 backup, App Center, compatibility, Device Manager, Update Center,
 Performance Center, Security Center) are implemented and unit-tested
@@ -125,6 +125,12 @@ before downloading or publishing anything.
   inventories, crash analysis, transparent health checks, redacted
   TXT/JSON/HTML reports, deduped alerts, AI troubleshooting over
   verified facts; see docs/SYSTEM_DIAGNOSTICS_OVERVIEW.md (Phase 27)
+- **Dayo Development Studio** — native IDE/visual builder over the
+  Phase 20 SDK: templates, visual designer generating editable
+  PyQt6 source (manual edits protected), confined editor, delegated
+  build/test/run supervision, real .deb packaging (Flatpak/AppImage
+  manifests validated), safe git, extension manifests, local-first
+  AI assistance; see docs/DAYO-OS-PHASE28-REPORT.md (Phase 28)
 - **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — see [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md) for minimums
