@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Dayo OS Project</vendor>
+  <vendor_url>https://github.com/matt0409/dayoos</vendor_url>
+
+  <action id="org.dayoos.security.manage">
+    <description>Apply privileged security changes</description>
+    <message>Authentication is required to apply firewall rules,
+clean system caches, change microphone state, or back up security
+configuration. Firewall changes explain lockout risks first and
+record the previous configuration for rollback; detected files are
+never deleted without explicit confirmation.</message>
+    <icon_name>dayoos-security</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-security</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-security-center</annotate>
+  </action>
+
+</policyconfig>

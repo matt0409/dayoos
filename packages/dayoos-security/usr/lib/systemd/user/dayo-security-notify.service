@@ -1,0 +1,7 @@
+[Unit]
+Description=Dayo Security Center notification check
+After=default.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dayo-security notify-check

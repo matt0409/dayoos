@@ -1,0 +1,25 @@
+Source: dayoos-security
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-security
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-updates, dayoos-backup, dayoos-devices, nftables, clamav, clamav-freshclam, cryptsetup, mokutil, apparmor, pulseaudio-utils
+Description: Dayo Security Center — firewall, privacy & protection
+ Centralized native security, privacy and protection platform for
+ Dayo OS using real Linux mechanisms only: an nftables firewall
+ (single manager, default inbound-deny/outbound-allow, lockout-risk
+ warnings, recorded previous config for rollback), on-demand ClamAV
+ scanning with confirmation-gated quarantine (never auto-delete,
+ no real-time claims), Flatpak permission inventory with enforceable
+ network revoke, hash-free account/login reporting, LUKS detection
+ and guidance (never silent conversion), Secure Boot / module
+ signing / repository trust integrity checks, factual listening-port
+ and DNS visibility, redacted security logs, Phase 11 security-update
+ status, and a transparent assessment with NO invented numeric
+ score. Changes are confirm-gated, pkexec/polkit-authorized,
+ recorded, and reversible; security configuration can be backed up
+ with Dayo Backup (Phase 6).

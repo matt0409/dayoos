@@ -1,0 +1,622 @@
+#!/usr/bin/env python3
+"""Dayo Security Center CLI (Phase 14).
+
+    dayo-security assess [--json]
+    dayo-security firewall status|rules|preview|warnings
+    dayo-security firewall policy --inbound deny --outbound allow
+    dayo-security firewall add --direction in --action allow \
+        --protocol tcp --port 22 [--source CIDR] [--interface eth0]
+    dayo-security firewall remove RULE_ID
+    dayo-security firewall apply --yes [--acknowledge-risk]
+    dayo-security firewall disable --yes [--acknowledge-risk]
+    dayo-security firewall restore --yes
+    dayo-security scan PATH...
+    dayo-security quarantine list|restore ID|remove ID
+    dayo-security signatures
+    dayo-security apps [--json] | apps revoke-network ID --yes
+    dayo-security accounts|encryption|integrity|updates [--json]
+    dayo-security network ports|dns|interfaces|connections
+    dayo-security privacy [status|mic-mute on|off --yes]
+    dayo-security logs history|auth|firewall|packages|system
+    dayo-security backup --yes
+    dayo-security notify-check
+
+Mutations require --yes; firewall application additionally requires
+--acknowledge-risk when the config carries lockout risk. Editing
+desired rules never touches the live firewall until `apply`.
+"""
+
+import argparse
+import json
+import sys
+import uuid
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_security import engine as sec  # noqa: E402
+
+
+def print_json(data):
+    print(json.dumps(data, indent=2, default=str))
+
+
+def _refuse_unconfirmed(args, what):
+    print(f"Refused: re-run with --yes to {what}. Nothing was changed.",
+          file=sys.stderr)
+    return 1
+
+
+# --- internal privileged entry points (invoked via pkexec) ---------- #
+def _internal_main(argv):
+    if "--internal-firewall-apply" in argv:
+        idx = argv.index("--internal-firewall-apply")
+        cfg_path = argv[idx + 1]
+        acknowledge = "--acknowledge-risk" in argv
+        with open(cfg_path) as fh:
+            cfg = json.load(fh)
+        result = sec._apply_firewall_internal(
+            cfg, sec.nft_conf_path(), sec._sys_state_path(), sec._run,
+            acknowledge_risk=acknowledge)
+        print(json.dumps(result))
+        return 0
+    if "--internal-firewall-restore" in argv:
+        result = sec._restore_firewall_internal(
+            sec.nft_conf_path(), sec._sys_state_path(), sec._run)
+        print(json.dumps(result))
+        return 0
+    return None
+
+
+# --- commands -------------------------------------------------------- #
+def cmd_assess(args):
+    controls = sec.assess()
+    if args.json:
+        print_json(controls)
+        return 0
+    for c in controls:
+        print(f"[{c['state'].upper():>11}] {c['label']}")
+        print(f"             {c['detail']}")
+        if c["recommendation"]:
+            print(f"             -> {c['recommendation']}")
+    print("\nNo numeric security score is shown (by design — see "
+          "docs/SECURITY-CENTER.md).")
+    return 0
+
+
+def cmd_firewall(args):
+    action = args.firewall_action or "status"
+    if action == "status":
+        status = sec.firewall_status()
+        desired = sec.load_desired_firewall()
+        if args.json:
+            print_json({"status": status, "desired": desired})
+            return 0
+        print(f"Firewall: {status['state']} — {status['detail']}")
+        print(f"Desired: inbound={desired['inbound_policy']} "
+              f"outbound={desired['outbound_policy']} "
+              f"enabled={desired.get('enabled', True)} "
+              f"rules={len(desired.get('rules', []))}")
+        return 0
+    if action == "rules":
+        desired = sec.load_desired_firewall()
+        if args.json:
+            print_json(desired.get("rules", []))
+            return 0
+        for r in desired.get("rules", []):
+            print(f"{r.get('id'):<10} {r['direction']:<4} "
+                  f"{r['action']:<6} {r.get('protocol', 'any'):<5} "
+                  f"port={r.get('port') or '-'} "
+                  f"source={r.get('source') or '-'} "
+                  f"iface={r.get('interface') or '-'}")
+        if not desired.get("rules"):
+            print("(no explicit rules; defaults only)")
+        return 0
+    if action == "preview":
+        print(sec.render_nftables(sec.load_desired_firewall()), end="")
+        return 0
+    if action == "warnings":
+        warnings = sec.firewall_warnings(sec.load_desired_firewall())
+        if args.json:
+            print_json(warnings)
+            return 0
+        if not warnings:
+            print("No lockout risks in the desired configuration.")
+        for w in warnings:
+            print(f"- {w}")
+        return 0
+    if action == "policy":
+        cfg = sec.load_desired_firewall()
+        if args.inbound:
+            cfg["inbound_policy"] = args.inbound
+        if args.outbound:
+            cfg["outbound_policy"] = args.outbound
+        sec.save_desired_firewall(cfg)
+        print(f"Desired policies saved (not applied): "
+              f"inbound={cfg['inbound_policy']} "
+              f"outbound={cfg['outbound_policy']}. "
+              "Run `firewall apply --yes` to activate.")
+        return 0
+    if action == "add":
+        rule = {"id": args.id or f"r{uuid.uuid4().hex[:6]}",
+                "direction": args.direction, "action": args.action,
+                "protocol": args.protocol}
+        if args.port:
+            rule["port"] = args.port
+        if args.source:
+            rule["source"] = args.source
+        if args.interface:
+            rule["interface"] = args.interface
+        sec.firewall_add_rule(rule)
+        print(f"Rule {rule['id']} added to desired config "
+              "(not applied). `firewall apply --yes` activates it.")
+        return 0
+    if action == "remove":
+        if not args.rule_id:
+            print("Refused: firewall remove needs a rule id.",
+                  file=sys.stderr)
+            return 1
+        sec.firewall_remove_rule(args.rule_id)
+        print(f"Rule {args.rule_id} removed from desired config "
+              "(not applied).")
+        return 0
+    if action == "apply":
+        if not args.yes:
+            return _refuse_unconfirmed(args, "apply the firewall")
+        result = sec.apply_firewall(
+            confirm=True, acknowledge_risk=args.acknowledge_risk)
+        print("Firewall applied (administrator authentication was "
+              "requested via pkexec).")
+        for w in result["warnings"]:
+            print(f"warning: {w}")
+        return 0
+    if action == "disable":
+        if not args.yes:
+            return _refuse_unconfirmed(args, "disable the firewall")
+        cfg = sec.load_desired_firewall()
+        cfg["enabled"] = False
+        result = sec.apply_firewall(
+            cfg, confirm=True, acknowledge_risk=args.acknowledge_risk)
+        print("Firewall DISABLED (flush-only ruleset applied; "
+              "previous config recorded for restore).")
+        return 0
+    if action == "restore":
+        if not args.yes:
+            return _refuse_unconfirmed(args, "restore previous firewall")
+        sec.restore_firewall(confirm=True)
+        cfg = sec.load_desired_firewall()
+        cfg["enabled"] = True
+        sec.save_desired_firewall(cfg)
+        print("Previous firewall configuration restored.")
+        return 0
+    return 0
+
+
+def cmd_scan(args):
+    result = sec.scan_paths(args.paths)
+    if args.json:
+        print_json(result)
+        return 0
+    print(f"Scanned: {len(result['scanned_paths'])} path(s)")
+    if result["detections"]:
+        print("DETECTIONS (nothing deleted or moved):")
+        for d in result["detections"]:
+            print(f"  {d['path']} — {d['virus']}")
+        print("Quarantine explicitly with: dayo-security quarantine "
+              "(GUI) after review.")
+    else:
+        print("No detections.")
+    for err in result["errors"]:
+        print(f"error scanning {err['path']}: {err['error']}",
+              file=sys.stderr)
+    print(result["note"])
+    return 0
+
+
+def cmd_quarantine(args):
+    action = args.quarantine_action or "list"
+    if action == "list":
+        items = sec.list_quarantine()
+        if args.json:
+            print_json(items)
+            return 0
+        if not items:
+            print("Quarantine is empty.")
+        for item in items:
+            print(f"{item['id']}  {item.get('virus') or '?'}  "
+                  f"{item['original_path']}")
+        return 0
+    if action == "add":
+        if not args.qid:
+            print("Refused: quarantine add needs a file path.",
+                  file=sys.stderr)
+            return 1
+        if not args.yes:
+            return _refuse_unconfirmed(args, "quarantine file")
+        meta = sec.quarantine_file(args.qid, confirm=True)
+        print(f"Quarantined {args.qid} as {meta['id']} "
+              f"(sha256 {meta['sha256'][:16]}…). Nothing deleted; "
+              "restore or remove explicitly from the Quarantine list.")
+        return 0
+    if not args.yes:
+        return _refuse_unconfirmed(args, f"{action} quarantine item")
+    if not args.qid:
+        print("Refused: quarantine id required.", file=sys.stderr)
+        return 1
+    if action == "restore":
+        result = sec.restore_quarantined(args.qid, confirm=True)
+        print(f"Restored to {result['restored_to']}")
+    else:
+        sec.remove_quarantined(args.qid, confirm=True)
+        print(f"Permanently removed quarantine item {args.qid}")
+    return 0
+
+
+def cmd_signatures(args):
+    status = sec.clamav_status()
+    if args.json:
+        print_json(status)
+        return 0
+    print(f"ClamAV: state={status['state']}")
+    print(f"  scanner: {status['scanner'] or 'not installed'}")
+    print(f"  freshclam: {status['freshclam'] or 'not installed'}")
+    print(f"  signatures installed: {status['signature_db_installed']}"
+          f" (age {status['signature_age_days']})")
+    print(f"  {status['detail']}")
+    print(f"  {status['note']}")
+    return 0
+
+
+def cmd_apps(args):
+    action = args.apps_action or "list"
+    if action == "list":
+        result = sec.flatpak_apps()
+        isolation = sec.runtime_isolation_status()
+        if args.json:
+            print_json({"flatpak": result, "isolation": isolation})
+            return 0
+        print(f"Flatpak inventory: {result['state']} — {result['detail']}")
+        for app in result["apps"]:
+            perms = app.get("permissions", {})
+            ctx = perms.get("Context", {})
+            print(f"- {app['name']} ({app['id']}) "
+                  f"network={'yes' if app['network'] else 'NO'} "
+                  f"sockets={ctx.get('sockets', '-')}")
+        print("Isolation:")
+        for key, value in isolation.items():
+            if key != "note":
+                print(f"  {key}: {value}")
+        print(isolation["note"])
+        return 0
+    if not args.app_id:
+        print("Refused: application id required.", file=sys.stderr)
+        return 1
+    if not args.yes:
+        return _refuse_unconfirmed(args, action)
+    allowed = action == "allow-network"
+    result = sec.flatpak_set_network(args.app_id, allowed, confirm=True)
+    print(f"Network {'allowed' if allowed else 'REVOKED'} for "
+          f"{result['app_id']} (flatpak override, enforceable).")
+    return 0
+
+
+def _print_kv(title, payload):
+    print(f"{title}:")
+    print(json.dumps(payload, indent=2, default=str))
+
+
+def cmd_accounts(args):
+    data = sec.account_overview()
+    if args.json:
+        print_json({k: data[k] for k in
+                    ("interactive_users", "admin_group_members",
+                     "sudoers_d_files")})
+        return 0
+    print("Interactive users:")
+    for user in data["interactive_users"]:
+        print(f"  {user['name']} (uid {user['uid']}, "
+              f"home {user['home']}, shell {user['shell']})")
+    print("Administrator group members:")
+    for group, members in data["admin_group_members"].items():
+        print(f"  {group}: {', '.join(members) or '(none)'}")
+    print(f"sudoers.d files: {', '.join(data['sudoers_d_files']) or '(none)'}")
+    policy = sec.password_policy()
+    print(f"Password policy (login.defs): {policy['login_defs']}")
+    print(f"  faillock present: {policy['faillock_present']}, "
+          f"pwquality config: {policy['pwquality_config_present']}")
+    lock = sec.screen_lock_status()
+    print(f"Screen lock: [{lock['state']}] {lock['detail']}")
+    auto = sec.autologin_status()
+    print(f"Autologin: [{auto['state']}] {auto['detail']}")
+    sessions = sec.active_sessions()
+    print(f"Active sessions: {len(sessions['sessions'])}")
+    for s in sessions["sessions"]:
+        print(f"  {s['session']} {s['user']} type={s['type']}")
+    history = sec.login_history()
+    print(f"Login history: {history['state']} "
+          f"({len(history['logins'])} recent, "
+          f"{len(history['failed'])} recorded failures"
+          f"{'; ' + history['detail'] if history['detail'] else ''})")
+    return 0
+
+
+def cmd_encryption(args):
+    info = sec.encryption_info()
+    if args.json:
+        print_json(info)
+        return 0
+    print(f"Disk encryption: [{info['state']}] {info['detail']}")
+    for dev in info["crypt_devices"]:
+        print(f"  {dev['name']} type={dev['type']} fstype={dev['fstype']}")
+    print(f"Root on /dev/mapper: {info['root_on_mapper']}")
+    print(info["guidance"])
+    return 0
+
+
+def cmd_privacy(args):
+    action = args.privacy_action or "status"
+    if action == "mic-mute":
+        if not args.state:
+            print("Refused: mic-mute needs on|off.", file=sys.stderr)
+            return 1
+        if not args.yes:
+            return _refuse_unconfirmed(args, "change microphone mute")
+        result = sec.pactl_set_mic_mute(args.state == "on", confirm=True)
+        print(f"Microphone {'muted' if result['muted'] else 'unmuted'} "
+              "(runtime enforcement via PipeWire/PulseAudio).")
+        return 0
+    devices = sec.privacy_devices()
+    mic = sec.pactl_mic_muted()
+    telemetry = sec.telemetry_status()
+    geoclue = sec.geoclue_status()
+    if args.json:
+        print_json({"devices": devices, "microphone": mic,
+                    "telemetry": telemetry, "geoclue": geoclue})
+        return 0
+    print(f"Microphone present: {devices['microphone_present']}")
+    print(f"Cameras: {', '.join(devices['cameras']) or 'none detected'}"
+          " (presence is reported; no camera toggle is enforced "
+          "because the OS has no global camera kill-switch API)")
+    print(f"Microphone mute: [{mic['state']}] {mic['detail']}")
+    print(f"Telemetry: [{telemetry['state']}] {telemetry['detail']}")
+    if telemetry.get("remedy"):
+        print(f"  {telemetry['remedy']}")
+    print(f"Location (geoclue): [{geoclue['state']}] {geoclue['detail']}")
+    print("Per-app microphone/camera/portal permissions: see "
+          "`dayo-security apps`.")
+    return 0
+
+
+def cmd_network(args):
+    action = args.network_action or "ports"
+    if action == "ports":
+        ports = sec.listening_ports()
+        if args.json:
+            print_json(ports)
+            return 0
+        print(f"{'PROTO':<6} {'ADDRESS':<24} {'PORT':>6}  PROCESS")
+        for p in ports:
+            proc_name = p["process"] or "(unavailable)"
+            pid = p["pid"] or "?"
+            print(f"{p['protocol']:<6} {p['address']:<24} "
+                  f"{p['port']:>6}  {proc_name} — pid {pid}")
+        print("(world_reachable = bound to 0.0.0.0/::; factual "
+              "visibility only — ordinary listeners are not labelled "
+              "malicious.)")
+        return 0
+    if action == "dns":
+        if args.json:
+            print_json(sec.dns_status())
+            return 0
+        dns = sec.dns_status()
+        joined = ", ".join(dns["nameservers"]) or "(none)"
+        print(f"Nameservers: {joined}")
+        print(dns["detail"])
+        return 0
+    if action == "interfaces":
+        ifaces = sec.network_interfaces_simple()
+        if args.json:
+            print_json(ifaces)
+            return 0
+        for iface in ifaces:
+            print(f"{iface['name']}: state={iface['state']} "
+                  f"mac={iface['mac']}")
+        return 0
+    if action == "connections":
+        summary = sec.connection_summary()
+        if args.json:
+            print_json(summary)
+            return 0
+        print(f"Established TCP connections: "
+              f"{summary['established_count']}")
+        for remote, count in sorted(summary["remote_endpoints"].items(),
+                                    key=lambda kv: -kv[1])[:20]:
+            print(f"  {remote} x{count}")
+        return 0
+    return 0
+
+
+def cmd_integrity(args):
+    sb = sec.secure_boot_status()
+    mods = sec.module_signing_status()
+    repos = sec.repository_integrity()
+    modes = sec.critical_file_modes()
+    if args.json:
+        print_json({"secure_boot": sb, "module_signing": mods,
+                    "repositories": repos, "critical_modes": modes})
+        return 0
+    print(f"Secure Boot: [{sb['state']}] {sb['detail']}")
+    print(f"Kernel module signing: [{mods['state']}] {mods['detail']} "
+          f"(lockdown: {mods['lockdown']})")
+    print(f"Package repositories: [{repos['state']}] {repos['detail']}")
+    for finding in repos["trusted_yes_findings"]:
+        print(f"  {finding['file']}: {finding['issue']}")
+    print("Critical file modes (stat only):")
+    for entry in modes:
+        status = "OK" if entry["ok"] else ("absent" if entry["ok"] is None
+                                           else "OVERLY PERMISSIVE")
+        print(f"  [{status}] {entry['path']} {entry.get('mode', '')} — "
+              f"{entry['detail']}")
+    return 0
+
+
+def cmd_updates(args):
+    result = sec.security_updates()
+    if args.json:
+        print_json(result)
+        return 0
+    print(f"Security updates: [{result['state']}] {result['detail']}")
+    for update in result["security_pending"]:
+        name = update.get("name") or update.get("package") or "?"
+        candidate = update.get("candidate") or update.get("new_version") or ""
+        source = update.get("source") or ""
+        print(f"  {name} {candidate} {source}")
+    print("Manage with Dayo Update Center (Phase 11).")
+    return 0
+
+
+def cmd_logs(args):
+    source = args.logs_source or "history"
+    result = sec.security_logs(source)
+    if args.json:
+        print_json(result)
+        return 0
+    print(f"=== {source} [{result['state']}] {result.get('detail', '')}")
+    for event in result["events"]:
+        if isinstance(event, dict):
+            print(f"{event.get('at') or event.get('when') or ''} "
+                  f"{event.get('kind') or event.get('action') or ''} "
+                  f"{event.get('detail') or event.get('package') or ''}")
+        else:
+            print(event)
+    return 0
+
+
+def cmd_backup(args):
+    if not args.yes:
+        return _refuse_unconfirmed(args, "back up security configuration")
+    result = sec.security_backup(confirm=True)
+    print(f"Security configuration backed up: {result.get('backup')}")
+    if result.get("note"):
+        print(result["note"])
+    return 0
+
+
+def cmd_notify_check(args):
+    result = sec.check_notifications()
+    if args.json:
+        print_json(result)
+        return 0
+    print(f"Checked. States: {result['states']}")
+    print(f"Notifications sent: {len(result['notified'])}")
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="dayo-security")
+    parser.add_argument("--json", action="store_true")
+    sub = parser.add_subparsers(dest="command")
+
+    p = sub.add_parser("assess")
+    p.set_defaults(func=cmd_assess)
+    p = sub.add_parser("scan")
+    p.add_argument("paths", nargs="+")
+    p.set_defaults(func=cmd_scan)
+    p = sub.add_parser("signatures")
+    p.set_defaults(func=cmd_signatures)
+
+    p = sub.add_parser("firewall")
+    p.add_argument("firewall_action", nargs="?", default="status",
+                   choices=["status", "rules", "preview", "warnings",
+                            "policy", "add", "remove", "apply",
+                            "disable", "restore"])
+    p.add_argument("--inbound", choices=["allow", "deny"])
+    p.add_argument("--outbound", choices=["allow", "deny"])
+    p.add_argument("--direction", choices=["in", "out"])
+    p.add_argument("--action", choices=["allow", "deny"])
+    p.add_argument("--protocol", default="tcp",
+                   choices=["tcp", "udp", "any"])
+    p.add_argument("--port")
+    p.add_argument("--source")
+    p.add_argument("--interface")
+    p.add_argument("--id")
+    p.add_argument("rule_id", nargs="?")
+    p.add_argument("--yes", action="store_true")
+    p.add_argument("--acknowledge-risk", action="store_true")
+    p.set_defaults(func=cmd_firewall)
+
+    p = sub.add_parser("quarantine")
+    p.add_argument("quarantine_action", nargs="?", default="list",
+                   choices=["list", "restore", "remove", "add"])
+    p.add_argument("qid", nargs="?")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_quarantine)
+
+    p = sub.add_parser("apps")
+    p.add_argument("apps_action", nargs="?", default="list",
+                   choices=["list", "revoke-network", "allow-network"])
+    p.add_argument("app_id", nargs="?")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_apps)
+
+    for name, fn in (("accounts", cmd_accounts),
+                     ("encryption", cmd_encryption),
+                     ("integrity", cmd_integrity),
+                     ("updates", cmd_updates)):
+        p = sub.add_parser(name)
+        p.set_defaults(func=fn)
+
+    p = sub.add_parser("privacy")
+    p.add_argument("privacy_action", nargs="?", default="status",
+                   choices=["status", "mic-mute"])
+    p.add_argument("state", nargs="?", choices=["on", "off"])
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_privacy)
+
+    p = sub.add_parser("network")
+    p.add_argument("network_action", nargs="?", default="ports",
+                   choices=["ports", "dns", "interfaces", "connections"])
+    p.set_defaults(func=cmd_network)
+
+    p = sub.add_parser("logs")
+    p.add_argument("logs_source", nargs="?", default="history",
+                   choices=["history", "auth", "firewall", "packages",
+                            "system"])
+    p.set_defaults(func=cmd_logs)
+
+    p = sub.add_parser("backup")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("notify-check")
+    p.set_defaults(func=cmd_notify_check)
+    return parser
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    internal = _internal_main(argv)
+    if internal is not None:
+        return internal
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 2
+    try:
+        return args.func(args)
+    except sec.ConfirmationRequired as exc:
+        print(f"Refused: {exc}", file=sys.stderr)
+        return 1
+    except sec.ProtectedError as exc:
+        print(f"Protected: {exc}", file=sys.stderr)
+        return 1
+    except sec.SecurityError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

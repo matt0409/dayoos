@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Security Center
+GenericName=Security & Privacy
+Comment=Firewall, antivirus scanning, app permissions, privacy controls and system integrity
+Exec=dayo-security-center
+Icon=dayoos-security
+Terminal=false
+Categories=System;Security;
+Keywords=security;firewall;antivirus;privacy;encryption;permissions;
+StartupNotify=true

@@ -1,0 +1,957 @@
+#!/usr/bin/env python3
+"""Dayo Security Center GUI (Phase 14).
+
+Native dashboard over the dayo_security engine: transparent
+assessment (no invented score), nftables firewall management with
+lockout warnings and recorded rollback, ClamAV on-demand scanning
+with quarantine (never auto-delete, no real-time claims), Flatpak
+permission inventory with enforceable network revoke, privacy
+status with real controls only, network visibility, account/login
+reporting (hash-free), LUKS detection + guidance, integrity
+checks, redacted log viewer, and Phase 11 security-update status.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QProcess, QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QComboBox, QFileDialog, QGridLayout, QGroupBox,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
+    QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_security import engine as sec  # noqa: E402
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            result = self._func()
+        except sec.ProtectedError as exc:
+            self.failed.emit(f"Protected: {exc}")
+            return
+        except Exception as exc:  # noqa: BLE001 - surfaced to user
+            self.failed.emit(str(exc))
+            return
+        self.done.emit(result)
+
+
+class SecurityCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Security Center")
+        self.resize(1020, 700)
+        self._workers = []
+        self._fw_cfg = sec.load_desired_firewall()
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_overview(), "Overview")
+        tabs.addTab(self._build_firewall(), "Firewall")
+        tabs.addTab(self._build_antivirus(), "Antivirus")
+        tabs.addTab(self._build_apps(), "Apps & Permissions")
+        tabs.addTab(self._build_privacy(), "Privacy")
+        tabs.addTab(self._build_network(), "Network")
+        tabs.addTab(self._build_accounts(), "Accounts")
+        tabs.addTab(self._build_encryption_integrity(),
+                    "Encryption & Integrity")
+        tabs.addTab(self._build_logs(), "Logs")
+        tabs.addTab(self._build_updates(), "Security Updates")
+        self.setCentralWidget(tabs)
+        self._refresh_overview()
+        self._refresh_firewall()
+
+    # -- plumbing ----------------------------------------------------- #
+    def _run(self, func, on_done):
+        worker = Worker(func)
+        worker.done.connect(on_done)
+        worker.failed.connect(
+            lambda msg: QMessageBox.warning(self, "Security Center",
+                                            msg))
+        worker.finished.connect(worker.deleteLater)
+        self._workers.append(worker)
+        worker.start()
+
+    def _table(self, headers):
+        table = QTableWidget(0, len(headers))
+        table.setHorizontalHeaderLabels(headers)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows)
+        table.verticalHeader().setVisible(False)
+        return table
+
+    @staticmethod
+    def _fill(table, rows):
+        table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, value in enumerate(row):
+                table.setItem(r, c, QTableWidgetItem(str(value)))
+
+    def _confirm(self, title, text):
+        return QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No) \
+            == QMessageBox.StandardButton.Yes
+
+    # -- Overview ----------------------------------------------------- #
+    def _build_overview(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel(
+            "Each control shows its measured state. There is "
+            "deliberately NO numeric security score — a single "
+            "number would be invented precision across unlike risks.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._assess_table = self._table(
+            ["Control", "State", "Evidence", "Recommendation"])
+        layout.addWidget(self._assess_table, 1)
+        refresh = QPushButton("Re-assess")
+        refresh.clicked.connect(self._refresh_overview)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_overview(self):
+        def done(controls):
+            self._fill(self._assess_table, [
+                [c["label"], c["state"].upper(), c["detail"],
+                 c["recommendation"]] for c in controls])
+
+        self._run(sec.assess, done)
+
+    # -- Firewall ------------------------------------------------------- #
+    def _build_firewall(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._fw_status = QLabel("—")
+        self._fw_status.setWordWrap(True)
+        layout.addWidget(self._fw_status)
+
+        policy_box = QGroupBox("Default policies (desired — applies "
+                               "only when you click Apply)")
+        policy_layout = QGridLayout(policy_box)
+        policy_layout.addWidget(QLabel("Inbound default:"), 0, 0)
+        self._fw_inbound = QComboBox()
+        self._fw_inbound.addItems(["deny", "allow"])
+        policy_layout.addWidget(self._fw_inbound, 0, 1)
+        policy_layout.addWidget(QLabel("Outbound default:"), 1, 0)
+        self._fw_outbound = QComboBox()
+        self._fw_outbound.addItems(["allow", "deny"])
+        policy_layout.addWidget(self._fw_outbound, 1, 1)
+        save_policy = QPushButton("Save desired policies")
+        save_policy.clicked.connect(self._fw_save_policies)
+        policy_layout.addWidget(save_policy, 0, 2)
+        layout.addWidget(policy_box)
+
+        layout.addWidget(QLabel("Rules (desired config)"))
+        self._fw_rules = self._table(
+            ["ID", "Dir", "Action", "Proto", "Port", "Source",
+             "Interface"])
+        layout.addWidget(self._fw_rules, 1)
+
+        add_row = QHBoxLayout()
+        self._fw_dir = QComboBox()
+        self._fw_dir.addItems(["in", "out"])
+        self._fw_act = QComboBox()
+        self._fw_act.addItems(["allow", "deny"])
+        self._fw_proto = QComboBox()
+        self._fw_proto.addItems(["tcp", "udp", "any"])
+        self._fw_port = QLineEdit()
+        self._fw_port.setPlaceholderText("port e.g. 22")
+        self._fw_source = QLineEdit()
+        self._fw_source.setPlaceholderText("source CIDR (optional)")
+        self._fw_iface = QLineEdit()
+        self._fw_iface.setPlaceholderText("interface (optional)")
+        add_rule = QPushButton("Add rule")
+        add_rule.clicked.connect(self._fw_add_rule)
+        remove_rule = QPushButton("Remove selected")
+        remove_rule.clicked.connect(self._fw_remove_rule)
+        for widget in (self._fw_dir, self._fw_act, self._fw_proto,
+                       self._fw_port, self._fw_source, self._fw_iface,
+                       add_rule, remove_rule):
+            add_row.addWidget(widget)
+        layout.addLayout(add_row)
+
+        self._fw_warnings = QPlainTextEdit()
+        self._fw_warnings.setReadOnly(True)
+        self._fw_warnings.setFixedHeight(74)
+        layout.addWidget(self._fw_warnings)
+
+        buttons = QHBoxLayout()
+        apply_btn = QPushButton("Apply firewall (administrator)")
+        apply_btn.clicked.connect(lambda: self._fw_apply(False))
+        disable_btn = QPushButton("Disable firewall…")
+        disable_btn.clicked.connect(lambda: self._fw_apply(True))
+        restore_btn = QPushButton("Restore previous config")
+        restore_btn.clicked.connect(self._fw_restore)
+        refresh_btn = QPushButton("Refresh status")
+        refresh_btn.clicked.connect(self._refresh_firewall)
+        buttons.addWidget(apply_btn)
+        buttons.addWidget(disable_btn)
+        buttons.addWidget(restore_btn)
+        buttons.addWidget(refresh_btn)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+        self._fw_preview = QPlainTextEdit()
+        self._fw_preview.setReadOnly(True)
+        self._fw_preview.setFixedHeight(110)
+        self._fw_preview.setPlaceholderText(
+            "Rendered nftables preview of the desired config.")
+        layout.addWidget(self._fw_preview)
+        return page
+
+    def _refresh_firewall(self):
+        self._fw_cfg = sec.load_desired_firewall()
+        self._fw_inbound.setCurrentText(self._fw_cfg["inbound_policy"])
+        self._fw_outbound.setCurrentText(
+            self._fw_cfg["outbound_policy"])
+        self._fill(self._fw_rules, [
+            [r.get("id", ""), r["direction"], r["action"],
+             r.get("protocol", "any"), r.get("port") or "-",
+             r.get("source") or "-", r.get("interface") or "-"]
+            for r in self._fw_cfg.get("rules", [])])
+        warnings = sec.firewall_warnings(self._fw_cfg)
+        lockout = [w for w in warnings
+                   if "DENY" in w or "DISABLED" in w]
+        self._fw_warnings.setPlainText(
+            ("LOCKOUT RISK — acknowledgement will be required:\n"
+             + "\n".join(lockout)) if lockout else
+            ("\n".join(warnings) if warnings
+             else "No lockout risks in the desired configuration."))
+        try:
+            self._fw_preview.setPlainText(sec.render_nftables(
+                self._fw_cfg))
+        except sec.SecurityError as exc:
+            self._fw_preview.setPlainText(f"Invalid desired config: {exc}")
+
+        def done(status):
+            self._fw_status.setText(
+                f"Live firewall: [{status['state'].upper()}] "
+                f"{status['detail']}")
+
+        self._run(sec.firewall_status, done)
+
+    def _fw_save_policies(self):
+        self._fw_cfg["inbound_policy"] = self._fw_inbound.currentText()
+        self._fw_cfg["outbound_policy"] = \
+            self._fw_outbound.currentText()
+        try:
+            sec.save_desired_firewall(self._fw_cfg)
+        except sec.SecurityError as exc:
+            QMessageBox.warning(self, "Security Center", str(exc))
+            return
+        self._refresh_firewall()
+
+    def _fw_add_rule(self):
+        rule = {"id": f"r{len(self._fw_cfg.get('rules', [])) + 1}",
+                "direction": self._fw_dir.currentText(),
+                "action": self._fw_act.currentText(),
+                "protocol": self._fw_proto.currentText()}
+        existing = {r.get("id") for r in self._fw_cfg.get("rules", [])}
+        while rule["id"] in existing:
+            rule["id"] += "x"
+        if self._fw_port.text().strip():
+            rule["port"] = self._fw_port.text().strip()
+        if self._fw_source.text().strip():
+            rule["source"] = self._fw_source.text().strip()
+        if self._fw_iface.text().strip():
+            rule["interface"] = self._fw_iface.text().strip()
+        try:
+            sec.validate_firewall_config(
+                {**self._fw_cfg,
+                 "rules": self._fw_cfg.get("rules", []) + [rule]})
+        except sec.SecurityError as exc:
+            QMessageBox.warning(self, "Invalid rule", str(exc))
+            return
+        self._fw_cfg.setdefault("rules", []).append(rule)
+        sec.save_desired_firewall(self._fw_cfg)
+        self._refresh_firewall()
+
+    def _fw_remove_rule(self):
+        row = self._fw_rules.currentRow()
+        rules = self._fw_cfg.get("rules", [])
+        if row < 0 or row >= len(rules):
+            QMessageBox.information(self, "Security Center",
+                                    "Select a rule first.")
+            return
+        rule_id = rules[row].get("id", "")
+        self._fw_cfg["rules"] = [r for r in rules
+                                 if r.get("id") != rule_id]
+        sec.save_desired_firewall(self._fw_cfg)
+        self._refresh_firewall()
+
+    def _fw_apply(self, disable):
+        cfg = dict(self._fw_cfg)
+        if disable:
+            cfg["enabled"] = False
+        warnings = sec.firewall_warnings(cfg)
+        lockout = [w for w in warnings
+                   if "DENY" in w or "DISABLED" in w]
+        action = "DISABLE the firewall" if disable else \
+            "apply this firewall configuration"
+        if not self._confirm(
+                "Apply firewall?",
+                f"You are about to {action}.\n\n"
+                + ("\n".join(warnings) + "\n\n" if warnings else "")
+                + "Administrator authentication will be requested. "
+                  "The previous configuration is recorded and can "
+                  "be restored from this tab."):
+            return
+        acknowledge = False
+        if lockout:
+            acknowledge = self._confirm(
+                "Lockout risk — acknowledge",
+                "This configuration can cut off network access "
+                "(see warnings above). Existing connections stay up, "
+                "and you can restore the previous configuration "
+                "from this tab.\n\nReally apply it?")
+            if not acknowledge:
+                return
+
+        def work():
+            return sec.apply_firewall(
+                cfg, confirm=True, acknowledge_risk=acknowledge)
+
+        def done(_result):
+            QMessageBox.information(
+                self, "Security Center",
+                "Firewall applied. Previous configuration recorded "
+                "for restore.")
+            self._refresh_firewall()
+            self._refresh_overview()
+
+        self._run(work, done)
+
+    def _fw_restore(self):
+        if not self._confirm(
+                "Restore firewall?",
+                "Restore the PREVIOUS nftables configuration recorded "
+                "before the last apply? Administrator authentication "
+                "will be requested."):
+            return
+
+        def done(_result):
+            QMessageBox.information(self, "Security Center",
+                                    "Previous firewall configuration "
+                                    "restored.")
+            self._refresh_firewall()
+            self._refresh_overview()
+
+        self._run(lambda: sec.restore_firewall(confirm=True), done)
+
+    # -- Antivirus ------------------------------------------------------ #
+    def _build_antivirus(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._clam_status = QLabel("—")
+        self._clam_status.setWordWrap(True)
+        layout.addWidget(self._clam_status)
+        scan_row = QHBoxLayout()
+        pick_file = QPushButton("Scan a file…")
+        pick_file.clicked.connect(lambda: self._start_scan(False))
+        pick_dir = QPushButton("Scan a folder…")
+        pick_dir.clicked.connect(lambda: self._start_scan(True))
+        refresh = QPushButton("Refresh status")
+        refresh.clicked.connect(self._refresh_clam)
+        scan_row.addWidget(pick_file)
+        scan_row.addWidget(pick_dir)
+        scan_row.addWidget(refresh)
+        scan_row.addStretch(1)
+        layout.addLayout(scan_row)
+        layout.addWidget(QLabel("Detections (nothing is deleted or "
+                                "moved automatically)"))
+        self._detections = self._table(["Path", "Threat"])
+        layout.addWidget(self._detections, 1)
+        quar_btn = QPushButton("Quarantine selected detection")
+        quar_btn.clicked.connect(self._quarantine_selected)
+        layout.addWidget(quar_btn)
+        layout.addWidget(QLabel("Quarantine (isolated files — restore "
+                                "or remove explicitly)"))
+        self._quarantine = self._table(
+            ["ID", "Threat", "Original path", "When"])
+        layout.addWidget(self._quarantine, 1)
+        quar_row = QHBoxLayout()
+        restore_q = QPushButton("Restore selected")
+        restore_q.clicked.connect(lambda: self._quarantine_action(True))
+        remove_q = QPushButton("Remove selected forever")
+        remove_q.clicked.connect(lambda: self._quarantine_action(False))
+        quar_row.addWidget(restore_q)
+        quar_row.addWidget(remove_q)
+        quar_row.addStretch(1)
+        layout.addLayout(quar_row)
+        self._refresh_clam()
+        return page
+
+    def _refresh_clam(self):
+        def work():
+            return {"status": sec.clamav_status(),
+                    "quarantine": sec.list_quarantine()}
+
+        def done(data):
+            st = data["status"]
+            age = st.get("signature_age_days")
+            age_text = f"{age:.0f} days" if age is not None else "none"
+            self._clam_status.setText(
+                f"ClamAV: [{st['state'].upper()}] {st['detail']} "
+                f"Signatures: installed="
+                f"{st['signature_db_installed']} age={age_text}. "
+                f"{st['note']}")
+            self._fill(self._quarantine, [
+                [q["id"], q.get("virus") or "?", q["original_path"],
+                 q.get("quarantined_at", "")]
+                for q in data["quarantine"]])
+            self._quarantine_items = data["quarantine"]
+
+        self._run(work, done)
+
+    def _start_scan(self, is_dir):
+        if is_dir:
+            path = QFileDialog.getExistingDirectory(self, "Folder to scan")
+        else:
+            path, _f = QFileDialog.getOpenFileName(self, "File to scan")
+        if not path:
+            return
+
+        def work():
+            return sec.scan_paths([path])
+
+        def done(result):
+            self._detections_items = result["detections"]
+            self._fill(self._detections, [
+                [d["path"], d["virus"]] for d in result["detections"]])
+            if not result["detections"]:
+                QMessageBox.information(
+                    self, "Security Center",
+                    "Scan complete: no detections.")
+            for err in result["errors"]:
+                QMessageBox.warning(
+                    self, "Security Center",
+                    f"Scan error for {err['path']}: {err['error']}")
+
+        self._run(work, done)
+
+    def _quarantine_selected(self):
+        row = self._detections.currentRow()
+        items = getattr(self, "_detections_items", [])
+        if row < 0 or row >= len(items):
+            QMessageBox.information(self, "Security Center",
+                                    "Scan something and select a "
+                                    "detection first.")
+            return
+        det = items[row]
+        if not self._confirm(
+                "Quarantine file?",
+                f"Move '{det['path']}' into quarantine?\n\n"
+                "The file is isolated (not deleted) with a recorded "
+                "hash; you can restore or remove it later from this "
+                "tab."):
+            return
+
+        def work():
+            return sec.quarantine_file(det["path"], confirm=True,
+                                       virus=det["virus"])
+
+        def done(_meta):
+            self._refresh_clam()
+
+        self._run(work, done)
+
+    def _quarantine_action(self, restore):
+        row = self._quarantine.currentRow()
+        items = getattr(self, "_quarantine_items", [])
+        if row < 0 or row >= len(items):
+            QMessageBox.information(self, "Security Center",
+                                    "Select a quarantined item first.")
+            return
+        qid = items[row]["id"]
+        if restore:
+            if not self._confirm(
+                    "Restore quarantined file?",
+                    f"Move {qid} back to its original location? "
+                    "It will refuse to overwrite an existing file."):
+                return
+            func = lambda: sec.restore_quarantined(qid, confirm=True)
+        else:
+            if not self._confirm(
+                    "Permanently delete?",
+                    f"Permanently delete quarantined item {qid}?\n\n"
+                    "This is the only deletion path and cannot be "
+                    "undone."):
+                return
+            func = lambda: sec.remove_quarantined(qid, confirm=True)
+
+        def done(_result):
+            self._refresh_clam()
+
+        self._run(func, done)
+
+    # -- Apps & Permissions --------------------------------------------- #
+    def _build_apps(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._apps_table = self._table(
+            ["Application", "ID", "Version", "Network", "Sockets",
+             "Devices"])
+        layout.addWidget(self._apps_table, 1)
+        row = QHBoxLayout()
+        revoke = QPushButton("Revoke network (enforced)")
+        revoke.clicked.connect(lambda: self._flatpak_network(False))
+        allow = QPushButton("Allow network again")
+        allow.clicked.connect(lambda: self._flatpak_network(True))
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_apps)
+        row.addWidget(revoke)
+        row.addWidget(allow)
+        row.addWidget(refresh)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self._isolation_text = QPlainTextEdit()
+        self._isolation_text.setReadOnly(True)
+        self._isolation_text.setFixedHeight(110)
+        layout.addWidget(self._isolation_text)
+        self._refresh_apps()
+        return page
+
+    def _refresh_apps(self):
+        def work():
+            return {"flatpak": sec.flatpak_apps(),
+                    "isolation": sec.runtime_isolation_status()}
+
+        def done(data):
+            fp = data["flatpak"]
+            self._flatpak_apps = fp["apps"]
+            self._fill(self._apps_table, [
+                [a["name"], a["id"], a.get("version") or "-",
+                 "yes" if a["network"] else "NO",
+                 a["permissions"].get("Context", {}).get("sockets", "-"),
+                 a["permissions"].get("Context", {}).get("devices", "-")]
+                for a in fp["apps"]])
+            lines = [f"Flatpak inventory [{fp['state']}]: "
+                     f"{fp['detail']}"]
+            for key, value in data["isolation"].items():
+                if key != "note":
+                    lines.append(f"{key}: {value}")
+            lines.append(data["isolation"]["note"])
+            self._isolation_text.setPlainText("\n".join(lines))
+
+        self._run(work, done)
+
+    def _flatpak_network(self, allowed):
+        row = self._apps_table.currentRow()
+        apps = getattr(self, "_flatpak_apps", [])
+        if row < 0 or row >= len(apps):
+            QMessageBox.information(self, "Security Center",
+                                    "Select a Flatpak app first.")
+            return
+        app = apps[row]
+        verb = "allow" if allowed else "revoke"
+        if not self._confirm(
+                f"{verb.capitalize()} network?",
+                f"{'Allow' if allowed else 'Revoke'} network access "
+                f"for '{app['name']}'?\n\n"
+                "This is enforced via a Flatpak override "
+                "(--share=network / --noshare=network) and is "
+                "reversible from here."):
+            return
+
+        def work():
+            return sec.flatpak_set_network(app["id"], allowed,
+                                           confirm=True)
+
+        def done(_result):
+            self._refresh_apps()
+
+        self._run(work, done)
+
+    # -- Privacy ---------------------------------------------------------- #
+    def _build_privacy(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._privacy_text = QPlainTextEdit()
+        self._privacy_text.setReadOnly(True)
+        layout.addWidget(self._privacy_text, 1)
+        row = QHBoxLayout()
+        mute = QPushButton("Mute microphone (runtime)")
+        mute.clicked.connect(lambda: self._mic_toggle(True))
+        unmute = QPushButton("Unmute microphone")
+        unmute.clicked.connect(lambda: self._mic_toggle(False))
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_privacy)
+        row.addWidget(mute)
+        row.addWidget(unmute)
+        row.addWidget(refresh)
+        row.addStretch(1)
+        layout.addLayout(row)
+        note = QLabel(
+            "Only enforceable controls are offered. Camera presence "
+            "is reported (no global camera kill-switch exists in the "
+            "OS); per-app portal permissions live in Apps & "
+            "Permissions. Nothing here transmits data anywhere.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._refresh_privacy()
+        return page
+
+    def _refresh_privacy(self):
+        def work():
+            return {"devices": sec.privacy_devices(),
+                    "mic": sec.pactl_mic_muted(),
+                    "telemetry": sec.telemetry_status(),
+                    "geoclue": sec.geoclue_status()}
+
+        def done(data):
+            devices = data["devices"]
+            lines = [
+                f"Microphone present: "
+                f"{devices['microphone_present']}",
+                f"Cameras: {', '.join(devices['cameras']) or 'none detected'}"
+                " (reported only — no OS camera toggle exists)",
+                "",
+                f"Microphone mute: [{data['mic']['state'].upper()}] "
+                f"{data['mic']['detail']}",
+                "",
+                f"Telemetry: [{data['telemetry']['state'].upper()}] "
+                f"{data['telemetry']['detail']}",
+                "",
+                f"Location (geoclue): "
+                f"[{data['geoclue']['state'].upper()}] "
+                f"{data['geoclue']['detail']}",
+            ]
+            self._privacy_text.setPlainText("\n".join(lines))
+
+        self._run(work, done)
+
+    def _mic_toggle(self, muted):
+        if not self._confirm(
+                "Microphone",
+                f"{'Mute' if muted else 'Unmute'} the default "
+                "microphone?\n\nThis is runtime enforcement via "
+                "PipeWire/PulseAudio for the current session."):
+            return
+
+        def done(_result):
+            self._refresh_privacy()
+
+        self._run(lambda: sec.pactl_set_mic_mute(muted, confirm=True),
+                  done)
+
+    # -- Network ---------------------------------------------------------- #
+    def _build_network(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("Listening ports (factual "
+                                "visibility — ordinary listeners are "
+                                "not labelled malicious)"))
+        self._ports_table = self._table(
+            ["Protocol", "Address", "Port", "Process", "PID",
+             "World reachable"])
+        layout.addWidget(self._ports_table, 1)
+        self._network_text = QPlainTextEdit()
+        self._network_text.setReadOnly(True)
+        self._network_text.setFixedHeight(130)
+        layout.addWidget(self._network_text)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_network)
+        layout.addWidget(refresh)
+        self._refresh_network()
+        return page
+
+    def _refresh_network(self):
+        def work():
+            return {"ports": sec.listening_ports(),
+                    "dns": sec.dns_status(),
+                    "summary": sec.connection_summary(),
+                    "ifaces": sec.network_interfaces_simple()}
+
+        def done(data):
+            self._fill(self._ports_table, [
+                [p["protocol"], p["address"], p["port"],
+                 p["process"] or "(unavailable)", p["pid"] or "?",
+                 "yes" if p["world_reachable"] else "no"]
+                for p in data["ports"]])
+            lines = [f"DNS: {data['dns']['detail']} "
+                     f"servers={data['dns']['nameservers']}",
+                     f"Established TCP: "
+                     f"{data['summary']['established_count']}"]
+            for remote, count in sorted(
+                    data["summary"]["remote_endpoints"].items(),
+                    key=lambda kv: -kv[1])[:10]:
+                lines.append(f"  {remote} x{count}")
+            lines.append("")
+            lines.append("Interfaces:")
+            for iface in data["ifaces"]:
+                lines.append(f"  {iface['name']}: "
+                             f"{iface['state']} mac={iface['mac']}")
+            self._network_text.setPlainText("\n".join(lines))
+
+        self._run(work, done)
+
+    # -- Accounts --------------------------------------------------------- #
+    def _build_accounts(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._users_table = self._table(
+            ["User", "UID", "Home", "Shell", "Kind"])
+        layout.addWidget(self._users_table, 1)
+        self._accounts_text = QPlainTextEdit()
+        self._accounts_text.setReadOnly(True)
+        layout.addWidget(self._accounts_text, 1)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_accounts)
+        layout.addWidget(refresh)
+        self._refresh_accounts()
+        return page
+
+    def _refresh_accounts(self):
+        def work():
+            return {"accounts": sec.account_overview(),
+                    "policy": sec.password_policy(),
+                    "lock": sec.screen_lock_status(),
+                    "auto": sec.autologin_status(),
+                    "sessions": sec.active_sessions(),
+                    "history": sec.login_history()}
+
+        def done(data):
+            acc = data["accounts"]
+            self._fill(self._users_table, [
+                [u["name"], u["uid"], u["home"], u["shell"], u["kind"]]
+                for u in acc["interactive_users"]])
+            lines = []
+            for group, members in acc["admin_group_members"].items():
+                lines.append(f"Admin group {group}: "
+                             f"{', '.join(members) or '(none)'}")
+            names = ", ".join(acc["sudoers_d_files"]) or "(none)"
+            lines.append(f"sudoers.d files: {names}")
+            policy = data["policy"]
+            lines.append(f"Password policy (login.defs): "
+                         f"{policy['login_defs']}")
+            lines.append(f"  faillock: {policy['faillock_present']}, "
+                         f"pwquality conf: "
+                         f"{policy['pwquality_config_present']}")
+            lines.append(f"Screen lock: [{data['lock']['state'].upper()}] "
+                         f"{data['lock']['detail']}")
+            lines.append(f"Autologin: [{data['auto']['state'].upper()}] "
+                         f"{data['auto']['detail']}")
+            lines.append(f"Active sessions: "
+                         f"{len(data['sessions']['sessions'])}")
+            for s in data["sessions"]["sessions"]:
+                lines.append(f"  {s['session']} {s['user']} "
+                             f"type={s['type']}")
+            hist = data["history"]
+            lines.append(f"Recent logins: {hist['state']} "
+                         f"(failures recorded: {len(hist['failed'])})")
+            for row in hist["logins"][:5]:
+                lines.append(f"  {row['user']} {row['tty']} "
+                             f"{row['host']} {row['raw_when']}")
+            lines.append("Password hashes are never read or shown.")
+            self._accounts_text.setPlainText("\n".join(lines))
+
+        self._run(work, done)
+
+    # -- Encryption & Integrity ------------------------------------------- #
+    def _build_encryption_integrity(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._enc_text = QPlainTextEdit()
+        self._enc_text.setReadOnly(True)
+        layout.addWidget(self._enc_text, 1)
+        layout.addWidget(QLabel("System integrity"))
+        self._integrity_text = QPlainTextEdit()
+        self._integrity_text.setReadOnly(True)
+        layout.addWidget(self._integrity_text, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_encryption_integrity)
+        backup_btn = QPushButton("Back up security configuration…")
+        backup_btn.clicked.connect(self._security_backup)
+        row.addWidget(refresh)
+        row.addWidget(backup_btn)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self._refresh_encryption_integrity()
+        return page
+
+    def _refresh_encryption_integrity(self):
+        def work():
+            return {"enc": sec.encryption_info(),
+                    "sb": sec.secure_boot_status(),
+                    "mods": sec.module_signing_status(),
+                    "repos": sec.repository_integrity(),
+                    "modes": sec.critical_file_modes()}
+
+        def done(data):
+            enc = data["enc"]
+            lines = [f"Disk encryption: [{enc['state'].upper()}] "
+                     f"{enc['detail']}",
+                     f"Root on /dev/mapper: {enc['root_on_mapper']}"]
+            for dev in enc["crypt_devices"]:
+                lines.append(f"  {dev['name']} {dev['type']} "
+                             f"{dev['fstype']}")
+            lines.append("")
+            lines.append(enc["guidance"])
+            self._enc_text.setPlainText("\n".join(lines))
+            sb = data["sb"]
+            mods = data["mods"]
+            repos = data["repos"]
+            ilines = [
+                f"Secure Boot: [{sb['state'].upper()}] {sb['detail']}",
+                f"Module signing: [{mods['state'].upper()}] "
+                f"{mods['detail']} (lockdown: {mods['lockdown']})",
+                f"Repositories: [{repos['state'].upper()}] "
+                f"{repos['detail']}",
+            ]
+            for finding in repos["trusted_yes_findings"]:
+                ilines.append(f"  {finding['file']}: "
+                              f"{finding['issue']}")
+            ilines.append("Critical file modes (stat only):")
+            for entry in data["modes"]:
+                status = "OK" if entry["ok"] else "CHECK"
+                ilines.append(f"  [{status}] {entry['path']} "
+                              f"{entry.get('mode', '')} — "
+                              f"{entry['detail']}")
+            self._integrity_text.setPlainText("\n".join(ilines))
+
+        self._run(work, done)
+
+    def _security_backup(self):
+        if not self._confirm(
+                "Back up security configuration?",
+                "Create a Dayo Backup configuration backup of the "
+                "firewall and security-related files? Administrator "
+                "authentication will be requested (system scope). "
+                "Existing backups are never overwritten."):
+            return
+
+        def done(result):
+            QMessageBox.information(
+                self, "Security Center",
+                f"Security configuration backed up.\n"
+                f"{result.get('note') or ''}\n"
+                "Restore from Dayo Backup Manager when needed.")
+
+        self._run(lambda: sec.security_backup(confirm=True), done)
+
+    # -- Logs --------------------------------------------------------------- #
+    def _build_logs(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Source:"))
+        self._log_source = QComboBox()
+        self._log_source.addItems(
+            ["history", "auth", "firewall", "packages", "system"])
+        self._log_source.currentTextChanged.connect(self._refresh_logs)
+        row.addWidget(self._log_source)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_logs)
+        row.addWidget(refresh)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self._logs_text = QPlainTextEdit()
+        self._logs_text.setReadOnly(True)
+        layout.addWidget(self._logs_text, 1)
+        note = QLabel("Sources: Security Center history, systemd "
+                      "journal (auth/firewall), /var/log/dpkg.log. "
+                      "Secrets are redacted; hashes are never shown.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._refresh_logs()
+        return page
+
+    def _refresh_logs(self, _source=None):
+        source = self._log_source.currentText()
+
+        def work():
+            return sec.security_logs(source)
+
+        def done(result):
+            lines = [f"=== {source} [{result['state']}] "
+                     f"{result.get('detail', '')}"]
+            for event in result["events"]:
+                if isinstance(event, dict):
+                    when = event.get("at") or event.get("when") or ""
+                    what = (event.get("kind") or event.get("action")
+                            or "")
+                    detail = (event.get("detail")
+                              or event.get("package") or "")
+                    lines.append(f"{when} [{what}] {detail}")
+                else:
+                    lines.append(str(event))
+            self._logs_text.setPlainText("\n".join(lines))
+
+        self._run(work, done)
+
+    # -- Security Updates ------------------------------------------------- #
+    def _build_updates(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._updates_status = QLabel("—")
+        self._updates_status.setWordWrap(True)
+        layout.addWidget(self._updates_status)
+        self._updates_table = self._table(
+            ["Package", "Candidate", "Source archive"])
+        layout.addWidget(self._updates_table, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton("Re-check (via Update Center engine)")
+        refresh.clicked.connect(self._refresh_updates)
+        open_uc = QPushButton("Open Dayo Update Center")
+        open_uc.clicked.connect(self._open_update_center)
+        row.addWidget(refresh)
+        row.addWidget(open_uc)
+        row.addStretch(1)
+        layout.addLayout(row)
+        note = QLabel(
+            "Security classification comes from the Phase 11 Update "
+            "Center (source-archive authority via apt-cache policy). "
+            "Vulnerabilities are never inferred from package names.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._refresh_updates()
+        return page
+
+    def _refresh_updates(self):
+        def done(result):
+            self._updates_status.setText(
+                f"[{result['state'].upper()}] {result['detail']} "
+                f"(checked {result.get('checked_at') or 'unknown'})")
+            rows = []
+            for update in result["security_pending"]:
+                rows.append([
+                    update.get("name") or update.get("package") or "?",
+                    update.get("candidate")
+                    or update.get("new_version") or "",
+                    update.get("source") or ""])
+            self._fill(self._updates_table, rows)
+
+        self._run(sec.security_updates, done)
+
+    def _open_update_center(self):
+        if QProcess.startDetached("dayo-update-center"):
+            return
+        QMessageBox.information(
+            self, "Security Center",
+            "Dayo Update Center (dayo-update-center) was not found "
+            "on this system.")
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = SecurityCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

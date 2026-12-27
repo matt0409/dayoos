@@ -1,0 +1,10 @@
+usr/lib/python3/dist-packages/dayo_security usr/lib/python3/dist-packages
+usr/bin/dayo-security usr/bin
+usr/bin/dayo-security-center usr/bin
+usr/share/applications/dayo-security-center.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayoos-security.svg usr/share/icons/hicolor/scalable/apps
+usr/share/polkit-1/actions/org.dayoos.security.policy usr/share/polkit-1/actions
+usr/share/doc/dayoos-security/SECURITY-CENTER.md usr/share/doc/dayoos-security
+usr/share/dayoos/security/nftables.conf.default usr/share/dayoos/security
+usr/lib/systemd/user/dayo-security-notify.service usr/lib/systemd/user
+usr/lib/systemd/user/dayo-security-notify.timer usr/lib/systemd/user

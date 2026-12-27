@@ -98,6 +98,8 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -v
       - name: Performance-center tests (packages/dayoos-performance)
         run: python3 -m unittest discover -s packages/dayoos-performance/tests -v
+      - name: Security-center tests (packages/dayoos-security)
+        run: python3 -m unittest discover -s packages/dayoos-security/tests -v
 
   boot-test:
     name: Automated boot smoke test (amd64, direct kernel)
