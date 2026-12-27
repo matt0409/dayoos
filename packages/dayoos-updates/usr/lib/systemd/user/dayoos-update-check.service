@@ -1,0 +1,8 @@
+[Unit]
+Description=Dayo OS daily update check (unprivileged, notify only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dayo-updates check --notify

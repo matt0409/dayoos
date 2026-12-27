@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Dayo Update Center CLI (Phase 11).
+
+All package operations delegate to the Dayo App Center transaction
+engine (Phase 8): confirmation first, administrator rights second,
+one transaction at a time, recorded history, structured argv.
+Run mutating commands under pkexec/sudo, e.g.:
+  sudo dayo-updates refresh --yes
+  sudo dayo-updates install-updates --security-only --yes
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+for _candidate in (Path(__file__).resolve().parents[2]
+                   / "lib" / "python3" / "dist-packages",):
+    if _candidate.is_dir():
+        sys.path.insert(0, str(_candidate))
+
+from dayo_appcenter import engine as ac  # noqa: E402
+from dayo_updates import engine as upd  # noqa: E402
+
+
+def emit(obj, as_json):
+    if as_json:
+        print(json.dumps(obj, indent=2, default=str))
+    elif isinstance(obj, str):
+        print(obj)
+    elif isinstance(obj, dict):
+        for key, value in obj.items():
+            if isinstance(value, (dict, list)):
+                print(f"{key}:")
+                for item in value:
+                    print(f"  {item}")
+            else:
+                print(f"{key}: {value}")
+    elif isinstance(obj, list):
+        for item in obj:
+            print(f"- {item}")
+    else:
+        print(obj)
+
+
+def confirm(text):
+    print(f"\nWARNING / CONFIRMATION REQUIRED\n{text}\n")
+    try:
+        answer = input("Type 'yes' to continue: ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer != "yes":
+        raise upd.ConfirmationRequired(
+            "Confirmation required but not given. Nothing was changed. "
+            "Re-run with --yes if you have reviewed the warnings.")
+
+
+def need_confirm(args, text):
+    if not args.yes:
+        confirm(text)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="dayo-updates", description="Dayo Update Center (system updates & packages)")
+    parser.add_argument("--json", action="store_true")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("overview", help="update overview + release info")
+    p = sub.add_parser("check", help="check for updates (never installs)")
+    p.add_argument("--notify", action="store_true",
+                   help="also send desktop notifications per settings (timer use)")
+    p = sub.add_parser("refresh", help="apt-get update (metadata refresh; needs admin)")
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("install-updates", help="install available updates via apt/flatpak engine")
+    p.add_argument("--security-only", action="store_true")
+    p.add_argument("--flatpak", action="store_true", help="also update Flatpaks")
+    p.add_argument("--package", action="append",
+                   help="only this package (repeatable)")
+    p.add_argument("--yes", action="store_true")
+    sub.add_parser("security", help="available security updates only")
+    sub.add_parser("release", help="Dayo OS release information")
+    sub.add_parser("reboot-required", help="is a restart required by updates?")
+    sub.add_parser("rollback-info", help="rollback/recovery guidance")
+    p = sub.add_parser("packages", help="installed packages (dpkg) or search")
+    p.add_argument("--search")
+    p = sub.add_parser("details", help="package details (apt-cache show)")
+    p.add_argument("--package", required=True)
+    p = sub.add_parser("remove-package", help="remove a package (protected packages refused)")
+    p.add_argument("--package", required=True)
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("install-package", help="install a package from the archive")
+    p.add_argument("--package", required=True)
+    p.add_argument("--yes", action="store_true")
+    sub.add_parser("runtimes", help="Wine/Proton/Waydroid/Darling versions (Phase 7)")
+    p = sub.add_parser("upgrade-wine", help="upgrade apt wine64/wine")
+    p.add_argument("--yes", action="store_true")
+    sub.add_parser("maintenance", help="cache size, orphans, db health")
+    p = sub.add_parser("clean-cache", help="apt-get clean (admin)")
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("clean-orphans", help="apt-get autoremove (admin)")
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("repair", help="dpkg --configure -a + apt-get -f install (admin)")
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("preupdate-backup", help="Phase 6 /etc config backup before updating (admin)")
+    p.add_argument("--dest")
+    p.add_argument("--yes", action="store_true")
+    sub.add_parser("transactions", help="transaction queue/history (App Center)")
+    p = sub.add_parser("retry", help="retry a recorded transaction by index")
+    p.add_argument("--index", type=int, required=True)
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("settings", help="show or change update settings")
+    p.add_argument("--set", action="append", metavar="KEY=VALUE")
+    p = sub.add_parser("enable-auto-check", help="enable daily user update-check timer")
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("disable-auto-check", help="disable daily update-check timer")
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("auto-security", help="enable/disable automatic security installs (admin)")
+    p.add_argument("--enable", action="store_true")
+    p.add_argument("--disable", action="store_true")
+    p.add_argument("--yes", action="store_true")
+
+    args = parser.parse_args(argv)
+    cmd = args.command
+    try:
+        if cmd == "overview":
+            emit(upd.overview(), args.json)
+        elif cmd == "check":
+            if args.notify:
+                emit(upd.check_and_notify(), args.json)
+            else:
+                result = upd.check_updates()
+                if not args.json:
+                    print(f"APT updates: {result['apt_count']} "
+                          f"({result['security_count']} security)  "
+                          f"Flatpak: {result['flatpak_count']}")
+                    for u in result["apt"]:
+                        tag = "SECURITY" if u["security"] else "        "
+                        print(f"[{tag}] {u['name']} {u.get('version')} "
+                              f"({u.get('suite')})"
+                              + (f" via {u.get('security_source')}" if u["security"] else ""))
+                    for f in result["flatpak"]:
+                        print(f"[flatpak] {f}")
+                    if result.get("apt_error"):
+                        print(f"apt error: {result['apt_error']}", file=sys.stderr)
+                else:
+                    emit(result, True)
+        elif cmd == "security":
+            result = upd.check_updates()
+            emit([u for u in result["apt"] if u["security"]], args.json)
+        elif cmd == "refresh":
+            need_confirm(args, "Refresh package metadata with apt-get update? "
+                               "(needs network + administrator rights)")
+            emit(upd.refresh_metadata(confirm=True), args.json)
+        elif cmd == "install-updates":
+            need_confirm(args, "Install available updates with apt "
+                               "(administrator rights required). "
+                               "A pre-update backup is recommended first: "
+                               "dayo-updates preupdate-backup")
+            emit(upd.install_updates(
+                names=args.package, security_only=args.security_only,
+                include_flatpak=args.flatpak, confirm=True), args.json)
+        elif cmd == "release":
+            emit(upd.release_info(), args.json)
+        elif cmd == "reboot-required":
+            emit(upd.reboot_required(), args.json)
+        elif cmd == "rollback-info":
+            print(upd.rollback_guidance())
+        elif cmd == "packages":
+            if args.search:
+                emit(ac.apt_search(args.search), args.json)
+            else:
+                pkgs = upd.installed_packages()
+                if args.json:
+                    emit(pkgs, True)
+                else:
+                    term = ""
+                    for pkg in pkgs:
+                        print(f"{pkg['name']}  {pkg['version']}  {pkg['arch']}  "
+                              f"{pkg['installed_size_kb']} KiB  "
+                              f"essential={pkg['essential']} priority={pkg['priority']}")
+                    print(f"({len(pkgs)} installed packages)")
+        elif cmd == "details":
+            ac.validate_package_name(args.package)
+            info = ac.apt_show(args.package)
+            installed = next((p for p in upd.installed_packages()
+                              if p["name"] == args.package), None)
+            info["installed_package"] = installed
+            info["protection"] = upd.protection_reason(args.package) \
+                or "not protected by metadata rules"
+            emit(info, args.json)
+        elif cmd == "remove-package":
+            need_confirm(args, f"Remove package {args.package}? "
+                               "Protected (essential/required/Dayo meta/"
+                               "running kernel) packages are refused.")
+            emit(upd.remove_package(args.package, confirm=True), args.json)
+        elif cmd == "install-package":
+            need_confirm(args, f"Install package {args.package} from the "
+                               "configured distribution archive?")
+            ac.validate_package_name(args.package)
+            emit(ac.apt_install(args.package, confirm=True), args.json)
+        elif cmd == "runtimes":
+            emit(upd.compat_runtime_versions(), args.json)
+        elif cmd == "upgrade-wine":
+            need_confirm(args, "Upgrade Wine (wine64/wine) via apt? "
+                               "Wine prefixes and their contents are not modified.")
+            emit(upd.upgrade_wine(confirm=True), args.json)
+        elif cmd == "maintenance":
+            emit({"cache": upd.cache_info(), "orphans": upd.orphan_packages(),
+                  "db_health": upd.db_health()}, args.json)
+        elif cmd == "clean-cache":
+            need_confirm(args, "Clean the apt archive cache? Downloaded .deb "
+                               "files will be deleted (installed packages unaffected).")
+            emit(upd.clean_cache(confirm=True), args.json)
+        elif cmd == "clean-orphans":
+            orphans = upd.orphan_packages()
+            need_confirm(args, "Remove orphaned packages apt no longer needs? "
+                               f"apt simulation lists: "
+                               f"{[o['name'] for o in orphans.get('orphans', [])]}")
+            emit(upd.clean_orphans(confirm=True), args.json)
+        elif cmd == "repair":
+            need_confirm(args, "Repair the package database "
+                               "(dpkg --configure -a, apt-get -f install)?")
+            emit(upd.repair_packages(confirm=True), args.json)
+        elif cmd == "preupdate-backup":
+            need_confirm(args, "Create a Phase 6 system-configuration backup "
+                               "of /etc before updating? (administrator rights)")
+            emit(upd.preupdate_backup(dest=args.dest, confirm=True), args.json)
+        elif cmd == "transactions":
+            emit(upd.transactions(), args.json)
+        elif cmd == "retry":
+            need_confirm(args, f"Retry transaction #{args.index}?")
+            emit(upd.retry_transaction(args.index, confirm=True), args.json)
+        elif cmd == "settings":
+            if args.set:
+                updates = {}
+                for item in args.set:
+                    if "=" not in item:
+                        parser.error(f"settings --set expects KEY=VALUE, got {item!r}")
+                    key, value = item.split("=", 1)
+                    lowered = value.lower()
+                    updates[key] = (lowered == "true") if lowered in ("true", "false") \
+                        else int(value) if value.isdigit() else value
+                need_confirm(type("A", (), {"yes": False})(),
+                             f"Change update settings: {updates}")
+                settings = upd.load_settings()
+                settings.update(updates)
+                emit(upd.save_settings(settings), args.json)
+            else:
+                emit(upd.load_settings(), args.json)
+        elif cmd == "enable-auto-check":
+            need_confirm(args, "Enable the daily (user) update-check timer? "
+                               "It only checks and notifies — never installs.")
+            emit(upd.enable_auto_check(confirm=True), args.json)
+        elif cmd == "disable-auto-check":
+            need_confirm(args, "Disable the daily update-check timer?")
+            emit(upd.disable_auto_check(confirm=True), args.json)
+        elif cmd == "auto-security":
+            if args.enable == args.disable:
+                parser.error("auto-security requires exactly one of --enable/--disable")
+            need_confirm(args, ("Enable AUTOMATIC installation of security "
+                                "updates (daily, root managed)? The machine "
+                                "will never auto-restart."
+                                if args.enable else
+                                "Disable automatic security updates?"))
+            emit(upd.set_auto_security(args.enable, confirm=True), args.json)
+        return 0
+    except upd.ConfirmationRequired as exc:
+        print(f"Confirmation required: {exc}", file=sys.stderr)
+        return 1
+    except (upd.UpdateError, ac.AppCenterError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except BrokenPipeError:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

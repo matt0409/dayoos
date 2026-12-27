@@ -15,6 +15,7 @@ dayoos-compat
 dayoos-appcenter
 dayoos-devices
 dayoos-installer
+dayoos-updates
 
 # --- Kernel & boot ---
 linux-image-amd64
@@ -91,6 +92,7 @@ wireplumber
 pavucontrol
 htop
 curl
+libnotify-bin
 wget
 git
 pciutils

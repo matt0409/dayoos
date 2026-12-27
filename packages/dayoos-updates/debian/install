@@ -1,0 +1,12 @@
+usr/bin/dayo-updates usr/bin
+usr/bin/dayo-update-center usr/bin
+usr/lib/python3/dist-packages/dayo_updates usr/lib/python3/dist-packages
+usr/share/applications/dayo-update-center.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayo-update-center.svg usr/share/icons/hicolor/scalable/apps
+usr/share/polkit-1/actions/org.dayoos.updates.policy usr/share/polkit-1/actions
+usr/share/dayoos/updates/release-notes.md usr/share/dayoos/updates
+usr/lib/systemd/user/dayoos-update-check.service usr/lib/systemd/user
+usr/lib/systemd/user/dayoos-update-check.timer usr/lib/systemd/user
+usr/lib/systemd/system/dayoos-auto-security.service usr/lib/systemd/system
+usr/lib/systemd/system/dayoos-auto-security.timer usr/lib/systemd/system
+usr/share/doc/dayoos-updates/UPDATE-CENTER.md usr/share/doc/dayoos-updates
