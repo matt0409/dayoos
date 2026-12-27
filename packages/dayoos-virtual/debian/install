@@ -1,0 +1,6 @@
+usr/bin/dayo-virt usr/bin/
+usr/bin/dayo-virtualization-center usr/bin/
+usr/lib/python3/dist-packages/dayo_virt usr/lib/python3/dist-packages/
+usr/share/applications/org.dayostudio.VirtualizationCenter.desktop usr/share/applications/
+usr/share/icons/hicolor/scalable/apps/org.dayostudio.VirtualizationCenter.svg usr/share/icons/hicolor/scalable/apps/
+usr/share/doc/dayoos-virtual usr/share/doc/

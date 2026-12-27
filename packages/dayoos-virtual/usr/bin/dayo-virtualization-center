@@ -1,0 +1,1030 @@
+#!/usr/bin/env python3
+"""Dayo Virtualization Center GUI (Phase 29).
+
+Native PyQt6 interface over the `dayo_virt` engine:
+capability overview, virtual machines (libvirt),
+containers & images (Podman-first), Bubblewrap
+sandboxes, virtual networks, storage, monitoring and
+the activity audit log. Every action delegates to real
+system tools; unavailability is shown plainly, never
+simulated. Destructive and network-exposing actions
+confirm first.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    _dev_lib = Path(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from PyQt6.QtCore import QThread, pyqtSignal  # noqa: E402
+from PyQt6.QtWidgets import (  # noqa: E402
+    QApplication, QComboBox, QDialog, QFormLayout,
+    QGridLayout, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QMainWindow, QMessageBox,
+    QPlainTextEdit, QPushButton, QSpinBox, QTabWidget,
+    QVBoxLayout, QWidget,
+)
+
+from dayo_virt import aiassist  # noqa: E402
+from dayo_virt import audit as _audit  # noqa: E402
+from dayo_virt import backup as _backup  # noqa: E402
+from dayo_virt import containers as _ct  # noqa: E402
+from dayo_virt import disks as _disks  # noqa: E402
+from dayo_virt import engine  # noqa: E402
+from dayo_virt import guests as _guests  # noqa: E402
+from dayo_virt import images as _images  # noqa: E402
+from dayo_virt import monitor  # noqa: E402
+from dayo_virt import networks as _nets  # noqa: E402
+from dayo_virt import sandbox as _sandbox  # noqa: E402
+from dayo_virt import vms as _vms  # noqa: E402
+
+APP_ID = "org.dayostudio.VirtualizationCenter"
+
+
+class _Worker(QThread):
+    done = pyqtSignal(object, object)
+
+    def __init__(self, fn):
+        super().__init__()
+        self._fn = fn
+
+    def run(self):
+        try:
+            self.done.emit(self._fn(), None)
+        except Exception as exc:  # noqa: BLE001
+            self.done.emit(None, str(exc))
+
+
+class VirtWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Virtualization Center")
+        self.resize(1240, 820)
+        self._workers = []
+        self._sandbox_session = None
+        self._build_ui()
+        self.refresh_all()
+
+    def _build_ui(self):
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._overview_tab(), "Overview")
+        self.tabs.addTab(self._vms_tab(), "Virtual Machines")
+        self.tabs.addTab(self._containers_tab(), "Containers")
+        self.tabs.addTab(self._images_tab(), "Images")
+        self.tabs.addTab(self._sandbox_tab(), "Sandbox")
+        self.tabs.addTab(self._networks_tab(), "Networks")
+        self.tabs.addTab(self._storage_tab(), "Storage")
+        self.tabs.addTab(self._monitor_tab(), "Monitoring")
+        self.tabs.addTab(self._activity_tab(), "Activity")
+        layout.addWidget(self.tabs, 1)
+        self.status = QLabel("Ready")
+        layout.addWidget(self.status)
+        self.setCentralWidget(central)
+
+    # ---------------- helpers ----------------------- #
+    def _run_bg(self, fn, on_done):
+        worker = _Worker(fn)
+
+        def finish(result, error):
+            if error:
+                self._say(f"Failed: {error}")
+                QMessageBox.warning(self, "Failed",
+                                    error)
+            else:
+                on_done(result)
+
+        worker.done.connect(finish)
+        self._workers.append(worker)
+        worker.start()
+
+    def _say(self, text):
+        self.status.setText(str(text)[:240])
+
+    def _confirm(self, title, text):
+        return QMessageBox.question(
+            self, title, text) == \
+            QMessageBox.StandardButton.Yes
+
+    def _show(self, widget, obj):
+        widget.setPlainText(json.dumps(
+            obj, indent=2, default=str))
+
+    def refresh_all(self):
+        self._refresh_overview()
+        self._refresh_vms()
+        self._refresh_containers()
+        self._refresh_images()
+        self._refresh_networks()
+        self._refresh_storage()
+        self._refresh_activity()
+
+    # ---------------- overview ---------------------- #
+    def _overview_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        self.caps_view = QPlainTextEdit()
+        self.caps_view.setReadOnly(True)
+        lay.addWidget(self.caps_view, 1)
+        refresh = QPushButton("Re-check capabilities")
+        refresh.clicked.connect(self._refresh_overview)
+        lay.addWidget(refresh)
+        return page
+
+    def _refresh_overview(self):
+        def load():
+            return engine.capability_report()
+
+        def done(report):
+            lines = [
+                "Host capabilities (probed live):",
+                f"  CPU virtualization flags: {report['cpu_flags']}",
+                f"  /dev/kvm: {report['kvm']['detail']}",
+                f"  KVM modules: {report['kvm_modules']['detail']}",
+                f"  User namespaces: {report['userns']['detail']}",
+                f"  UEFI firmware: {report['firmware']['detail']}",
+                f"  Libvirt: {report['libvirt'].get('detail')}",
+                f"  Container runtime: {report['container_runtime'] or 'none'}",
+                f"  Host: {report['host']}",
+                "",
+                "Verdicts:",
+            ]
+            for key, value in report["verdicts"].items():
+                lines.append(f"  {key}: {value}")
+            if report["reasons"]:
+                lines.append("")
+                lines.append("Setup needed:")
+                for reason in report["reasons"]:
+                    lines.append(f"  - {reason}")
+            self.caps_view.setPlainText(
+                "\n".join(lines))
+            self._say(
+                "VMs: " + report["verdicts"]
+                ["virtual_machines"] + " | Containers: "
+                + report["verdicts"]["containers"]
+                + " | Sandbox: "
+                + report["verdicts"]["sandbox"])
+
+        self._run_bg(load, done)
+
+    # ---------------- VMs --------------------------- #
+    def _vms_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "Local definitions are stored by Dayo; live "
+            "state comes from libvirt when reachable. "
+            "Absent libvirt/qemu is shown, not faked."))
+        self.vm_list = QListWidget()
+        lay.addWidget(self.vm_list, 1)
+        self.vm_out = QPlainTextEdit()
+        self.vm_out.setReadOnly(True)
+        lay.addWidget(self.vm_out, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Create VM…", self._vm_create_dialog),
+                ("Refresh", self._refresh_vms),
+                ("Start", lambda: self._vm_action("start")),
+                ("Shutdown", lambda: self._vm_action("shutdown")),
+                ("Pause", lambda: self._vm_action("pause")),
+                ("Resume", lambda: self._vm_action("resume")),
+                ("Reboot", lambda: self._vm_action("reboot")),
+                ("Power off", lambda: self._vm_action("poweroff")),
+                ("Snapshot", self._vm_snapshot),
+                ("Delete…", self._vm_delete)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        return page
+
+    def _vm_selected(self):
+        item = self.vm_list.currentItem()
+        return item.text().split("  ")[0] if item else None
+
+    def _refresh_vms(self):
+        def load():
+            return engine.machines_overview()
+
+        def done(data):
+            self.vm_list.clear()
+            for m in data["machines"]:
+                self.vm_list.addItem(
+                    f"{m['name']}  [{m.get('guest_id')}]  "
+                    f"{m.get('vcpus')} vCPU · "
+                    f"{m.get('memory_mib')} MiB · "
+                    f"{m.get('firmware')} · "
+                    f"{m['live_state']}")
+            if data.get("libvirt_error"):
+                self.vm_list.addItem(
+                    "(libvirt unreachable: "
+                    + data["libvirt_error"][:80] + ")")
+
+        self._run_bg(load, done)
+
+    def _vm_action(self, action):
+        name = self._vm_selected()
+        if not name:
+            self._say("Select a VM first")
+            return
+        fn = {"start": _vms.start,
+              "shutdown": _vms.shutdown,
+              "pause": _vms.pause,
+              "resume": _vms.resume,
+              "reboot": _vms.reboot,
+              "poweroff": _vms.poweroff}[action]
+        self._run_bg(lambda: fn(name),
+                     lambda r: (self._show(self.vm_out,
+                                           r),
+                                self._refresh_vms()))
+
+    def _vm_snapshot(self):
+        name = self._vm_selected()
+        if not name:
+            self._say("Select a VM first")
+            return
+        snap, ok = QInputDialog.getText(
+            self, "Snapshot", "Snapshot name:")
+        if not ok or not snap.strip():
+            return
+        self._run_bg(
+            lambda: _vms.snapshot_create(name, snap),
+            lambda r: self._show(self.vm_out, r))
+
+    def _vm_delete(self):
+        name = self._vm_selected()
+        if not name:
+            self._say("Select a VM first")
+            return
+        if not self._confirm(
+                "Delete VM?",
+                f"Undefine {name}? Its disk image is "
+                f"kept (marked unused) unless you also "
+                f"remove disks. This cannot be undone."):
+            return
+        remove_disks = self._confirm(
+            "Remove disks too?",
+            "Also delete the virtual disk image "
+            "permanently?")
+        self._run_bg(
+            lambda: _vms.delete_vm(
+                name, confirm=True,
+                remove_disks=remove_disks),
+            lambda r: (self._show(self.vm_out, r),
+                       self._refresh_vms(),
+                       self._refresh_storage()))
+
+    def _vm_create_dialog(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Create Virtual Machine")
+        form = QFormLayout(dialog)
+        name_edit = QLineEdit()
+        guest_combo = QComboBox()
+        for g in _guests.GUESTS:
+            guest_combo.addItem(
+                f"{g['name']} ({g['status']})", g["id"])
+        vcpu_spin = QSpinBox()
+        vcpu_spin.setRange(1, 64)
+        vcpu_spin.setValue(2)
+        ram_spin = QSpinBox()
+        ram_spin.setRange(128, 1048576)
+        ram_spin.setValue(2048)
+        ram_spin.setSuffix(" MiB")
+        disk_spin = QSpinBox()
+        disk_spin.setRange(1, 65536)
+        disk_spin.setValue(20)
+        disk_spin.setSuffix(" GiB")
+        fw_combo = QComboBox()
+        fw_combo.addItems(["auto", "bios", "uefi"])
+        net_combo = QComboBox()
+        net_combo.addItems(["nat", "isolated", "none"])
+        disp_combo = QComboBox()
+        disp_combo.addItems(["spice", "vnc", "none"])
+        iso_edit = QLineEdit()
+        iso_edit.setPlaceholderText(
+            "Installation ISO path (optional)")
+        for label, widget in (
+                ("Name", name_edit),
+                ("Guest OS", guest_combo),
+                ("vCPUs", vcpu_spin),
+                ("RAM", ram_spin),
+                ("Disk size", disk_spin),
+                ("Firmware", fw_combo),
+                ("Network", net_combo),
+                ("Display", disp_combo),
+                ("ISO path", iso_edit)):
+            form.addRow(label, widget)
+        note = QLabel(
+            "Oversized requests (more RAM than the "
+            "host has) are refused with an explanation.")
+        form.addRow(note)
+        buttons = QHBoxLayout()
+        create_btn = QPushButton("Create")
+        cancel_btn = QPushButton("Cancel")
+        buttons.addWidget(create_btn)
+        buttons.addWidget(cancel_btn)
+        form.addRow(buttons)
+
+        def submit():
+            spec = {
+                "name": name_edit.text().strip(),
+                "guest_id": guest_combo.currentData(),
+                "vcpus": vcpu_spin.value(),
+                "memory_mib": ram_spin.value(),
+                "disk_size_gib": disk_spin.value(),
+                "disk_format": "qcow2",
+                "firmware": fw_combo.currentText(),
+                "network_mode": net_combo.currentText(),
+                "display": disp_combo.currentText(),
+                "iso": iso_edit.text().strip() or None,
+                "machine": "q35",
+            }
+            dialog.accept()
+
+            def make():
+                return _vms.create_vm(spec)
+
+            def done(result):
+                self._show(self.vm_out, result)
+                if result.get("warnings"):
+                    QMessageBox.warning(
+                        self, "Resource warnings",
+                        "\n".join(result["warnings"]))
+                self._refresh_vms()
+
+            self._run_bg(make, done)
+
+        create_btn.clicked.connect(submit)
+        cancel_btn.clicked.connect(dialog.reject)
+        dialog.exec()
+
+    # ---------------- containers -------------------- #
+    def _containers_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "Podman-first (rootless), Docker fallback. "
+            "Specs are stored as JSON and exportable; "
+            "secrets in env and exposed ports/networks "
+            "require explicit confirmation."))
+        self.ct_list = QListWidget()
+        lay.addWidget(self.ct_list, 1)
+        self.ct_out = QPlainTextEdit()
+        self.ct_out.setReadOnly(True)
+        lay.addWidget(self.ct_out, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Create…", self._ct_create_dialog),
+                ("Refresh", self._refresh_containers),
+                ("Start", lambda: self._ct_action(_ct.start_container)),
+                ("Stop", lambda: self._ct_action(_ct.stop_container)),
+                ("Restart", lambda: self._ct_action(_ct.restart_container)),
+                ("Logs", self._ct_logs),
+                ("Processes", self._ct_top),
+                ("Remove…", self._ct_remove)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        return page
+
+    def _ct_selected(self):
+        item = self.ct_list.currentItem()
+        return item.text().split("  ")[0] if item else None
+
+    def _refresh_containers(self):
+        def load():
+            try:
+                return _ct.list_containers()
+            except _ct.ContainerError as exc:
+                return {"containers": [],
+                        "detail": str(exc)}
+
+        def done(data):
+            self.ct_list.clear()
+            for c in data.get("containers") or []:
+                self.ct_list.addItem(
+                    f"{c['name']}  [{c.get('image')}]  "
+                    f"{c.get('state')} {c.get('status')}")
+            if data.get("detail"):
+                self.ct_list.addItem("(" + data["detail"] + ")")
+            for line in data.get("raw") or []:
+                self.ct_list.addItem(line)
+
+        self._run_bg(load, done)
+
+    def _ct_action(self, fn):
+        name = self._ct_selected()
+        if not name:
+            self._say("Select a container first")
+            return
+        self._run_bg(lambda: fn(name),
+                     lambda r: (self._show(self.ct_out, r),
+                                self._refresh_containers()))
+
+    def _ct_logs(self):
+        name = self._ct_selected()
+        if name:
+            self._run_bg(lambda: _ct.container_logs(name),
+                         lambda r: self.ct_out.setPlainText(
+                             r.get("logs", "")))
+
+    def _ct_top(self):
+        name = self._ct_selected()
+        if name:
+            self._run_bg(lambda: _ct.container_top(name),
+                         lambda r: self._show(self.ct_out, r))
+
+    def _ct_remove(self):
+        name = self._ct_selected()
+        if not name:
+            return
+        if not self._confirm(
+                "Remove container?",
+                f"Remove {name} permanently?"):
+            return
+        self._run_bg(
+            lambda: _ct.remove_container(name,
+                                         confirm=True),
+            lambda r: (self._show(self.ct_out, r),
+                       self._refresh_containers()))
+
+    def _ct_create_dialog(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Create Container")
+        form = QFormLayout(dialog)
+        name_edit = QLineEdit()
+        image_edit = QLineEdit()
+        image_edit.setPlaceholderText(
+            "e.g. docker.io/library/alpine:3")
+        env_edit = QPlainTextEdit()
+        env_edit.setPlaceholderText(
+            "KEY=value per line (optional)")
+        net_combo = QComboBox()
+        net_combo.addItems(["default", "none", "host"])
+        publish_edit = QLineEdit()
+        publish_edit.setPlaceholderText(
+            "host:container (optional, exposes port)")
+        for label, widget in (
+                ("Name", name_edit), ("Image", image_edit),
+                ("Environment", env_edit),
+                ("Network", net_combo),
+                ("Publish port", publish_edit)):
+            form.addRow(label, widget)
+        buttons = QHBoxLayout()
+        create_btn = QPushButton("Create & start")
+        cancel_btn = QPushButton("Cancel")
+        buttons.addWidget(create_btn)
+        buttons.addWidget(cancel_btn)
+        form.addRow(buttons)
+
+        def submit():
+            env = {}
+            for line in env_edit.toPlainText() \
+                    .splitlines():
+                if "=" in line:
+                    key, value = line.split("=", 1)
+                    env[key.strip()] = value.strip()
+            spec = {"name": name_edit.text().strip(),
+                    "image": image_edit.text().strip(),
+                    "env": env,
+                    "network": net_combo.currentText()}
+            pub = publish_edit.text().strip()
+            if pub and ":" in pub:
+                host_port, ct_port = pub.split(":", 1)
+                spec["publish"] = [{
+                    "host_port": int(host_port),
+                    "container_port": int(ct_port)}]
+            dialog.accept()
+            secrets = _ct.secret_env_keys(spec)
+            exposed = spec.get("network") == "host" \
+                or bool(spec.get("publish"))
+            confirm_secrets = True
+            confirm_exposed = True
+            if secrets:
+                confirm_secrets = self._confirm(
+                    "Secret-like variables",
+                    f"Environment keys look secret: "
+                    f"{secrets}. They will be stored "
+                    f"in the plain spec file. Continue?")
+            if exposed:
+                confirm_exposed = self._confirm(
+                    "Expose services?",
+                    "Host networking / published "
+                    "ports expose this container "
+                    "outside its sandbox. Continue?")
+            if not (confirm_secrets and confirm_exposed):
+                self._say("Container creation cancelled")
+                return
+            self._run_bg(
+                lambda: _ct.create_container(
+                    spec, confirm_secrets=True,
+                    confirm_exposed=True),
+                lambda r: (self._show(self.ct_out, r),
+                           self._refresh_containers()))
+
+        create_btn.clicked.connect(submit)
+        cancel_btn.clicked.connect(dialog.reject)
+        dialog.exec()
+
+    # ---------------- images ------------------------ #
+    def _images_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "Pulling records the digest seen at pull "
+            "time so verify can detect drift. Images "
+            "are never run automatically; treat "
+            "unfamiliar sources as untrusted."))
+        self.img_list = QListWidget()
+        lay.addWidget(self.img_list, 1)
+        self.img_out = QPlainTextEdit()
+        self.img_out.setReadOnly(True)
+        lay.addWidget(self.img_out, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Refresh", self._refresh_images),
+                ("Pull…", self._img_pull),
+                ("Inspect", lambda: self._img_action(
+                    lambda r: _images.inspect_image(r))),
+                ("History", lambda: self._img_action(
+                    lambda r: _images.image_history(r))),
+                ("Verify digest", lambda: self._img_action(
+                    lambda r: _images.verify_image(r))),
+                ("Remove…", self._img_remove)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        return page
+
+    def _img_selected(self):
+        item = self.img_list.currentItem()
+        return item.text().split("  ")[0] if item else None
+
+    def _refresh_images(self):
+        def load():
+            try:
+                return _images.list_images()
+            except _images.ImageError as exc:
+                return {"images": [],
+                        "detail": str(exc)}
+
+        def done(data):
+            self.img_list.clear()
+            for img in data.get("images") or []:
+                self.img_list.addItem(
+                    f"{img['ref']}  [{img.get('digest')}]  "
+                    f"{img.get('size')}")
+            if data.get("detail"):
+                self.img_list.addItem(
+                    "(" + data["detail"] + ")")
+
+        self._run_bg(load, done)
+
+    def _img_action(self, fn):
+        ref = self._img_selected()
+        if ref:
+            self._run_bg(lambda: fn(ref),
+                         lambda r: self._show(
+                             self.img_out, r))
+
+    def _img_pull(self):
+        ref, ok = QInputDialog.getText(
+            self, "Pull image",
+            "Fully-qualified reference:")
+        if ok and ref.strip():
+            self._run_bg(
+                lambda: _images.pull_image(ref.strip()),
+                lambda r: (self._show(self.img_out, r),
+                           self._refresh_images()))
+
+    def _img_remove(self):
+        ref = self._img_selected()
+        if not ref:
+            return
+        if not self._confirm(
+                "Remove image?",
+                f"Remove {ref}? Containers using it "
+                f"will refuse to start without it."):
+            return
+        self._run_bg(
+            lambda: _images.remove_image(ref,
+                                         confirm=True),
+            lambda r: (self._show(self.img_out, r),
+                       self._refresh_images()))
+
+    # ---------------- sandbox ----------------------- #
+    def _sandbox_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        warn = QLabel(
+            "<b>Warning:</b> a sandbox reduces risk "
+            "but does not guarantee complete "
+            "protection. Never run software you do "
+            "not need to in a networked profile; home "
+            "is hidden by default and personal folders/"
+            "keys are never shared automatically.")
+        warn.setStyleSheet("color: #b45309;")
+        lay.addWidget(warn)
+        form = QFormLayout()
+        self.sb_profile = QComboBox()
+        for name in sorted(_sandbox.PROFILES):
+            self.sb_profile.addItem(name)
+        form.addRow("Profile", self.sb_profile)
+        self.sb_cmd = QLineEdit()
+        self.sb_cmd.setPlaceholderText(
+            "Command, e.g.  firefox  or  python3 app.py")
+        form.addRow("Command", self.sb_cmd)
+        lay.addLayout(form)
+        self.sb_info = QPlainTextEdit()
+        self.sb_info.setReadOnly(True)
+        lay.addWidget(self.sb_info, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Explain profile", self._sb_explain),
+                ("Show launch plan", self._sb_plan),
+                ("Launch & supervise", self._sb_launch),
+                ("Stop session", self._sb_stop)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        self.sb_profile.currentTextChanged.connect(
+            lambda _t: self._sb_explain())
+        return page
+
+    def _sb_explain(self):
+        profile = self.sb_profile.currentText()
+        self._show(self.sb_info,
+                   aiassist.explain_sandbox_profile(
+                       profile))
+
+    def _sb_command(self):
+        import shlex
+        text = self.sb_cmd.text().strip()
+        return shlex.split(text) if text else []
+
+    def _sb_plan(self):
+        cmd = self._sb_command()
+        if not cmd:
+            self._say("Enter a command first")
+            return
+        profile = self.sb_profile.currentText()
+        try:
+            if _sandbox.available_engine() == "firejail":
+                argv = _sandbox.build_firejail_argv(
+                    cmd, profile)
+            else:
+                argv = _sandbox.build_bwrap_argv(
+                    cmd, profile)
+        except Exception as exc:  # noqa: BLE001
+            self._say(str(exc))
+            return
+        self._show(self.sb_info, {
+            "argv": argv, "profile": profile,
+            "launched": False,
+            "note": "plan only — nothing ran"})
+
+    def _sb_launch(self):
+        cmd = self._sb_command()
+        if not cmd:
+            self._say("Enter a command first")
+            return
+        profile = self.sb_profile.currentText()
+        if not self._confirm(
+                "Launch sandbox?",
+                f"Run {' '.join(cmd)} in the "
+                f"'{profile}' sandbox?\n\nSandboxing "
+                f"reduces risk but is not a guarantee "
+                f"against every attack."):
+            return
+
+        def launch():
+            return _sandbox.launch(cmd,
+                                   profile=profile)
+
+        def done(result):
+            self._sandbox_session = result["session"]
+            self._show(self.sb_info, {
+                "launched": result["launched"],
+                "pid": result["pid"],
+                "profile": profile,
+                "engine": result["engine"],
+                "output_after_stop": "use Stop to "
+                                    "end and see "
+                                    "captured output"})
+
+        self._run_bg(launch, done)
+
+    def _sb_stop(self):
+        if self._sandbox_session is None:
+            self._say("No sandbox session running")
+            return
+        session = self._sandbox_session
+        result = session.stop()
+        out = session.output()
+        self._show(self.sb_info, {
+            **result, "output": out["output"]})
+        self._sandbox_session = None
+
+    # ---------------- networks ---------------------- #
+    def _networks_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "NAT and isolated networks are safe "
+            "defaults. Bridged mode puts guests on "
+            "your LAN and always asks first. Host "
+            "networking stays with Network Center."))
+        self.net_list = QListWidget()
+        lay.addWidget(self.net_list, 1)
+        self.net_out = QPlainTextEdit()
+        self.net_out.setReadOnly(True)
+        lay.addWidget(self.net_out, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Refresh", self._refresh_networks),
+                ("Create…", self._net_create_dialog),
+                ("Host bridges", self._net_bridges),
+                ("Start", lambda: self._net_action(
+                    _nets.start_network)),
+                ("Destroy", lambda: self._net_action(
+                    _nets.destroy_network)),
+                ("Delete…", self._net_delete)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        return page
+
+    def _net_selected(self):
+        item = self.net_list.currentItem()
+        return item.text().split("  ")[0] if item else None
+
+    def _refresh_networks(self):
+        def load():
+            try:
+                return _nets.list_networks()
+            except _nets.NetworkError as exc:
+                return {"networks": [],
+                        "detail": str(exc)}
+
+        def done(data):
+            self.net_list.clear()
+            for n in data.get("networks") or []:
+                self.net_list.addItem(
+                    f"{n['name']}  [{n.get('state')}]")
+            if data.get("detail"):
+                self.net_list.addItem(
+                    "(" + data["detail"] + ")")
+
+        self._run_bg(load, done)
+
+    def _net_action(self, fn):
+        name = self._net_selected()
+        if name:
+            self._run_bg(lambda: fn(name),
+                         lambda r: (self._show(
+                             self.net_out, r),
+                             self._refresh_networks()))
+
+    def _net_delete(self):
+        name = self._net_selected()
+        if not name:
+            return
+        if not self._confirm(
+                "Delete network?",
+                f"Delete network {name}?"):
+            return
+        self._run_bg(
+            lambda: _nets.delete_network(name,
+                                         confirm=True),
+            lambda r: (self._show(self.net_out, r),
+                       self._refresh_networks()))
+
+    def _net_bridges(self):
+        self._run_bg(_nets.host_bridges,
+                     lambda r: self._show(self.net_out,
+                                          r))
+
+    def _net_create_dialog(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Create Virtual Network")
+        form = QFormLayout(dialog)
+        name_edit = QLineEdit()
+        mode_combo = QComboBox()
+        mode_combo.addItems(["nat", "isolated",
+                             "bridged"])
+        bridge_edit = QLineEdit()
+        bridge_edit.setPlaceholderText(
+            "Existing host bridge (bridged only)")
+        subnet_edit = QLineEdit()
+        subnet_edit.setText("192.168.100.0/24")
+        for label, widget in (
+                ("Name", name_edit), ("Mode", mode_combo),
+                ("Bridge", bridge_edit),
+                ("Subnet", subnet_edit)):
+            form.addRow(label, widget)
+        buttons = QHBoxLayout()
+        create_btn = QPushButton("Create")
+        cancel_btn = QPushButton("Cancel")
+        buttons.addWidget(create_btn)
+        buttons.addWidget(cancel_btn)
+        form.addRow(buttons)
+
+        def submit():
+            mode = mode_combo.currentText()
+            exposed_ok = True
+            if mode == "bridged":
+                exposed_ok = self._confirm(
+                    "Expose to LAN?",
+                    "Bridged networking attaches "
+                    "guests directly to your LAN. "
+                    "Create it?")
+            dialog.accept()
+            if not exposed_ok:
+                self._say("Network creation cancelled")
+                return
+            self._run_bg(
+                lambda: _nets.create_network(
+                    name_edit.text().strip(),
+                    mode=mode,
+                    bridge=bridge_edit.text().strip()
+                    or None,
+                    subnet=subnet_edit.text().strip()
+                    or "192.168.100.0/24",
+                    confirm_exposed=True),
+                lambda r: (self._show(self.net_out, r),
+                           self._refresh_networks()))
+
+        create_btn.clicked.connect(submit)
+        cancel_btn.clicked.connect(dialog.reject)
+        dialog.exec()
+
+    # ---------------- storage ----------------------- #
+    def _storage_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "Disks from deleted VMs land here as "
+            "unused instead of being silently removed. "
+            "Creation uses qemu-img when installed."))
+        self.disk_list = QListWidget()
+        lay.addWidget(self.disk_list, 1)
+        self.disk_out = QPlainTextEdit()
+        self.disk_out.setReadOnly(True)
+        lay.addWidget(self.disk_out, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Refresh unused", self._refresh_storage),
+                ("Create disk…", self._disk_create),
+                ("Info…", self._disk_info),
+                ("Check…", self._disk_check)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        return page
+
+    def _refresh_storage(self):
+        data = _disks.list_unused_disks()
+        self.disk_list.clear()
+        for d in data["unused"]:
+            gib = d["size_bytes"] / (1024 ** 3)
+            self.disk_list.addItem(
+                f"{d['path']}  ({gib:.2f} GiB)")
+        if not data["unused"]:
+            self.disk_list.addItem(
+                "(no unused disks in the Dayo pool)")
+        self._say(f"Unused disks: {data['count']}")
+
+    def _disk_create(self):
+        path, ok = QInputDialog.getText(
+            self, "Create disk", "Disk image path:")
+        if not ok or not path.strip():
+            return
+        size, ok2 = QInputDialog.getInt(
+            self, "Size", "Size (GiB):", 20, 1, 65536)
+        if not ok2:
+            return
+        self._run_bg(
+            lambda: _disks.create_disk(
+                path.strip(), size),
+            lambda r: (self._show(self.disk_out, r),
+                       self._refresh_storage()))
+
+    def _disk_pick(self):
+        item = self.disk_list.currentItem()
+        return item.text().split("  (")[0] \
+            if item else None
+
+    def _disk_info(self):
+        path = self._disk_pick()
+        if path:
+            self._run_bg(lambda: _disks.disk_info(path),
+                         lambda r: self._show(
+                             self.disk_out, r))
+
+    def _disk_check(self):
+        path = self._disk_pick()
+        if path:
+            self._run_bg(lambda: _disks.check_disk(path),
+                         lambda r: self._show(
+                             self.disk_out, r))
+
+    # ---------------- monitoring -------------------- #
+    def _monitor_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        self.mon_view = QPlainTextEdit()
+        self.mon_view.setReadOnly(True)
+        lay.addWidget(self.mon_view, 1)
+        refresh = QPushButton("Refresh metrics")
+        refresh.clicked.connect(self._refresh_monitor)
+        lay.addWidget(refresh)
+        return page
+
+    def _refresh_monitor(self):
+        def done(data):
+            lines = ["Host (source: "
+                     + str(data["host"].get("source"))
+                     + "):"]
+            host = data["host"]
+            lines.append(
+                f"  CPUs {host.get('cpus')} · RAM "
+                f"{host.get('mem_total_mib')} MiB "
+                f"(available {host.get('mem_available_mib')})"
+                f" · load {host.get('load')}")
+            lines.append("")
+            lines.append("Virtual machines:")
+            vms_data = data["vms"]
+            if not vms_data.get("available"):
+                lines.append(
+                    "  unavailable — "
+                    + str(vms_data.get("detail")))
+            else:
+                for vm in vms_data["vms"]:
+                    lines.append(
+                        f"  {vm['name']}: state "
+                        f"{vm.get('state')}, vCPUs "
+                        f"{vm.get('vcpu_count')}")
+            lines.append("")
+            lines.append("Containers:")
+            ct_data = data["containers"]
+            if not ct_data.get("available"):
+                lines.append(
+                    "  unavailable — "
+                    + str(ct_data.get("detail")))
+            else:
+                for c in ct_data["containers"]:
+                    lines.append(
+                        f"  {c['name']}: CPU "
+                        f"{c.get('cpu_percent')} MEM "
+                        f"{c.get('mem_percent')} "
+                        f"{c.get('mem_usage')}")
+            self.mon_view.setPlainText("\n".join(lines))
+
+        self._run_bg(monitor.overview, done)
+
+    # ---------------- activity ---------------------- #
+    def _activity_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        self.act_view = QPlainTextEdit()
+        self.act_view.setReadOnly(True)
+        lay.addWidget(self.act_view, 1)
+        refresh = QPushButton("Refresh activity log")
+        refresh.clicked.connect(self._refresh_activity)
+        lay.addWidget(refresh)
+        return page
+
+    def _refresh_activity(self):
+        rows = _audit.read(80)
+        lines = []
+        for row in rows:
+            lines.append(
+                f"{row.get('ts')}  {row.get('event')}  "
+                f"{row.get('detail')}")
+        self.act_view.setPlainText(
+            "\n".join(lines) or "(no activity yet)")
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = VirtWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -17,6 +17,27 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 29 — Virtualization, Containers & Sandbox Environment)
+
+- Virtualization layer (`dayoos-virtual`): `dayo-virt` CLI +
+  Dayo Virtualization Center GUI. Capability detection (CPU
+  flags, /dev/kvm, libvirt probe, firmware, tools, host
+  resources) drives honest verdicts. VMs: libvirt XML
+  generation + sidecar specs, virsh lifecycle, snapshots,
+  resource headroom warnings, disk-retaining deletes. Guest
+  registry with honest compatibility grades (Windows Partial
+  with licensing notes, macOS Unsupported). Containers:
+  Podman-first rootless specs with secret/exposure gates;
+  images with pull-time digest records + verify. Sandbox:
+  Bubblewrap profiles (home hidden, env scrubbed), Firejail
+  fallback, disposable tmpfs sessions. Networks NAT/isolated/
+  bridged (confirmation-gated). Disks via qemu-img. Monitoring
+  delegates host metrics to Phase 27 with unavailable-honesty.
+  Backups delegate to Phase 6 with verified manifests. Studio
+  dev-environment export; local AI explanations with
+  consent-gated Phase 17 delegation. 89 tests; ISO lists
+  128/127; heavy runtimes stay optional Recommends.
+
 ### Added (Phase 28 — Application Development Studio & Visual App Builder)
 
 - Development Studio (`dayoos-studio`): `dayo-studio` CLI +

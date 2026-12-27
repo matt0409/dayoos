@@ -352,3 +352,21 @@ appimagetool/black/VS Code). Honest limits:
   consent; local AST assistance is the default.
 - **NOT READY carries over** (C1/C2/H1-H3 unchanged).
 
+## Phase 29 update (Virtualization, Containers & Sandbox)
+
+Dayo Virtualization Center implemented + 89 tests
+(891 total expected after regression). Honest limits:
+
+- Build sandbox has no qemu/libvirt/podman/bubblewrap
+  and no /dev/kvm: live VM boot, container runs and
+  sandbox launches are NOT TESTED here (XML/argv/
+  parsers/safety gates fixture-proven; capability
+  detection runs for real and reports unavailable).
+- Heavy runtimes are optional Recommends (App
+  Center), not forced into the default ISO.
+- VM wizard has no USB passthrough/shared-folder
+  generation (virt-manager/XML for those); Windows
+  guests Partial (own media/license), macOS
+  Unsupported (licensing).
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+

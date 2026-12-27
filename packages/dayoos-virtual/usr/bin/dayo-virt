@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""`dayo-virt` — Dayo Virtualization Center CLI (Phase 29).
+
+  dayo-virt caps | doctor | guests
+  dayo-virt vm-list
+  dayo-virt vm-info <name>
+  dayo-virt vm-create <name> [--guest ID] [--vcpus N]
+      [--ram MIB] [--disk GIB] [--format qcow2]
+      [--firmware auto|bios|uefi] [--network nat]
+      [--display spice] [--iso FILE] [--oversize-ok]
+  dayo-virt vm-import-xml <domain.xml> [--name NAME]
+  dayo-virt vm-start|vm-shutdown|vm-poweroff|vm-pause|
+      vm-resume|vm-reboot <name>
+  dayo-virt vm-delete <name> --yes [--remove-disks]
+  dayo-virt vm-snapshot-create <name> <snap>
+  dayo-virt vm-snapshot-list <name>
+  dayo-virt vm-snapshot-revert <name> <snap>
+  dayo-virt vm-snapshot-delete <name> <snap> --yes
+  dayo-virt vm-stats [name]
+  dayo-virt disk-create <path> <gib> [--format FMT]
+  dayo-virt disk-info <path> | disk-check <path>
+  dayo-virt disk-resize <path> <gib> --yes
+  dayo-virt disk-convert <src> <dst> [--format FMT]
+  dayo-virt disk-unused
+  dayo-virt net-list | net-info <name> | net-bridges
+  dayo-virt net-create <name> [--mode nat|isolated|bridged]
+      [--bridge NAME] [--subnet CIDR] [--exposed-ok]
+  dayo-virt net-start|net-destroy <name>
+  dayo-virt net-delete <name> --yes
+  dayo-virt ct-runtime | ct-list
+  dayo-virt ct-inspect <name> | ct-top <name>
+  dayo-virt ct-create --spec FILE [--no-start]
+      [--secrets-ok] [--exposed-ok]
+  dayo-virt ct-start|ct-stop|ct-restart <name>
+  dayo-virt ct-rm <name> --yes [--force]
+  dayo-virt ct-logs <name> [--tail N]
+  dayo-virt ct-export <name> [--out FILE]
+  dayo-virt ct-import <file> [--overwrite]
+  dayo-virt img-list | img-inspect <ref>
+  dayo-virt img-pull <ref> | img-history <ref>
+  dayo-virt img-rm <ref> --yes | img-verify <ref>
+  dayo-virt sandbox-profiles
+  dayo-virt sandbox-plan <profile> -- <cmd...>
+  dayo-virt sandbox-run <profile> [--timeout SEC]
+      [--project DIR] -- <cmd...>
+  dayo-virt monitor
+  dayo-virt backup-vm <name> <dest> [--with-disk]
+      [--large-ok]
+  dayo-virt backup-ct <name> <dest>
+  dayo-virt verify-backup <dest>
+  dayo-virt studio-env <project> [--overwrite]
+  dayo-virt ai-error "<output>"
+  dayo-virt ai-recommend <guest-id>
+  dayo-virt ai-container <image> <name>
+  dayo-virt ai-network [mode] | ai-sandbox <profile>
+  dayo-virt intent "<text>"
+  dayo-virt history | info
+
+Exit codes: 0 ok · 1 failed/refused · 2 usage ·
+3 needs confirmation. Everything delegates to real
+tools (virsh/qemu-img/podman/docker/bwrap) when they
+exist and says so plainly when they do not.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    _dev_lib = Path(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_virt import aiassist  # noqa: E402
+from dayo_virt import audit as _audit  # noqa: E402
+from dayo_virt import backup as _backup  # noqa: E402
+from dayo_virt import caps  # noqa: E402
+from dayo_virt import containers as _ct  # noqa: E402
+from dayo_virt import disks as _disks  # noqa: E402
+from dayo_virt import engine  # noqa: E402
+from dayo_virt import guests as _guests  # noqa: E402
+from dayo_virt import images as _images  # noqa: E402
+from dayo_virt import monitor  # noqa: E402
+from dayo_virt import networks as _nets  # noqa: E402
+from dayo_virt import sandbox as _sandbox  # noqa: E402
+from dayo_virt import studioenv  # noqa: E402
+from dayo_virt import vms as _vms  # noqa: E402
+
+USAGE = __doc__
+ERRORS = (_vms.VmError, _disks.DiskError,
+          _nets.NetworkError, _ct.ContainerError,
+          _images.ImageError, _sandbox.SandboxError,
+          _backup.BackupVirtError,
+          studioenv.StudioEnvError,
+          ValueError, OSError)
+
+
+def _print(obj):
+    print(obj if isinstance(obj, str)
+          else json.dumps(obj, indent=2, default=str))
+
+
+def _split_dashdash(args):
+    if "--" in args:
+        idx = args.index("--")
+        return args[:idx], args[idx + 1:]
+    return args, []
+
+
+def _opts(args):
+    out, pos = {}, []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.startswith("--") and i + 1 < len(args) \
+                and not args[i + 1].startswith("--"):
+            out[arg] = args[i + 1]
+            i += 2
+        elif arg.startswith("--"):
+            out[arg] = True
+            i += 1
+        else:
+            pos.append(arg)
+            i += 1
+    return pos, out
+
+
+def _yes(opts, what):
+    if "--yes" not in opts:
+        print(f"refused: {what} needs --yes "
+              f"confirmation", file=sys.stderr)
+        return False
+    return True
+
+
+def _int_opt(opts, key, default):
+    raw = opts.get(key)
+    return int(raw) if raw not in (None, True) \
+        else default
+
+
+def _vm_create(pos, opts):
+    if not pos:
+        print("usage: dayo-virt vm-create <name>",
+              file=sys.stderr)
+        return 2
+    guest = _guests.get_guest(
+        str(opts.get("--guest") or "other-linux"))
+    spec = {
+        "name": pos[0],
+        "guest_id": guest["id"] if guest
+        else "other-linux",
+        "vcpus": _int_opt(opts, "--vcpus",
+                          guest["recommended_vcpus"]
+                          if guest else 2),
+        "memory_mib": _int_opt(
+            opts, "--ram",
+            guest["recommended_ram_mib"] if guest
+            else 2048),
+        "disk_size_gib": _int_opt(opts, "--disk", 20),
+        "disk_format": str(opts.get("--format")
+                           or "qcow2"),
+        "firmware": str(opts.get("--firmware")
+                        or "auto"),
+        "network_mode": str(opts.get("--network")
+                            or "nat"),
+        "display": str(opts.get("--display")
+                       or "spice"),
+        "iso": opts.get("--iso"),
+        "machine": guest["machine"] if guest
+        else "q35",
+    }
+    result = _vms.create_vm(
+        spec,
+        confirm_oversize=bool(opts.get(
+            "--oversize-ok")))
+    _print(result)
+    return 0
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-virt {engine.ENGINE_VERSION}")
+        return 0
+    cmd, rest = args[0], args[1:]
+    before_dd, after_dd = _split_dashdash(rest)
+    pos, opts = _opts(before_dd)
+    try:
+        if cmd in ("caps", "doctor"):
+            _print(engine.capability_report())
+            return 0
+        if cmd == "guests":
+            _print(_guests.list_guests())
+            return 0
+        if cmd == "info":
+            _print({"engine": engine.ENGINE_NAME,
+                    "version": engine.ENGINE_VERSION,
+                    "runtime": _ct.detect_runtime()})
+            return 0
+        if cmd == "vm-list":
+            _print(engine.machines_overview())
+            return 0
+        if cmd == "vm-info":
+            if not pos:
+                return 2
+            _print(_vms.domain_info(pos[0]))
+            return 0
+        if cmd == "vm-create":
+            return _vm_create(pos, opts)
+        if cmd == "vm-import-xml":
+            if not pos:
+                return 2
+            _print(_vms.import_xml(
+                pos[0], name=opts.get("--name")))
+            return 0
+        if cmd.startswith("vm-") and cmd not in (
+                "vm-list", "vm-info", "vm-create",
+                "vm-import-xml", "vm-delete",
+                "vm-stats"):
+            if not pos:
+                return 2
+            name = pos[0]
+            simple = {
+                "vm-start": _vms.start,
+                "vm-shutdown": _vms.shutdown,
+                "vm-poweroff": _vms.poweroff,
+                "vm-pause": _vms.pause,
+                "vm-resume": _vms.resume,
+                "vm-reboot": _vms.reboot,
+            }
+            if cmd in simple:
+                _print(simple[cmd](name))
+                return 0
+            if cmd == "vm-snapshot-create":
+                if len(pos) < 2:
+                    return 2
+                _print(_vms.snapshot_create(
+                    name, pos[1]))
+                return 0
+            if cmd == "vm-snapshot-list":
+                _print(_vms.snapshot_list(name))
+                return 0
+            if cmd == "vm-snapshot-revert":
+                if len(pos) < 2:
+                    return 2
+                _print(_vms.snapshot_revert(
+                    name, pos[1]))
+                return 0
+            if cmd == "vm-snapshot-delete":
+                if len(pos) < 2:
+                    return 2
+                if not _yes(opts, "delete snapshot"):
+                    return 3
+                _print(_vms.snapshot_delete(
+                    name, pos[1], confirm=True))
+                return 0
+            print(f"unknown command {cmd!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "vm-delete":
+            if not pos:
+                return 2
+            if not _yes(opts, "delete VM"):
+                return 3
+            _print(_vms.delete_vm(
+                pos[0], confirm=True,
+                remove_disks=bool(
+                    opts.get("--remove-disks"))))
+            return 0
+        if cmd == "vm-stats":
+            _print(monitor.vm_stats(pos[0]
+                                    if pos else None))
+            return 0
+        if cmd == "disk-create":
+            if len(pos) < 2:
+                return 2
+            _print(_disks.create_disk(
+                pos[0], int(pos[1]),
+                fmt=str(opts.get("--format")
+                        or "qcow2"),
+                overwrite=bool(opts.get("--overwrite"))))
+            return 0
+        if cmd == "disk-info":
+            if not pos:
+                return 2
+            _print(_disks.disk_info(pos[0]))
+            return 0
+        if cmd == "disk-check":
+            if not pos:
+                return 2
+            result = _disks.check_disk(pos[0])
+            _print(result)
+            return 0 if result["ok"] else 1
+        if cmd == "disk-resize":
+            if len(pos) < 2:
+                return 2
+            if not _yes(opts, "resize disk"):
+                return 3
+            _print(_disks.resize_disk(
+                pos[0], int(pos[1]), confirm=True))
+            return 0
+        if cmd == "disk-convert":
+            if len(pos) < 2:
+                return 2
+            _print(_disks.convert_disk(
+                pos[0], pos[1],
+                fmt=str(opts.get("--format")
+                        or "qcow2"),
+                overwrite=bool(opts.get("--overwrite"))))
+            return 0
+        if cmd == "disk-unused":
+            _print(_disks.list_unused_disks())
+            return 0
+        if cmd == "net-list":
+            _print(_nets.list_networks())
+            return 0
+        if cmd == "net-info":
+            if not pos:
+                return 2
+            _print(_nets.network_info(pos[0]))
+            return 0
+        if cmd == "net-bridges":
+            _print(_nets.host_bridges())
+            return 0
+        if cmd == "net-create":
+            if not pos:
+                return 2
+            _print(_nets.create_network(
+                pos[0],
+                mode=str(opts.get("--mode") or "nat"),
+                bridge=opts.get("--bridge"),
+                subnet=str(opts.get("--subnet")
+                           or "192.168.100.0/24"),
+                confirm_exposed=bool(
+                    opts.get("--exposed-ok"))))
+            return 0
+        if cmd == "net-start":
+            if not pos:
+                return 2
+            _print(_nets.start_network(pos[0]))
+            return 0
+        if cmd == "net-destroy":
+            if not pos:
+                return 2
+            _print(_nets.destroy_network(pos[0]))
+            return 0
+        if cmd == "net-delete":
+            if not pos:
+                return 2
+            if not _yes(opts, "delete network"):
+                return 3
+            _print(_nets.delete_network(
+                pos[0], confirm=True))
+            return 0
+        if cmd == "ct-runtime":
+            _print({**_ct.detect_runtime(),
+                    "info": _safe_runtime_info()})
+            return 0
+        if cmd == "ct-list":
+            _print(_ct.list_containers())
+            return 0
+        if cmd == "ct-inspect":
+            if not pos:
+                return 2
+            _print(_ct.inspect_container(pos[0]))
+            return 0
+        if cmd == "ct-top":
+            if not pos:
+                return 2
+            _print(_ct.container_top(pos[0]))
+            return 0
+        if cmd == "ct-create":
+            spec_path = opts.get("--spec")
+            if not spec_path or spec_path is True:
+                print("usage: dayo-virt ct-create "
+                      "--spec FILE", file=sys.stderr)
+                return 2
+            spec = json.loads(
+                Path(spec_path).read_text())
+            _print(_ct.create_container(
+                spec,
+                start=not opts.get("--no-start"),
+                confirm_secrets=bool(
+                    opts.get("--secrets-ok")),
+                confirm_exposed=bool(
+                    opts.get("--exposed-ok"))))
+            return 0
+        if cmd in ("ct-start", "ct-stop",
+                   "ct-restart"):
+            if not pos:
+                return 2
+            fn = {"ct-start": _ct.start_container,
+                  "ct-stop": _ct.stop_container,
+                  "ct-restart":
+                  _ct.restart_container}[cmd]
+            _print(fn(pos[0]))
+            return 0
+        if cmd == "ct-rm":
+            if not pos:
+                return 2
+            if not _yes(opts, "remove container"):
+                return 3
+            _print(_ct.remove_container(
+                pos[0], confirm=True,
+                force=bool(opts.get("--force"))))
+            return 0
+        if cmd == "ct-logs":
+            if not pos:
+                return 2
+            result = _ct.container_logs(
+                pos[0],
+                tail=_int_opt(opts, "--tail", 200))
+            print(result["logs"])
+            return 0
+        if cmd == "ct-export":
+            if not pos:
+                return 2
+            _print(_ct.export_spec(
+                pos[0], out_path=opts.get("--out")))
+            return 0
+        if cmd == "ct-import":
+            if not pos:
+                return 2
+            _print(_ct.import_spec(
+                pos[0],
+                overwrite=bool(
+                    opts.get("--overwrite"))))
+            return 0
+        if cmd == "img-list":
+            _print(_images.list_images())
+            return 0
+        if cmd == "img-pull":
+            if not pos:
+                return 2
+            _print(_images.pull_image(pos[0]))
+            return 0
+        if cmd == "img-inspect":
+            if not pos:
+                return 2
+            _print(_images.inspect_image(pos[0]))
+            return 0
+        if cmd == "img-history":
+            if not pos:
+                return 2
+            _print(_images.image_history(pos[0]))
+            return 0
+        if cmd == "img-rm":
+            if not pos:
+                return 2
+            if not _yes(opts, "remove image"):
+                return 3
+            _print(_images.remove_image(
+                pos[0], confirm=True))
+            return 0
+        if cmd == "img-verify":
+            if not pos:
+                return 2
+            result = _images.verify_image(pos[0])
+            _print(result)
+            return 0 if result["verified"] else 1
+        if cmd == "sandbox-profiles":
+            _print({"profiles": _sandbox.PROFILES,
+                    "engine": _sandbox
+                    .available_engine(),
+                    "warning": "a sandbox reduces "
+                               "risk; it does not "
+                               "guarantee complete "
+                               "protection"})
+            return 0
+        if cmd == "sandbox-plan":
+            profile = pos[0] if pos else None
+            if not profile or not after_dd:
+                print("usage: dayo-virt sandbox-plan "
+                      "<profile> -- <cmd...>",
+                      file=sys.stderr)
+                return 2
+            if _sandbox.available_engine() \
+                    == "firejail":
+                argv = _sandbox.build_firejail_argv(
+                    after_dd, profile)
+            else:
+                argv = _sandbox.build_bwrap_argv(
+                    after_dd, profile,
+                    project_dir=opts.get("--project"))
+            _print({"argv": argv, "profile": profile,
+                    "launched": False,
+                    "note": "plan only — nothing ran"})
+            return 0
+        if cmd == "sandbox-run":
+            profile = pos[0] if pos else None
+            if not profile or not after_dd:
+                print("usage: dayo-virt sandbox-run "
+                      "<profile> [--timeout SEC] "
+                      "-- <cmd...>", file=sys.stderr)
+                return 2
+            result = _sandbox.run_bounded(
+                after_dd, profile=profile,
+                project_dir=opts.get("--project"),
+                timeout=_int_opt(opts, "--timeout",
+                                 60))
+            _print(result)
+            return 0 if result.get("returncode",
+                                   1) == 0 else 1
+        if cmd == "monitor":
+            _print(monitor.overview())
+            return 0
+        if cmd == "backup-vm":
+            if len(pos) < 2:
+                return 2
+            _print(_backup.backup_vm(
+                pos[0], pos[1],
+                include_disk=bool(
+                    opts.get("--with-disk")),
+                confirm_large=bool(
+                    opts.get("--large-ok"))))
+            return 0
+        if cmd == "backup-ct":
+            if len(pos) < 2:
+                return 2
+            _print(_backup.backup_container(
+                pos[0], pos[1]))
+            return 0
+        if cmd == "verify-backup":
+            if not pos:
+                return 2
+            result = _backup.verify_backup(pos[0])
+            _print(result)
+            return 0 if result["verified"] else 1
+        if cmd == "studio-env":
+            if not pos:
+                return 2
+            _print(studioenv.export_to_project(
+                pos[0],
+                overwrite=bool(
+                    opts.get("--overwrite"))))
+            return 0
+        if cmd == "ai-error":
+            _print(aiassist.explain_error(
+                " ".join(pos)))
+            return 0
+        if cmd == "ai-recommend":
+            _print(aiassist.recommend_resources(
+                pos[0] if pos else "other-linux"))
+            return 0
+        if cmd == "ai-container":
+            if len(pos) < 2:
+                return 2
+            _print(aiassist.generate_container_config(
+                pos[0], pos[1]))
+            return 0
+        if cmd == "ai-network":
+            _print(aiassist.network_troubleshooting(
+                pos[0] if pos else "nat"))
+            return 0
+        if cmd == "ai-sandbox":
+            if not pos:
+                return 2
+            _print(aiassist.explain_sandbox_profile(
+                pos[0]))
+            return 0
+        if cmd == "intent":
+            text = " ".join(pos)
+            if not text:
+                return 2
+            result = engine.handle_intent(text)
+            _print(result)
+            return 1 if result.get("intent") \
+                == "unknown" else 0
+        if cmd == "history":
+            _print(_audit.read(50))
+            return 0
+        print(f"unknown command {cmd!r}",
+              file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _safe_runtime_info():
+    try:
+        return _ct.runtime_info()
+    except Exception as exc:  # noqa: BLE001
+        return {"detail": str(exc)}
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
