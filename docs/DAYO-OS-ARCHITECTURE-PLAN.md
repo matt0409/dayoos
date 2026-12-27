@@ -204,6 +204,18 @@ verification tooling tested, with real build/boot/install evidence
 deferred to a capable host. Report:
 `docs/DAYO-OS-PHASE12-RELEASE-REPORT.md`.
 
+**Phase 13 (user numbering) — System Performance & Optimization.**
+Dayo Performance Center (`packages/dayoos-performance`): live
+/proc+/sys monitoring reusing Device Manager static info,
+systemd-analyze boot analysis, protected startup/service manager,
+power-profiles-daemon profiles, rule-based diagnostics,
+review-first reversible optimization catalog with Phase 6 backup
+integration, safe cache cleanup, and repeatable benchmarks.
+No kernel memory settings are auto-changed; no scores invented.
+Sandbox baseline + honest limits in
+`docs/DAYO-OS-PHASE13-PERFORMANCE-AUDIT.md`; report:
+`docs/DAYO-OS-PHASE13-PERFORMANCE-REPORT.md`.
+
 **Phase 10 — Linux Runtime.** DEB install via existing tools, Flatpak
 (Flathub remote + portals), AppImage support libraries (`libfuse`), runtime
 health view. *(Mostly package/config work on the shipped desktop.)*

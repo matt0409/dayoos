@@ -1,0 +1,23 @@
+Source: dayoos-performance
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-performance
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-devices, dayoos-backup, power-profiles-daemon, mesa-utils, libglib2.0-bin
+Description: Dayo Performance Center & System Optimization
+ Live, measured performance monitoring and safe optimization for
+ Dayo OS: CPU/memory/GPU/storage/network rates from /proc and /sys,
+ temperature and battery reporting, systemd-analyze boot analysis,
+ a Startup & Services manager that protects essential units, power
+ profiles via power-profiles-daemon, rule-based diagnostics that
+ explain problems without auto-acting, a review-first optimization
+ catalog (what/why/risk/impact/reversal for every action, recorded
+ for rollback, Phase 6 config backups before privileged changes),
+ safe cleanup of regenerable caches only (apt cache, journal,
+ thumbnails), and repeatable benchmarks with before/after compare.
+ No kernel memory settings are ever changed automatically and no
+ performance scores are invented — every number is measured.

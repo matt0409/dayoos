@@ -62,6 +62,7 @@ is not part of the ISO.
 - **Calamares installer** — friendly graphical installer, works on any device
 - **amd64 primary** — x86_64 PCs/laptops; ARM64 is experimental until verified on hardware/VM
 - **UEFI + legacy BIOS hybrid ISO** — ships the Debian-signed shim for UEFI; Secure Boot boot is pending host verification
+- **Dayo Performance Center** — live measured CPU/RAM/GPU/storage/network monitoring, guarded startup & service management, power profiles, diagnostics and reversible optimizations (no fake scores, no auto-kills)
 - **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — see [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md) for minimums
