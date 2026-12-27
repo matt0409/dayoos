@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=application/x-ms-dos-executable,application/x-msi,application/vnd.microsoft.portable-executable
+Actions=dayoCompatWineInstaller;
+
+[Desktop Action dayoCompatWineInstaller]
+Name=Open in Dayo Universal Runtime Manager (Wine)…
+Icon=dayo-universal-runtime-manager
+Exec=dayo-universal-runtime-manager --wine-installer %U

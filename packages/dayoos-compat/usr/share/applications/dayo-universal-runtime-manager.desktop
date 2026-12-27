@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Universal Runtime Manager
+GenericName=Application Compatibility
+Comment=Manage Linux, Windows (Wine), Android (Waydroid) and experimental macOS runtimes
+Exec=dayo-universal-runtime-manager %U
+Icon=dayo-universal-runtime-manager
+Terminal=false
+Categories=System;Utility;
+Keywords=compatibility;wine;waydroid;flatpak;appimage;runtime;android;windows;
+StartupNotify=true

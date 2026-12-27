@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""Dayo Universal Runtime Manager — native Qt desktop application.
+
+Thin presentation layer over the dayo_compat engine.  Runtimes are shown as
+working only when the engine detects their binaries on this system; every
+installer is run only after an explicit confirmation dialog that displays
+the runtime's warning text.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+try:
+    from PyQt6.QtCore import QObject, QThread, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+        QListWidget, QMainWindow, QMessageBox, QPushButton, QTabWidget,
+        QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+    )
+except ImportError as exc:
+    sys.stderr.write(
+        "Dayo Universal Runtime Manager needs PyQt6 (python3-pyqt6).\n"
+        f"Import error: {exc}\nUse the 'dayo-compat' CLI instead.\n")
+    raise SystemExit(1)
+
+from dayo_compat import engine as eng  # noqa: E402
+
+STYLE = """
+QMainWindow { background: #05091B; }
+QWidget { color: #E8F1FF; font-size: 13px; }
+QTabWidget::pane { border: 1px solid #1D2D5F; background: #07102B; }
+QTabBar::tab { background: #0A1738; color: #BFD4FF; padding: 8px 14px; }
+QTabBar::tab:selected { background: #087BFF; color: white; }
+QPushButton { background: #12265C; border: 1px solid #2456C8; border-radius: 8px;
+              padding: 7px 14px; }
+QPushButton:hover { background: #1A3A8F; }
+QPushButton.primary { background: #087BFF; color: white; font-weight: bold; }
+QLineEdit, QComboBox, QListWidget, QTableWidget, QTextEdit {
+    background: #0A1738; border: 1px solid #1D2D5F; border-radius: 6px; padding: 5px; }
+QLabel.title { font-size: 19px; font-weight: bold; }
+QLabel.muted { color: #8FA8D8; }
+QHeaderView::section { background: #0A1738; color: #BFD4FF; padding: 5px; }
+"""
+
+
+class Worker(QObject):
+    finished = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+
+    def run(self):
+        try:
+            self.finished.emit(self.fn())
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class RuntimeManager(QMainWindow):
+    def __init__(self, preselect=None):
+        super().__init__()
+        self.setWindowTitle("Dayo Universal Runtime Manager")
+        self.resize(1000, 700)
+        self.worker = self.thread = None
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._dashboard_tab(), "Dashboard")
+        self.tabs.addTab(self._linux_tab(), "Linux")
+        self.tabs.addTab(self._windows_tab(), "Windows (Wine)")
+        self.tabs.addTab(self._android_tab(), "Android (Waydroid)")
+        self.tabs.addTab(self._macos_tab(), "macOS — Experimental")
+        self.setCentralWidget(self.tabs)
+        self.refresh_dashboard()
+        if preselect:
+            tab, _value = preselect
+            self.tabs.setCurrentIndex(tab)
+
+    # ------------------------------------------------------------------ util
+    @staticmethod
+    def _row(*widgets):
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        for item in widgets:
+            lay.addWidget(item)
+        return w
+
+    def _run(self, fn, after=None):
+        if self.worker is not None:
+            QMessageBox.warning(self, "Busy", "Another operation is running.")
+            return
+        self.worker = Worker(fn)
+        self.thread = QThread()
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.finished.connect(self.thread.quit)
+        self.worker.failed.connect(self.thread.quit)
+        self.thread.finished.connect(self._done)
+
+        def ok(result):
+            self._after = after
+            self._result = result
+
+        def bad(msg):
+            self._after = None
+            QMessageBox.critical(self, "Operation failed", msg)
+
+        self.worker.finished.connect(ok)
+        self.worker.failed.connect(bad)
+        self.thread.start()
+
+    def _done(self):
+        after, result = getattr(self, "_after", None), getattr(self, "_result", None)
+        self._after = self._result = None
+        self.worker = self.thread = None
+        self.refresh_dashboard()
+        if after:
+            after(result)
+
+    def _confirm(self, title, text, warning=None):
+        full = text + (f"\n\n⚠ {warning}" if warning else "")
+        return QMessageBox.question(
+            self, title, full) == QMessageBox.StandardButton.Yes
+
+    @staticmethod
+    def _pick_file(parent, caption, pattern):
+        path, _ = QFileDialog.getOpenFileName(parent, caption, "", pattern)
+        return path or None
+
+    # -------------------------------------------------------------- dashboard
+    def _dashboard_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        title = QLabel("Dayo Universal Runtime Manager")
+        title.setProperty("class", "title")
+        lay.addWidget(title)
+        lay.addWidget(QLabel(
+            "Each runtime is managed separately. A runtime is shown as "
+            "installed only when its binary is present and verified on this "
+            "system — otherwise its missing prerequisites are listed."))
+        self.dash_table = QTableWidget(0, 5)
+        self.dash_table.setHorizontalHeaderLabels(
+            ["Runtime", "Status", "Version", "Health", "Managed storage"])
+        lay.addWidget(self.dash_table, 1)
+        self.dash_text = QTextEdit()
+        self.dash_text.setReadOnly(True)
+        lay.addWidget(self.dash_text, 1)
+        refresh = QPushButton("Re-check runtimes")
+        refresh.clicked.connect(self.refresh_dashboard)
+        lay.addWidget(refresh)
+        return w
+
+    def refresh_dashboard(self):
+        if not hasattr(self, "dash_table"):
+            return
+        statuses = eng.all_statuses()
+        self.dash_table.setRowCount(len(statuses))
+        lines = []
+        for row, st in enumerate(statuses):
+            state = "installed" if st["installed"] else "not installed"
+            if st.get("experimental"):
+                state += " (experimental)"
+            for col, value in enumerate([
+                    st["label"], state, st.get("version") or "—",
+                    st["health"], f"{st['storage_bytes']} bytes"]):
+                self.dash_table.setItem(row, col, QTableWidgetItem(str(value)))
+            lines.append(f"== {st['label']} — {state} ==")
+            for c in st["checks"]:
+                lines.append(f"  [{c['level'].upper()}] {c['name']}: {c['detail']}")
+            if st.get("warning"):
+                lines.append(f"  WARNING: {st['warning']}")
+            if st.get("gapps_note"):
+                lines.append(f"  NOTE: {st['gapps_note']}")
+        self.dash_text.setPlainText("\n".join(lines))
+
+    # ------------------------------------------------------------------ linux
+    def _linux_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            "Native Linux applications: repository packages, Flatpak and "
+            "AppImages. DEB installs are system-wide and need administrator "
+            "rights (the CLI shows the pkexec command)."))
+        self.flatpak_list = QListWidget()
+        lay.addWidget(self.flatpak_list, 1)
+        load = QPushButton("Load Flatpak apps")
+        load.clicked.connect(self.load_flatpak)
+        add_id = QLineEdit()
+        add_id.setPlaceholderText("Flatpak app id, e.g. org.kde.okular")
+        install = QPushButton("Install from Flathub…")
+        install.clicked.connect(
+            lambda: self._flatpak_install(add_id.text().strip()))
+        remove = QPushButton("Remove selected")
+        remove.clicked.connect(self._flatpak_remove)
+        update = QPushButton("Update all Flatpak apps")
+        update.clicked.connect(lambda: self._flatpak_op(
+            lambda: eng.flatpak_update(confirm=True), "Update complete"))
+        repair = QPushButton("Repair Flatpak")
+        repair.clicked.connect(lambda: self._flatpak_op(
+            lambda: eng.flatpak_repair(confirm=True), "Repair finished"))
+        lay.addWidget(self._row(load, update, repair, remove))
+        lay.addWidget(self._row(add_id, install))
+
+        deb = QPushButton("Inspect a .deb package…")
+        deb.clicked.connect(self._inspect_deb)
+        appimage = QPushButton("Integrate an AppImage…")
+        appimage.clicked.connect(self._integrate_appimage)
+        lay.addWidget(self._row(deb, appimage))
+        self.linux_status = QLabel("")
+        lay.addWidget(self.linux_status)
+        return w
+
+    def load_flatpak(self):
+        try:
+            apps = eng.flatpak_list()
+        except eng.CompatError as exc:
+            QMessageBox.warning(self, "Flatpak unavailable", str(exc))
+            return
+        self.flatpak_list.clear()
+        for a in apps:
+            self.flatpak_list.addItem(f"{a['name']}  ({a['id']})")
+
+    def _flatpak_install(self, app_id):
+        if not app_id:
+            return
+        if not self._confirm("Install Flatpak app",
+                             f"Install {app_id} from Flathub?"):
+            return
+        self._run(lambda: eng.flatpak_install(app_id, confirm=True),
+                  lambda _r: self.load_flatpak())
+
+    def _flatpak_remove(self):
+        items = self.flatpak_list.selectedItems()
+        if not items:
+            return
+        app_id = items[0].text().rsplit("(", 1)[-1].rstrip(")")
+        if not self._confirm("Remove Flatpak app",
+                             f"Remove {app_id}? Its data may be kept by "
+                             "Flatpak unless you remove it manually."):
+            return
+        self._run(lambda: eng.flatpak_remove(app_id, confirm=True),
+                  lambda _r: self.load_flatpak())
+
+    def _flatpak_op(self, fn, message):
+        if self._confirm("Flatpak", "Run this Flatpak operation?"):
+            self._run(fn, lambda _r: QMessageBox.information(self, "Flatpak", message))
+
+    def _inspect_deb(self):
+        path = self._pick_file(self, "Select .deb package", "DEB (*.deb)")
+        if not path:
+            return
+        try:
+            info = eng.deb_info(path)
+            ok, msg = eng.deb_arch_supported(info)
+        except eng.CompatError as exc:
+            QMessageBox.critical(self, "Not a DEB package", str(exc))
+            return
+        text = (f"Package: {info.get('package')}\nVersion: {info.get('version')}\n"
+                f"Architecture: {info.get('architecture')}\n\n{msg}\n\n"
+                "System-wide DEB installation needs administrator rights — "
+                "run:\n  pkexec dayo-compat linux install-deb --file "
+                f"\"{path}\" --yes")
+        QMessageBox.information(self, "DEB package information", text)
+
+    def _integrate_appimage(self):
+        path = self._pick_file(self, "Select AppImage", "AppImage (*.AppImage AppImage)")
+        if not path:
+            return
+        if not self._confirm(
+                "Integrate AppImage",
+                f"Add {Path(path).name} to your applications?\n"
+                "The file is copied to the Dayo managed pool; it is not run "
+                "automatically."):
+            return
+        self._run(lambda: eng.appimage_integrate(path, confirm=True),
+                  lambda r: QMessageBox.information(
+                      self, "Integrated",
+                      f"Desktop entry: {r['desktop_entry']}"))
+
+    # ---------------------------------------------------------------- windows
+    def _windows_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            "Windows applications run in isolated Wine prefixes. Not every "
+            "Windows program will work. Installers are never run without "
+            "your explicit confirmation below. "
+            f"⚠ {eng.WINDOWS_WARNING}"))
+        self.wine_prefix_combo = QComboBox()
+        load = QPushButton("Load prefixes")
+        load.clicked.connect(self.load_prefixes)
+        lay.addWidget(self._row(QLabel("Prefix"), self.wine_prefix_combo, load))
+        self.prefix_name = QLineEdit()
+        self.prefix_name.setPlaceholderText("New prefix name")
+        self.prefix_profile = QComboBox()
+        self.prefix_profile.addItems(sorted(eng.WINE_PROFILES))
+        create = QPushButton("Create prefix")
+        create.setProperty("class", "primary")
+        create.clicked.connect(self._create_prefix)
+        lay.addWidget(self._row(self.prefix_name, self.prefix_profile, create))
+        run_inst = QPushButton("Run a Windows installer (.exe/.msi)…")
+        run_inst.clicked.connect(self._run_installer)
+        launch = QPushButton("Launch a Windows program…")
+        launch.clicked.connect(self._launch_program)
+        repair = QPushButton("Update prefix (wineboot -u)")
+        repair.clicked.connect(self._repair_prefix)
+        delete = QPushButton("Delete selected prefix…")
+        delete.clicked.connect(self._delete_prefix)
+        lay.addWidget(self._row(run_inst, launch))
+        lay.addWidget(self._row(repair, delete))
+        self.wine_status = QLabel("")
+        lay.addWidget(self.wine_status)
+        return w
+
+    def load_prefixes(self):
+        self.wine_prefix_combo.clear()
+        for p in eng.list_wine_prefixes():
+            self.wine_prefix_combo.addItem(
+                f"{p['name']}  ({p['profile']}, {p['size_bytes']} bytes)",
+                p["name"])
+
+    def _selected_prefix(self):
+        name = self.wine_prefix_combo.currentData()
+        if not name:
+            QMessageBox.warning(self, "No prefix",
+                                "Load prefixes and select one first.")
+        return name
+
+    def _create_prefix(self):
+        name = self.prefix_name.text().strip()
+        profile = self.prefix_profile.currentText()
+        if not name:
+            QMessageBox.warning(self, "Missing name", "Enter a prefix name.")
+            return
+        if not self._confirm("Create Wine prefix",
+                             f"Create isolated Wine prefix '{name}' with the "
+                             f"'{profile}' profile? This initializes a fresh "
+                             "Windows environment inside the prefix only."):
+            return
+        self._run(lambda: eng.create_wine_prefix(name, profile, confirm=True),
+                  lambda _r: self.load_prefixes())
+
+    def _run_installer(self):
+        prefix = self._selected_prefix()
+        if not prefix:
+            return
+        path = self._pick_file(self, "Select Windows installer",
+                               "Windows installer (*.exe *.msi)")
+        if not path:
+            return
+        if not self._confirm(
+                "Run Windows installer",
+                f"Run installer inside prefix '{prefix}'?\n\n{Path(path).name}",
+                warning=eng.WINDOWS_WARNING):
+            return
+        self._run(lambda: eng.wine_run_installer(prefix, path, confirm=True),
+                  lambda r: QMessageBox.information(
+                      self, "Installer finished",
+                      f"Log: {r['log']}"))
+
+    def _launch_program(self):
+        prefix = self._selected_prefix()
+        if not prefix:
+            return
+        path = self._pick_file(self, "Select Windows program",
+                               "Windows program (*.exe)")
+        if not path:
+            return
+        if not self._confirm("Launch Windows program",
+                             f"Launch {Path(path).name} in prefix '{prefix}'?",
+                             warning=eng.WINDOWS_WARNING):
+            return
+        self._run(lambda: eng.wine_launch(prefix, path, confirm=True),
+                  lambda r: self.wine_status.setText(
+                      f"Launched (pid {r['pid']}). Log: {r['log']}"))
+
+    def _repair_prefix(self):
+        prefix = self._selected_prefix()
+        if not prefix:
+            return
+        if self._confirm("Update prefix",
+                         f"Run wineboot -u on '{prefix}'?"):
+            self._run(lambda: eng.wine_repair(prefix, confirm=True),
+                      lambda _r: self.load_prefixes())
+
+    def _delete_prefix(self):
+        prefix = self._selected_prefix()
+        if not prefix:
+            return
+        if not self._confirm("Delete Wine prefix",
+                             f"Delete prefix '{prefix}' and ALL Windows "
+                             "programs/data inside it? This cannot be undone."):
+            return
+        self._run(lambda: eng.wine_delete_prefix(prefix, confirm=True),
+                  lambda _r: self.load_prefixes())
+
+    # ---------------------------------------------------------------- android
+    def _android_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        self.android_text = QTextEdit()
+        self.android_text.setReadOnly(True)
+        lay.addWidget(self.android_text, 1)
+        check = QPushButton("Check Android readiness")
+        check.clicked.connect(self.refresh_android)
+        init = QPushButton("Initialize Waydroid images (admin)…")
+        init.clicked.connect(self._android_init)
+        start = QPushButton("Start container (admin)")
+        start.clicked.connect(lambda: self._android_container("start"))
+        stop = QPushButton("Stop container (admin)")
+        stop.clicked.connect(lambda: self._android_container("stop"))
+        apk = QPushButton("Install an APK…")
+        apk.clicked.connect(self._install_apk)
+        lay.addWidget(self._row(check, init))
+        lay.addWidget(self._row(start, stop, apk))
+        lay.addWidget(QLabel(eng.GAPPS_NOTE))
+        return w
+
+    def refresh_android(self):
+        st = eng.android_status()
+        lines = [f"Installed: {st['installed']}  Version: {st.get('version') or '—'}",
+                 f"Container: {st['container_status'] or 'unavailable'}", ""]
+        for c in st["checks"]:
+            lines.append(f"[{c['level'].upper()}] {c['name']}: {c['detail']}")
+        self.android_text.setPlainText("\n".join(lines))
+
+    def _android_init(self):
+        if not self._confirm(
+                "Initialize Waydroid",
+                "Download and initialize the vanilla Android images "
+                "(no Google Play Services)?\n\n"
+                "This needs administrator rights and network access. "
+                "Use pkexec dayo-compat android init --yes from a terminal, "
+                "or confirm here and Dayo will show the exact error if "
+                "rights are missing.",
+                warning=eng.GAPPS_NOTE):
+            return
+        self._run(lambda: eng.android_init(confirm=True),
+                  lambda _r: self.refresh_android())
+
+    def _android_container(self, action):
+        if not self._confirm("Waydroid container",
+                             f"{action.capitalize()} waydroid-container.service "
+                             "(administrator rights required)?"):
+            return
+        self._run(lambda: eng.android_container(action, confirm=True),
+                  lambda _r: self.refresh_android())
+
+    def _install_apk(self):
+        path = self._pick_file(self, "Select APK", "Android package (*.apk)")
+        if not path:
+            return
+        if not self._confirm("Install APK",
+                             f"Install {Path(path).name} into Waydroid?",
+                             warning=eng.APK_WARNING):
+            return
+        self._run(lambda: eng.android_install_apk(path, confirm=True),
+                  lambda _r: self.refresh_android())
+
+    # ------------------------------------------------------------------ macos
+    def _macos_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            f"macOS compatibility via Darling — {eng.EXPERIMENTAL_LABEL}\n"
+            "Dayo OS can identify Mach-O binaries and report Darling's "
+            "status. It does not run macOS applications automatically, and "
+            "most GUI applications will not work. No Apple proprietary "
+            "components are bundled."))
+        check = QPushButton("Check Darling status")
+        check.clicked.connect(self.refresh_macos)
+        identify = QPushButton("Identify a file…")
+        identify.clicked.connect(self._identify_file)
+        self.macos_text = QTextEdit()
+        self.macos_text.setReadOnly(True)
+        lay.addWidget(self._row(check, identify))
+        lay.addWidget(self.macos_text, 1)
+        return w
+
+    def refresh_macos(self):
+        st = eng.macos_status()
+        lines = [f"Installed: {st['installed']}  Version: {st.get('version') or '—'}"]
+        for c in st["checks"]:
+            lines.append(f"[{c['level'].upper()}] {c['name']}: {c['detail']}")
+        lines.append(f"Licence note: {st['licence_note']}")
+        self.macos_text.setPlainText("\n".join(lines))
+
+    def _identify_file(self):
+        path = self._pick_file(self, "Select file to identify", "All files (*)")
+        if not path:
+            return
+        try:
+            info = eng.macho_info(path)
+        except eng.CompatError as exc:
+            QMessageBox.critical(self, "Cannot read file", str(exc))
+            return
+        verdict = (f"Mach-O binary ({info['kind']}).\n\n"
+                   f"{eng.EXPERIMENTAL_LABEL}: identifying a file never "
+                   "runs it. Most macOS GUI applications will not work "
+                   "under Darling."
+                   if info["is_macho"] else
+                   "This is not a Mach-O binary — it is not a macOS "
+                   "executable.")
+        QMessageBox.information(self, "File identification", verdict)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="dayo-universal-runtime-manager")
+    p.add_argument("--deb")
+    p.add_argument("--appimage")
+    p.add_argument("--wine-installer")
+    p.add_argument("--apk")
+    args = p.parse_args(argv)
+    preselect = None
+    if args.deb or args.appimage:
+        preselect = (1, args.deb or args.appimage)
+    elif args.wine_installer:
+        preselect = (2, args.wine_installer)
+    elif args.apk:
+        preselect = (3, args.apk)
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLE)
+    window = RuntimeManager(preselect=preselect)
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=application/vnd.android.package-archive
+Actions=dayoCompatApk;
+
+[Desktop Action dayoCompatApk]
+Name=Open in Dayo Universal Runtime Manager (Android)…
+Icon=dayo-universal-runtime-manager
+Exec=dayo-universal-runtime-manager --apk %U

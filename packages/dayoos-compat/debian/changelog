@@ -1,0 +1,7 @@
+dayoos-compat (1.0.0-1) unstable; urgency=medium
+
+  * Initial release: Universal Runtime Manager engine, CLI and Qt GUI for
+    Linux/Flatpak/AppImage/DEB, Wine prefixes, Waydroid and experimental
+    Darling identification.
+
+ -- DAYO OS Project <dayoos@example.com>  Sun, 27 Dec 2026 11:20:00 +0000
