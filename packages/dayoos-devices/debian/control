@@ -1,0 +1,29 @@
+Source: dayoos-devices
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-devices
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), dayoos-appcenter, polkitd, python3-pyqt6
+Recommends: pciutils, usbutils, smartmontools, lm-sensors
+Description: Dayo Device Manager (hardware & drivers)
+ Native hardware detection, driver management and diagnostics for
+ Dayo OS. Detection is sysfs/proc-first (PCI/USB devices, drivers
+ bound, network interfaces, storage, input, cameras, batteries,
+ sensors) enriched by real tools when present (lspci, lsusb, lsblk,
+ smartctl, nmcli, bluetoothctl, wpctl/pactl, glxinfo, lpstat,
+ scanimage). Graphics panels identify NVIDIA/AMD/Intel hardware and
+ the active renderer; NVIDIA proprietary driver options are offered
+ from the distribution archive only, installed through the Dayo App
+ Center transaction engine (confirmation + administrator + locking).
+ Bluetooth power/scan, audio defaults/volume and mic/output tests are
+ confirmation-gated. Diagnostics are read-only (no stress tests).
+ .
+ Compatibility statuses are evidence-based: the shipped database
+ starts empty by design; "Fully Supported" requires recorded test
+ evidence, never a manufacturer/model guess. No hardware information
+ is simulated, no Windows drivers are installed into the Linux
+ kernel, and nothing is downloaded from unverified websites.

@@ -13,6 +13,7 @@ dayoos-live
 dayoos-backup
 dayoos-compat
 dayoos-appcenter
+dayoos-devices
 
 # --- Kernel & boot ---
 linux-image-amd64
@@ -87,6 +88,10 @@ htop
 curl
 wget
 git
+pciutils
+usbutils
+smartmontools
+lm-sensors
 unzip
 7zip
 rsync

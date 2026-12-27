@@ -69,6 +69,8 @@ jobs:
         run: python3 -m unittest discover -s packages/dayoos-compat/tests -v
       - name: App-center tests (packages/dayoos-appcenter)
         run: python3 -m unittest discover -s packages/dayoos-appcenter/tests -v
+      - name: Device-manager tests (packages/dayoos-devices)
+        run: python3 -m unittest discover -s packages/dayoos-devices/tests -v
 
   distro-package-check:
     name: Distro package-list check (${{ matrix.suite }})

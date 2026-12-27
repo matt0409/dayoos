@@ -1,0 +1,8 @@
+usr/bin/dayo-devices usr/bin
+usr/bin/dayo-device-manager usr/bin
+usr/lib/python3/dist-packages/dayo_devices usr/lib/python3/dist-packages
+usr/share/applications/dayo-device-manager.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayo-device-manager.svg usr/share/icons/hicolor/scalable/apps
+usr/share/polkit-1/actions/org.dayoos.devices.policy usr/share/polkit-1/actions
+usr/share/dayoos/devices/compatibility.json usr/share/dayoos/devices
+usr/share/doc/dayoos-devices/DEVICE-MANAGER.md usr/share/doc/dayoos-devices

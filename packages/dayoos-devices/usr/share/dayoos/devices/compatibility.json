@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Seeded empty by design. Statuses are added only from recorded detection/testing evidence (see docs/DEVICE-MANAGER.md). Nothing is marked Fully Supported by manufacturer or model alone.",
+  "entries": []
+}

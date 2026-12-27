@@ -1,0 +1,9 @@
+dayoos-devices (1.0.0-1) unstable; urgency=medium
+
+  * Initial release: Device Manager engine (sysfs-first hardware
+    detection, GPU/NVIDIA options, network/Wi-Fi + missing-firmware
+    detection, BlueZ and PipeWire management, SMART storage health,
+    evidence-based compatibility database, read-only diagnostics),
+    CLI and Qt GUI, polkit policy.
+
+ -- DAYO OS Project <dayoos@example.com>  Sun, 27 Dec 2026 13:00:00 +0000

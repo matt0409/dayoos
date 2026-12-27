@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Device Manager
+GenericName=Hardware & Drivers
+Comment=Detect hardware, manage drivers and run diagnostics
+Exec=dayo-device-manager
+Icon=dayo-device-manager
+Terminal=false
+Categories=System;HardwareSettings;
+Keywords=drivers;hardware;gpu;nvidia;wifi;bluetooth;audio;diagnostics;firmware;
+StartupNotify=true

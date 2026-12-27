@@ -1,0 +1,581 @@
+#!/usr/bin/env python3
+"""Dayo Device Manager GUI (Phase 9).
+
+Native Qt front-end over dayo_devices.engine. Detection is read-only
+and runs off the UI thread. Actions that change the system (Bluetooth
+power, audio defaults/volume/tests, driver install/remove) ask for
+explicit confirmation first; driver package operations additionally
+require administrator authentication (polkit / pkexec) enforced by the
+engine. No hardware information is simulated: absent tools/devices are
+shown as absent. The GUI never runs as root.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+for _candidate in (Path(__file__).resolve().parents[2]
+                   / "lib" / "python3" / "dist-packages",):
+    if _candidate.is_dir():
+        sys.path.insert(0, str(_candidate))
+
+try:
+    from PyQt6.QtCore import QObject, QThread, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication, QDialog, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
+        QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
+        QTabWidget, QTextEdit, QVBoxLayout, QWidget,
+    )
+except ImportError as exc:  # pragma: no cover
+    print(f"PyQt6 is required: {exc}", file=sys.stderr)
+    raise SystemExit(2) from exc
+
+from dayo_devices import engine as dev  # noqa: E402
+
+STYLESHEET = """
+QMainWindow, QDialog { background: #05091B; color: #E8EEFF; }
+QLabel { color: #E8EEFF; }
+QTabWidget::pane { border: 1px solid #1D2D5F; background: #07102B; }
+QTabBar::tab { background: #0A1430; color: #B9C8F5; padding: 8px 14px; }
+QTabBar::tab:selected { background: #087BFF; color: white; }
+QPushButton { background: #0A1430; color: #E8EEFF; border: 1px solid #1D2D5F;
+              border-radius: 8px; padding: 7px 14px; }
+QPushButton:hover { background: #10205A; }
+QPushButton:default { background: #087BFF; color: white; border: none; }
+QTableWidget { background: #07102B; gridline-color: #1D2D5F; color: #E8EEFF; }
+QTableWidget::item:selected { background: #087BFF; color: white; }
+QHeaderView::section { background: #0A1430; color: #B9C8F5; border: none;
+                       padding: 6px; }
+QTextEdit { background: #07102B; color: #E8EEFF; border: 1px solid #1D2D5F; }
+QSpinBox { background: #0A1430; color: #E8EEFF; border: 1px solid #1D2D5F;
+           border-radius: 6px; padding: 4px; }
+"""
+
+
+class Worker(QObject):
+    """Runs one engine call off the UI thread; one at a time."""
+
+    done = pyqtSignal(str, object)
+    failed = pyqtSignal(str, str)
+
+    def __init__(self):
+        super().__init__()
+        self._thread = None
+        self._cancel = threading.Event()
+
+    def run(self, key, fn):
+        if self._thread is not None and self._thread.isRunning():
+            self.failed.emit(key, "Another operation is already running.")
+            return
+        self._thread = QThread()
+        self._cancel = threading.Event()
+        progress = lambda event: None  # noqa: E731 - driver ops only stream
+        holder = {}
+
+        def target():
+            try:
+                holder["result"] = fn(progress, self._cancel)
+                self.done.emit(key, holder["result"])
+            except BaseException as exc:  # noqa: BLE001
+                self.failed.emit(key, str(exc))
+
+        self._thread.run = target  # simple one-shot runner
+        self._thread.started.connect(self._thread.run)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._clear_thread)
+        self._thread.start()
+
+    def _clear_thread(self):
+        self._thread = None
+
+    def cancel(self):
+        self._cancel.set()
+
+
+def _table(rows, columns):
+    table = QTableWidget(len(rows), len(columns))
+    table.setHorizontalHeaderLabels([c[1] for c in columns])
+    for r, row in enumerate(rows):
+        for c, (key, _label) in enumerate(columns):
+            value = row.get(key)
+            if isinstance(value, (dict, list)):
+                value = "; ".join(str(v) for v in value) if value else "—"
+            table.setItem(r, c, QTableWidgetItem(
+                "—" if value is None else str(value)))
+    table.resizeColumnsToContents()
+    return table
+
+
+def _text_box(text):
+    box = QTextEdit()
+    box.setReadOnly(True)
+    box.setPlainText(text)
+    return box
+
+
+class DeviceManager(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Device Manager")
+        self.resize(1080, 720)
+        self.worker = Worker()
+        self.worker.done.connect(self._handle_done)
+        self.worker.failed.connect(self._on_failed)
+        self._pending_refresh = None
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._overview_tab(), "Overview")
+        self.tabs.addTab(self._graphics_tab(), "Graphics")
+        self.tabs.addTab(self._system_tab(), "Processor & Memory")
+        self.tabs.addTab(self._storage_tab(), "Storage")
+        self.tabs.addTab(self._network_tab(), "Network & Wi-Fi")
+        self.tabs.addTab(self._bluetooth_tab(), "Bluetooth")
+        self.tabs.addTab(self._audio_tab(), "Audio")
+        self.tabs.addTab(self._devices_tab(), "USB & Input")
+        self.tabs.addTab(self._drivers_tab(), "Driver Center")
+        self.tabs.addTab(self._diagnostics_tab(), "Diagnostics")
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.addWidget(self.tabs)
+        self.setCentralWidget(central)
+        self._load_all()
+
+    # -- helpers -------------------------------------------------------- #
+    def _buttons(self, *specs):
+        row = QHBoxLayout()
+        for label, slot in specs:
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        row.addStretch(1)
+        return row
+
+    def _page(self, *widgets):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        for w in widgets:
+            layout.addWidget(w)
+        return page
+
+    def _confirm(self, title, text):
+        return QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+    def _on_failed(self, key, message):
+        QMessageBox.warning(self, "Operation failed", message)
+
+    def _run_action(self, fn):
+        self.worker.run("action", lambda p, c: fn())
+
+    # -- tabs ----------------------------------------------------------- #
+    def _overview_tab(self):
+        self.overview_text = _text_box("Loading…")
+        return self._page(
+            QLabel("Real hardware detected on this machine (sysfs/proc + "
+                   "system tools). Anything unavailable is shown as such."),
+            self.overview_text,
+            self._buttons(("Refresh", self._load_all)))
+
+    def _graphics_tab(self):
+        self.gpu_table = QTableWidget(0, 5)
+        self.gpu_table.setHorizontalHeaderLabels(
+            ["Device", "Vendor", "PCI ID", "Active driver", "Compatibility"])
+        self.gpu_detail = _text_box("")
+        return self._page(
+            self.gpu_table, self.gpu_detail,
+            self._buttons(
+                ("Refresh", self._load_all),
+                ("Graphics recovery procedure", self._show_recovery)))
+
+    def _system_tab(self):
+        self.system_text = _text_box("Loading…")
+        return self._page(self.system_text,
+                          self._buttons(("Refresh", self._load_all)))
+
+    def _storage_tab(self):
+        self.storage_table = QTableWidget(0, 5)
+        self.storage_table.setHorizontalHeaderLabels(
+            ["Device", "Model", "Size (bytes)", "Transport", "SMART"])
+        return self._page(
+            QLabel("Mount status and filesystems come from /proc/mounts and "
+                   "lsblk when present. Dayo never formats or erases devices."),
+            self.storage_table,
+            self._buttons(("Refresh", self._load_all)))
+
+    def _network_tab(self):
+        self.network_table = QTableWidget(0, 5)
+        self.network_table.setHorizontalHeaderLabels(
+            ["Interface", "Kind", "Driver", "State", "Connection"])
+        self.network_detail = _text_box("")
+        return self._page(
+            self.network_table, self.network_detail,
+            self._buttons(("Refresh", self._load_all)))
+
+    def _bluetooth_tab(self):
+        self.bluetooth_text = _text_box("Loading…")
+        return self._page(
+            self.bluetooth_text,
+            self._buttons(
+                ("Power on", lambda: self._bt_power(True)),
+                ("Power off", lambda: self._bt_power(False)),
+                ("Scan 10s", self._bt_scan),
+                ("Refresh", self._load_all)))
+
+    def _audio_tab(self):
+        self.audio_table = QTableWidget(0, 3)
+        self.audio_table.setHorizontalHeaderLabels(["Kind", "Name", "State"])
+        self.audio_detail = _text_box("")
+        self.volume_spin = QSpinBox()
+        self.volume_spin.setRange(0, 150)
+        self.volume_spin.setValue(80)
+        self.volume_spin.setSuffix(" %")
+        row = QHBoxLayout()
+        for label, slot in (("Set selected as default", self._audio_set_default),
+                            ("Apply volume", self._audio_volume),
+                            ("Test output tone", self._audio_test_out),
+                            ("Test microphone 3s", self._audio_test_mic)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        row.addWidget(self.volume_spin)
+        row.addStretch(1)
+        return self._page(self.audio_table, self.audio_detail, row)
+
+    def _devices_tab(self):
+        self.usb_table = QTableWidget(0, 5)
+        self.usb_table.setHorizontalHeaderLabels(
+            ["USB ID", "Manufacturer", "Product", "Serial", "Drivers"])
+        self.input_text = _text_box("")
+        return self._page(
+            QLabel("USB devices from sysfs; input devices from "
+                   "/proc/bus/input/devices. Printers/scanners/cameras "
+                   "are listed under Diagnostics."),
+            self.usb_table, self.input_text,
+            self._buttons(("Refresh", self._load_all)))
+
+    def _drivers_tab(self):
+        self.drivers_text = _text_box("Loading…")
+        self.driver_table = QTableWidget(0, 3)
+        self.driver_table.setHorizontalHeaderLabels(
+            ["NVIDIA package (archive)", "Candidate", "Installed"])
+        return self._page(
+            self.drivers_text, self.driver_table,
+            self._buttons(
+                ("Install selected NVIDIA driver", self._driver_install),
+                ("Remove selected package", self._driver_remove),
+                ("Refresh", self._load_all)))
+
+    def _diagnostics_tab(self):
+        self.diagnostics_text = _text_box("Loading…")
+        return self._page(
+            QLabel("Read-only diagnostics. No stress tests are run; "
+                   "sound/mic tests live in the Audio tab and ask first."),
+            self.diagnostics_text,
+            self._buttons(("Refresh", self._load_all)))
+
+    # -- loading -------------------------------------------------------- #
+    def _load_all(self):
+        self.worker.run("refresh", lambda p, c: dev.diagnostics())
+
+    def _show_recovery(self):
+        QMessageBox.information(self, "Graphics recovery procedure",
+                                dev.graphics_recovery_instructions())
+
+    # -- bluetooth ------------------------------------------------------ #
+    def _bt_power(self, on):
+        if not self._confirm("Bluetooth",
+                             f"Turn Bluetooth {'ON' if on else 'OFF'}?"):
+            return
+        self._run_action(lambda: dev.bluetooth_power(on, confirm=True))
+
+    def _bt_scan(self):
+        if not self._confirm("Bluetooth scan",
+                             "Scan for Bluetooth devices for 10 seconds?"):
+            return
+        self._run_action(lambda: dev.bluetooth_scan(10, confirm=True))
+
+    # -- audio ---------------------------------------------------------- #
+    def _selected_audio(self):
+        row = self.audio_table.currentRow()
+        if row < 0:
+            return None, None
+        kind = self.audio_table.item(row, 0).text().lower()
+        name = self.audio_table.item(row, 1).text()
+        return kind, name
+
+    def _audio_set_default(self):
+        kind, name = self._selected_audio()
+        if not name or kind not in ("sink", "source"):
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select a sink or source row first.")
+            return
+        if not self._confirm("Audio default",
+                             f"Set default {kind} to:\n{name}?"):
+            return
+        self._run_action(lambda: dev.audio_set_default(kind, name, confirm=True))
+
+    def _audio_volume(self):
+        value = self.volume_spin.value()
+        if not self._confirm("Volume", f"Set output volume to {value}%?"):
+            return
+        self._run_action(lambda: dev.audio_set_volume(value, confirm=True))
+
+    def _audio_test_out(self):
+        if not self._confirm("Audio test",
+                             "Play a 1-second test tone on the default output?"):
+            return
+        self._run_action(lambda: dev.audio_test_output(confirm=True))
+
+    def _audio_test_mic(self):
+        if not self._confirm(
+                "Microphone test",
+                "Record 3 seconds from the default microphone? The audio "
+                "is checked and immediately deleted, never kept."):
+            return
+        self._run_action(lambda: dev.audio_test_mic(3, confirm=True))
+
+    # -- drivers -------------------------------------------------------- #
+    def _selected_driver_package(self):
+        row = self.driver_table.currentRow()
+        if row < 0:
+            return None
+        item = self.driver_table.item(row, 0)
+        return item.text() if item else None
+
+    def _driver_install(self):
+        package = self._selected_driver_package()
+        if not package:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select an NVIDIA driver package first.")
+            return
+        if not self._confirm(
+                "Install driver",
+                f"Install {package} from the distribution archive?\n\n"
+                "Administrator authentication is required. The App Center "
+                "transaction engine handles the install with locking and "
+                "history. If the display fails afterwards, use the "
+                "Graphics tab's recovery procedure."):
+            return
+        self._run_action(lambda: dev.driver_install(package, confirm=True))
+
+    def _driver_remove(self):
+        package = self._selected_driver_package()
+        if not package:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select a package first.")
+            return
+        if not self._confirm(
+                "Remove driver package",
+                f"Remove {package}? Hardware using it may stop working "
+                "until another driver is installed."):
+            return
+        self._run_action(lambda: dev.driver_remove(package, confirm=True))
+
+    # -- result rendering ----------------------------------------------- #
+    def _on_done_render(self, diag):
+        self._render_overview(diag)
+        self._render_graphics(diag)
+        self._render_system(diag)
+        self._render_storage(diag)
+        self._render_network(diag)
+        self._render_bluetooth(diag)
+        self._render_audio(diag)
+        self._render_devices(diag)
+        self._render_drivers(diag)
+        self._render_diagnostics(diag)
+
+    def _render_overview(self, diag):
+        lines = [
+            f"Kernel: {diag['kernel']}",
+            f"CPU: {(diag.get('cpu') or {}).get('model') or 'unknown'}",
+            f"Memory total: {(diag.get('memory') or {}).get('total_bytes')}",
+            f"GPUs: {len(diag.get('gpus') or [])}",
+            f"Storage devices: {len(diag.get('storage') or [])}",
+            f"Network interfaces: {len(diag.get('network') or [])}",
+            f"USB devices: {diag.get('usb_count')}",
+            f"Input devices: {diag.get('input_count')}",
+            f"Devices with no driver bound: {len(diag.get('missing_firmware') or [])}",
+            "",
+            "Detection tools present: " + ", ".join(
+                t for t in ("lspci", "lsusb", "lsblk", "smartctl", "nmcli",
+                            "bluetoothctl", "wpctl", "pactl", "fwupdmgr",
+                            "glxinfo") if __import__("shutil").which(t)) or "none",
+        ]
+        self.overview_text.setPlainText("\n".join(str(x) for x in lines))
+
+    def _render_graphics(self, diag):
+        rows = diag.get("gpus") or []
+        self.gpu_table.setRowCount(len(rows))
+        detail = []
+        for r, gpu in enumerate(rows):
+            values = [gpu.get("device_name") or gpu.get("slot"),
+                      gpu.get("vendor"), gpu.get("pci_id"),
+                      gpu.get("active_driver") or "none bound",
+                      gpu.get("compatibility")]
+            for c, value in enumerate(values):
+                self.gpu_table.setItem(r, c, QTableWidgetItem(str(value)))
+            renderer = gpu.get("renderers") or {}
+            detail.append(
+                f"{gpu.get('slot')} ({gpu.get('gpu_vendor')}) "
+                f"renderer: {renderer.get('renderer') or 'not reported (glxinfo unavailable)'}"
+                f"\n  compatibility: {gpu.get('compatibility')} — "
+                f"{gpu.get('compatibility_evidence')}")
+            for out in gpu.get("outputs") or []:
+                if out.get("connected"):
+                    detail.append(
+                        f"  output {out['connector']}: {out.get('current_mode')}")
+        self.gpu_table.resizeColumnsToContents()
+        self.gpu_detail.setPlainText("\n".join(detail) or "No display controller detected.")
+
+    def _render_system(self, diag):
+        cpu = diag.get("cpu") or {}
+        mem = diag.get("memory") or {}
+        lines = [
+            f"Model: {cpu.get('model')}",
+            f"Logical CPUs: {cpu.get('logical_cpus')}  Cores: {cpu.get('cores')}",
+            f"Kernel: {diag['kernel']}",
+            "",
+            f"RAM total bytes: {mem.get('total_bytes')}",
+            f"RAM available bytes: {mem.get('available_bytes')}",
+            f"Swap total/free bytes: {mem.get('swap_total_bytes')} / {mem.get('swap_free_bytes')}",
+        ]
+        self.system_text.setPlainText("\n".join(str(x) for x in lines))
+
+    def _render_storage(self, diag):
+        rows = diag.get("storage") or []
+        self.storage_table.setRowCount(len(rows))
+        for r, dev_row in enumerate(rows):
+            smart = dev_row.get("smart") or {}
+            smart_text = ("SMART " + str(smart.get("overall_status"))
+                          if smart.get("available") else "unavailable")
+            values = [dev_row.get("device"), dev_row.get("model") or "—",
+                      dev_row.get("size_bytes"),
+                      dev_row.get("transport") or "—", smart_text]
+            for c, value in enumerate(values):
+                self.storage_table.setItem(r, c, QTableWidgetItem(str(value)))
+        self.storage_table.resizeColumnsToContents()
+
+    def _render_network(self, diag):
+        rows = diag.get("network") or []
+        self.network_table.setRowCount(len(rows))
+        for r, iface in enumerate(rows):
+            values = [iface.get("name"), iface.get("kind"), iface.get("driver") or "—",
+                      iface.get("nmcli_state") or iface.get("operstate"),
+                      iface.get("connection") or "—"]
+            for c, value in enumerate(values):
+                self.network_table.setItem(r, c, QTableWidgetItem(str(value)))
+        self.network_table.resizeColumnsToContents()
+        lines = [f"Missing firmware/driver candidates: "
+                 f"{len(diag.get('missing_firmware') or [])}"]
+        for cand in diag.get("missing_firmware") or []:
+            lines.append(f"- {cand['slot']} {cand['vendor']} ({cand['category']})")
+        self.network_detail.setPlainText("\n".join(lines))
+
+    def _render_bluetooth(self, diag):
+        bt = diag.get("bluetooth") or {}
+        lines = [
+            f"Present: {bt.get('present')}  Powered: {bt.get('powered')}",
+            f"Service: {bt.get('service')}  Tool (bluetoothctl): {bt.get('tool_available')}",
+        ]
+        if bt.get("controller"):
+            lines.append(f"Controller: {bt['controller']}")
+        if bt.get("note"):
+            lines.append(f"Note: {bt['note']}")
+        self.bluetooth_text.setPlainText("\n".join(lines))
+
+    def _render_audio(self, diag):
+        audio = diag.get("audio") or {}
+        rows = ([{"kind": "sink", **s} for s in audio.get("sinks") or []]
+                + [{"kind": "source", **s} for s in audio.get("sources") or []])
+        self.audio_table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, value in enumerate([row["kind"], row.get("name"),
+                                       row.get("state") or "—"]):
+                self.audio_table.setItem(r, c, QTableWidgetItem(str(value)))
+        self.audio_table.resizeColumnsToContents()
+        lines = [f"Service: {audio.get('service') or 'none detected'}",
+                 f"Default sink: {audio.get('default_sink')}",
+                 f"Default source: {audio.get('default_source')}"]
+        if audio.get("note"):
+            lines.append(audio["note"])
+        self.audio_detail.setPlainText("\n".join(lines))
+
+    def _render_devices(self, diag):
+        # Re-fetch lightweight lists on UI thread is avoided: use counts
+        # from diagnostics for input, and engine USB via stored diag? USB
+        # detail lives in engine.usb_devices; call through worker instead
+        # is overkill for v1 — diagnostics carries counts only, so fetch
+        # the small sysfs lists directly (fast, local files).
+        usb = dev.usb_devices()
+        self.usb_table.setRowCount(len(usb))
+        for r, row in enumerate(usb):
+            for c, value in enumerate([row.get("usb_id"),
+                                       row.get("manufacturer"),
+                                       row.get("product") or "—",
+                                       row.get("serial") or "—",
+                                       ", ".join(row.get("drivers") or []) or "—"]):
+                self.usb_table.setItem(r, c, QTableWidgetItem(str(value)))
+        self.usb_table.resizeColumnsToContents()
+        inputs = dev.input_devices()
+        cams = dev.cameras()
+        lines = ["Input devices:"]
+        lines += [f"- {i['name']} [{i['kind']}]" for i in inputs]
+        lines += ["", "Cameras:"]
+        lines += [f"- {c['name']} ({c['device']})" for c in cams] or ["- none detected"]
+        self.input_text.setPlainText("\n".join(lines))
+
+    def _render_drivers(self, diag):
+        lines = ["Loaded modules and installed driver packages are "
+                 "summarised under Diagnostics. NVIDIA options from the "
+                 "distribution archive:"]
+        self.drivers_text.setPlainText("\n".join(lines))
+        self.worker.run("nvidia", lambda p, c: dev.nvidia_driver_options())
+
+    def _render_diagnostics(self, diag):
+        import json as _json
+        self.diagnostics_text.setPlainText(
+            _json.dumps(diag, indent=2, default=str)[:60000])
+
+    # worker completion routing (render path)
+    def _handle_done(self, key, result):
+        if key == "refresh":
+            self._on_done_render(result)
+        elif key == "action":
+            QMessageBox.information(self, "Done", "Operation completed.")
+            self._load_all()
+        elif key == "nvidia":
+            options = (result or {}).get("options") or []
+            self.driver_table.setRowCount(len(options))
+            for r, opt in enumerate(options):
+                for c, value in enumerate([opt.get("package"),
+                                           opt.get("candidate") or "—",
+                                           opt.get("installed_version") or "—"]):
+                    self.driver_table.setItem(r, c, QTableWidgetItem(str(value)))
+            self.driver_table.resizeColumnsToContents()
+            kind = (result or {}).get("driver_kind")
+            if kind:
+                self.drivers_text.setPlainText(
+                    f"NVIDIA active driver: {kind}\n"
+                    "Install/remove goes through the App Center transaction "
+                    "engine (confirmation + administrator).")
+
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="dayo-device-manager")
+    parser.parse_args(argv)
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLESHEET)
+    window = DeviceManager()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

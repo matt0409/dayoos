@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Dayo Device Manager CLI (Phase 9).
+
+Read-only detection commands never need privileges. Mutating commands
+require confirmation (interactive prompt, or --yes where the warnings
+have been shown) and, for driver packages, administrator rights via
+pkexec/polkit (org.dayoos.devices.manage).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+for _candidate in (Path(__file__).resolve().parents[2]
+                   / "lib" / "python3" / "dist-packages",):
+    if _candidate.is_dir():
+        sys.path.insert(0, str(_candidate))
+
+from dayo_devices import engine as dev  # noqa: E402
+
+
+def emit(obj, as_json, heading=None):
+    if as_json:
+        print(json.dumps(obj, indent=2, default=str))
+    elif heading:
+        print(f"{heading}\n{'-' * len(heading)}")
+        _print_value(obj)
+    else:
+        _print_value(obj)
+
+
+def _print_value(obj, indent=0):
+    pad = "  " * indent
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if isinstance(value, (dict, list)):
+                print(f"{pad}{key}:")
+                _print_value(value, indent + 1)
+            else:
+                print(f"{pad}{key}: {value}")
+    elif isinstance(obj, list):
+        for item in obj:
+            if isinstance(item, (dict,)):
+                parts = [f"{k}={v}" for k, v in item.items()
+                         if not isinstance(v, (dict, list)) and v is not None]
+                print(f"{pad}- " + ", ".join(parts))
+                for k, v in item.items():
+                    if isinstance(v, (dict, list)) and v:
+                        print(f"{pad}  {k}: {v}")
+            else:
+                print(f"{pad}- {item}")
+    else:
+        print(f"{pad}{obj}")
+
+
+def confirm_prompt(text):
+    print(f"\nWARNING / CONFIRMATION REQUIRED\n{text}\n")
+    try:
+        answer = input("Type 'yes' to continue: ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer != "yes":
+        raise dev.ConfirmationRequired(
+            "Confirmation required but not given. Nothing was changed. "
+            "Review the warnings and re-run with --yes if you intend "
+            "to proceed.")
+
+
+def need_confirm(args, text):
+    if not args.yes:
+        confirm_prompt(text)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="dayo-devices", description="Dayo Device Manager (hardware & drivers)")
+    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def add(name, **kw):
+        return sub.add_parser(name, **kw)
+
+    add("overview", help="Hardware overview")
+    add("pci", help="All PCI devices")
+    add("gpus", help="Graphics controllers")
+    add("nvidia", help="NVIDIA driver options")
+    add("recovery", help="Graphics recovery procedure")
+    add("cpu", help="Processor info")
+    add("memory", help="Memory info")
+    add("modules", help="Loaded kernel modules")
+    add("storage", help="Storage devices (+SMART when available)")
+    add("network", help="Network interfaces")
+    add("wifi", help="Wi-Fi status")
+    add("missing-firmware", help="Devices with no driver bound")
+    p = add("bluetooth", help="Bluetooth")
+    p.add_argument("action", choices=["status", "devices", "power", "scan"])
+    p.add_argument("--on", action="store_true")
+    p.add_argument("--seconds", type=int, default=10)
+    p.add_argument("--yes", action="store_true")
+    p = add("audio", help="Audio")
+    p.add_argument("action", choices=["status", "set-default", "volume",
+                                      "test-output", "test-mic"])
+    p.add_argument("--kind", choices=["sink", "source"])
+    p.add_argument("--target")
+    p.add_argument("--percent", type=int)
+    p.add_argument("--mute", action="store_true")
+    p.add_argument("--unmute", action="store_true")
+    p.add_argument("--seconds", type=int, default=3)
+    p.add_argument("--yes", action="store_true")
+    add("usb", help="USB devices")
+    add("input", help="Input devices")
+    add("cameras", help="Cameras")
+    add("printers", help="Printers")
+    add("scanners", help="Scanners")
+    add("battery", help="Batteries")
+    add("sensors", help="Temperature/fan sensors")
+    add("diagnostics", help="Full read-only diagnostics report")
+    p = add("drivers", help="Driver Center")
+    p.add_argument("action", choices=["overview", "install", "remove"])
+    p.add_argument("--package")
+    p.add_argument("--yes", action="store_true")
+    p = add("compat", help="Compatibility database")
+    p.add_argument("action", choices=["list", "record"])
+    p.add_argument("--kind", choices=["pci", "usb"])
+    p.add_argument("--id")
+    p.add_argument("--status")
+    p.add_argument("--evidence", default="")
+    p.add_argument("--notes", default="")
+
+    args = parser.parse_args(argv)
+    cmd = args.command
+    try:
+        if cmd == "overview":
+            emit(dev.overview(), args.json, "Hardware overview")
+        elif cmd == "pci":
+            emit(dev.pci_devices(), args.json, "PCI devices")
+        elif cmd == "gpus":
+            emit(dev.gpus(), args.json, "Graphics controllers")
+        elif cmd == "nvidia":
+            emit(dev.nvidia_driver_options(), args.json, "NVIDIA driver options")
+        elif cmd == "recovery":
+            print(dev.graphics_recovery_instructions())
+        elif cmd == "cpu":
+            emit(dev.cpu_info(), args.json, "Processor")
+        elif cmd == "memory":
+            emit(dev.memory_info(), args.json, "Memory")
+        elif cmd == "modules":
+            emit(dev.kernel_modules(), args.json, "Loaded kernel modules")
+        elif cmd == "storage":
+            emit(dev.storage_devices(), args.json, "Storage devices")
+        elif cmd == "network":
+            emit(dev.network_interfaces(), args.json, "Network interfaces")
+        elif cmd == "wifi":
+            emit(dev.wifi_status(), args.json, "Wi-Fi")
+        elif cmd == "missing-firmware":
+            emit(dev.missing_firmware_candidates(), args.json,
+                 "Devices with no driver bound (missing firmware/driver candidates)")
+        elif cmd == "bluetooth":
+            if args.action == "status":
+                emit(dev.bluetooth_status(), args.json, "Bluetooth")
+            elif args.action == "devices":
+                emit(dev.bluetooth_devices(), args.json, "Bluetooth devices (known/paired)")
+            elif args.action == "power":
+                need_confirm(args, f"Turn Bluetooth {'ON' if args.on else 'OFF'}?")
+                emit(dev.bluetooth_power(args.on, confirm=True), args.json)
+            elif args.action == "scan":
+                need_confirm(args, f"Scan for Bluetooth devices for {args.seconds}s?")
+                emit(dev.bluetooth_scan(args.seconds, confirm=True), args.json)
+        elif cmd == "audio":
+            if args.action == "status":
+                emit(dev.audio_status(), args.json, "Audio")
+            elif args.action == "set-default":
+                if not args.kind or not args.target:
+                    parser.error("audio set-default requires --kind and --target")
+                need_confirm(args, f"Set default audio {args.kind} to {args.target}?")
+                emit(dev.audio_set_default(args.kind, args.target, confirm=True), args.json)
+            elif args.action == "volume":
+                if args.percent is None:
+                    parser.error("audio volume requires --percent")
+                mute = True if args.mute else (False if args.unmute else None)
+                need_confirm(args, f"Set output volume to {args.percent}%?")
+                emit(dev.audio_set_volume(args.percent, mute=mute, confirm=True), args.json)
+            elif args.action == "test-output":
+                need_confirm(args, "Play a 1-second test tone on the default output?")
+                emit(dev.audio_test_output(confirm=True), args.json)
+            elif args.action == "test-mic":
+                need_confirm(args, f"Record {args.seconds}s from the default microphone "
+                                   "(deleted immediately after the level check)?")
+                emit(dev.audio_test_mic(args.seconds, confirm=True), args.json)
+        elif cmd == "usb":
+            emit(dev.usb_devices(), args.json, "USB devices")
+        elif cmd == "input":
+            emit(dev.input_devices(), args.json, "Input devices")
+        elif cmd == "cameras":
+            emit(dev.cameras(), args.json, "Cameras")
+        elif cmd == "printers":
+            emit(dev.printers(), args.json, "Printers")
+        elif cmd == "scanners":
+            emit(dev.scanners(), args.json, "Scanners")
+        elif cmd == "battery":
+            emit(dev.batteries(), args.json, "Batteries")
+        elif cmd == "sensors":
+            emit(dev.sensors(), args.json, "Sensors")
+        elif cmd == "diagnostics":
+            emit(dev.diagnostics(), args.json, "Hardware diagnostics (read-only)")
+        elif cmd == "drivers":
+            if args.action == "overview":
+                emit(dev.drivers_overview(), args.json, "Driver Center")
+            elif args.action == "install":
+                if not args.package:
+                    parser.error("drivers install requires --package")
+                need_confirm(args, f"Install driver package {args.package} from the "
+                                   "distribution archive? Administrator authentication "
+                                   "will be required (run under pkexec).")
+                emit(dev.driver_install(args.package, confirm=True), args.json)
+            elif args.action == "remove":
+                if not args.package:
+                    parser.error("drivers remove requires --package")
+                need_confirm(args, f"Remove driver package {args.package}? "
+                                   "Hardware using it may stop working until "
+                                   "another driver is installed.")
+                emit(dev.driver_remove(args.package, confirm=True), args.json)
+        elif cmd == "compat":
+            if args.action == "list":
+                emit(dev.compatibility_entries(), args.json, "Compatibility database")
+            elif args.action == "record":
+                if not args.kind or not args.id or not args.status:
+                    parser.error("compat record requires --kind, --id and --status")
+                emit(dev.record_compat(args.kind, args.id, args.status,
+                                       args.evidence, args.notes), args.json)
+        return 0
+    except dev.ConfirmationRequired as exc:
+        print(f"Confirmation required: {exc}", file=sys.stderr)
+        return 1
+    except dev.DeviceError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except BrokenPipeError:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
