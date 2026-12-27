@@ -39,17 +39,20 @@ echo "==> Building DAYO OS ISO for $ARCH (platform $PLATFORM, distro $DISTRO, ba
 docker build --platform "$PLATFORM" --build-arg BASE_IMAGE="$BASE_IMAGE" -t "dayoos-builder:$ARCH-$DISTRO" build
 mkdir -p out
 
+GIT_SHA="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+mkdir -p out
 docker run --rm \
     --platform "$PLATFORM" \
     --cap-add SYS_ADMIN \
     --security-opt apparmor=unconfined \
     -e DAYOOS_ARCH="$ARCH" \
     -e DAYOOS_DISTRO="$DISTRO" \
+    -e DAYO_GIT_SHA="$GIT_SHA" \
     -v "$PWD":/src:ro \
     -v "$PWD/out":/out \
     -v "dayoos-work-$ARCH":/work \
     -v "dayoos-cache-$ARCH":/cache \
-    "dayoos-builder:$ARCH-$DISTRO" bash /src/build/build.sh
+    "dayoos-builder:$ARCH-$DISTRO" bash /src/build/build.sh 2>&1 | tee "out/build-$ARCH-$DISTRO.log"
 
 echo
 echo "==> Done. ISO(s) in ./out/:"

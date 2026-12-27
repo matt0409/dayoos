@@ -19,6 +19,11 @@ if [ -z "${DAYOOS_SNAPSHOT:-}" ]; then
 fi
 
 SRC=/tmp/src
+# Centralized release identity (build/build.conf); env vars win.
+if [ -f "$SRC/build/build.conf" ]; then
+    # shellcheck disable=SC1091
+    . "$SRC/build/build.conf"
+fi
 WORK=/work
 CACHE=/cache/apt
 OUT=/out
@@ -41,7 +46,15 @@ case "$DISTRO" in
 esac
 PACKAGES_LIST="$SRC/build/packages.${SUITE}.list"
 [ -f "$PACKAGES_LIST" ] || PACKAGES_LIST="$SRC/build/packages.list"
-VOLID=DAYOOS
+VOLID="${DAYOOS_VOLID:-DAYOOS}"
+CHANNEL="${DAYOOS_CHANNEL:-development}"
+if [ -n "${DAYOOS_BUILD_ID:-}" ]; then
+    BUILD_ID="$DAYOOS_BUILD_ID"
+elif [ -n "${DAYO_GIT_SHA:-}" ]; then
+    BUILD_ID=$(printf '%s' "$DAYO_GIT_SHA" | cut -c1-12)
+else
+    BUILD_ID="$(date -u +%Y%m%d)"
+fi
 ARCH="${DAYOOS_ARCH:-amd64}"
 VERSION="${DAYOOS_VERSION:-$(cat "$SRC/VERSION" 2>/dev/null || echo 1.0.0)}"
 ISO_NAME="dayoos-${VERSION}-${ARCH}.iso"
@@ -133,6 +146,12 @@ done
 mkdir -p "$ROOTFS/usr/share/dayoos/package-lists"
 cp "$SRC"/build/packages.*.list "$ROOTFS/usr/share/dayoos/package-lists/" 2>/dev/null || true
 
+# Desktop wallpaper ships if branding art is present (original Dayo art).
+if [ -f "$SRC/branding/wallpaper.png" ]; then
+    mkdir -p "$ROOTFS/usr/share/backgrounds"
+    cp "$SRC/branding/wallpaper.png" "$ROOTFS/usr/share/backgrounds/dayoos-wallpaper.png"
+fi
+
 # ---------------------------------------------------------------- squashfs
 log "Squashing rootfs → LiveOS/squashfs.img…"
 rm -rf "$TREE" "$SQUASH"
@@ -162,5 +181,46 @@ bash "$SRC/build/iso/make-iso.sh" "$TREE" "$OUT/$ISO_NAME" "$VOLID"
 
 # Checksums.
 ( cd "$OUT" && sha256sum "$ISO_NAME" > SHA256SUMS )
+
+# Release manifest (build metadata + artifact identity). A checksum
+# proves integrity of the download, not trust of the source — see
+# docs/RELEASE-POLICY.md.
+ISO_SHA256=$(sha256sum "$OUT/$ISO_NAME" | awk '{print $1}')
+ISO_SIZE=$(stat -c%s "$OUT/$ISO_NAME")
+PKG_COUNT=0
+if [ -f "$ROOTFS/usr/share/dayoos/manifest.txt" ]; then
+    PKG_COUNT=$(wc -l < "$ROOTFS/usr/share/dayoos/manifest.txt")
+fi
+python3 - "$OUT/release-manifest.json" <<PYEOF
+import json, sys
+manifest = {
+    "product": "${DAYOOS_NAME:-Dayo OS}",
+    "version": "$VERSION",
+    "build_id": "$BUILD_ID",
+    "channel": "$CHANNEL",
+    "architecture": "$ARCH",
+    "distro": "$DISTRO",
+    "suite": "$SUITE",
+    "kernel": "$KVER",
+    "volume_id": "$VOLID",
+    "iso_file": "$ISO_NAME",
+    "iso_size_bytes": $ISO_SIZE,
+    "iso_sha256": "$ISO_SHA256",
+    "installed_package_count": $PKG_COUNT,
+    "git_commit": "${DAYO_GIT_SHA:-unknown}",
+    "built_at_utc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+    "boot_modes": ["uefi-signed-shim", "bios-eltorito (amd64)"],
+}
+open(sys.argv[1], "w").write(json.dumps(manifest, indent=2) + "\n")
+PYEOF
+cp "$ROOTFS/usr/share/dayoos/manifest.txt" "$OUT/packages-$ARCH-$SUITE.manifest.txt" 2>/dev/null || true
+
+# Structural verification of the artifact we just built. A build whose
+# ISO does not parse back is a failed build.
+if [ -f "$SRC/tools/verify-iso.py" ]; then
+    log "Verifying ISO structure…"
+    python3 "$SRC/tools/verify-iso.py" --expected-label "$VOLID" \
+        "$OUT/$ISO_NAME" "$OUT/SHA256SUMS"
+fi
 log "Done: $OUT/$ISO_NAME"
 ls -lh "$OUT/$ISO_NAME"

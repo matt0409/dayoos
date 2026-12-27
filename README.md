@@ -60,11 +60,11 @@ is not part of the ISO.
 - **KDE Plasma desktop** — fast, beautiful, fully customizable
 - **Live session** — try everything before installing; nothing is touched
 - **Calamares installer** — friendly graphical installer, works on any device
-- **Works everywhere** — x86_64 PCs/laptops and ARM64 boards (Raspberry Pi, etc.)
-- **Secure Boot ready** — UEFI + legacy BIOS hybrid ISO
+- **amd64 primary** — x86_64 PCs/laptops; ARM64 is experimental until verified on hardware/VM
+- **UEFI + legacy BIOS hybrid ISO** — ships the Debian-signed shim for UEFI; Secure Boot boot is pending host verification
 - **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
-- **Lightweight** — ~2 GB ISO, runs comfortably on 2 GB RAM
+- **Lightweight** — see [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md) for minimums
 
 ## Build it yourself
 
@@ -74,8 +74,12 @@ Requires [Docker](https://www.docker.com/). One command builds the ISO:
 ./build-iso.sh
 ```
 
-The finished ISO lands in `./out/`. See [docs/BUILD.md](docs/BUILD.md) for
-details, options, and troubleshooting.
+The finished ISO lands in `./out/` with `SHA256SUMS` and a
+`release-manifest.json`. Release identity is centralized in
+`build/build.conf`; run `tools/check-build-prereqs.sh` first, and
+`tools/verify-iso.py` + `tools/boot-test.sh` after a build. Releases
+are manual-approval only — see [docs/RELEASE-POLICY.md](docs/RELEASE-POLICY.md).
+Full build docs: [docs/BUILD.md](docs/BUILD.md).
 
 ## Project layout
 

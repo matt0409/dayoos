@@ -6,6 +6,12 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish a GitHub release from built artifacts (owner approval)"
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: write
@@ -35,6 +41,10 @@ jobs:
           chmod +x build-iso.sh
           ./build-iso.sh
 
+      - name: Verify ISO structure and checksums
+        run: |
+          python3 tools/verify-iso.py --expected-label DAYOOS out/*.iso out/SHA256SUMS
+
       - name: Rename checksum file for this architecture
         run: |
           cp out/SHA256SUMS "out/SHA256SUMS-${{ matrix.arch }}"
@@ -45,6 +55,15 @@ jobs:
         with:
           name: dayoos-iso-${{ matrix.arch }}
           path: out/*.iso
+          retention-days: 30
+
+      - name: Upload release manifest and package manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: dayoos-manifests-${{ matrix.arch }}
+          path: |
+            out/release-manifest.json
+            out/packages-*.manifest.txt
           retention-days: 30
 
       - name: Upload checksums
@@ -75,6 +94,44 @@ jobs:
         run: python3 -m unittest discover -s packages/dayoos-installer/tests -v
       - name: Update-center tests (packages/dayoos-updates)
         run: python3 -m unittest discover -s packages/dayoos-updates/tests -v
+      - name: Release-tools tests (tools/)
+        run: python3 -m unittest discover -s tools/tests -v
+
+  boot-test:
+    name: Automated boot smoke test (amd64, direct kernel)
+    needs: [build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 ovmf xorriso
+      - name: Download amd64 ISO artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dayoos-iso-amd64
+          path: boot-test-out
+      - name: Boot smoke test (direct kernel, serial console)
+        run: |
+          set +e
+          bash tools/boot-test.sh --iso boot-test-out/*.iso --direct --timeout 300 --keep-log boot-logs
+          rc=$?
+          if [ "$rc" = "77" ]; then
+            echo "BOOT TEST SKIPPED (tools unavailable on runner)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$rc" = "0" ]; then
+            echo "BOOT TEST PASSED (automated smoke only — not interactive testing)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "BOOT TEST FAILED" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
+      - name: Upload boot logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dayoos-boot-logs-amd64
+          path: boot-logs/
+          retention-days: 30
 
   distro-package-check:
     name: Distro package-list check (${{ matrix.suite }})
@@ -115,7 +172,9 @@ jobs:
   release:
     name: Publish release
     needs: [build, source-zip]
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Manual approval only: a human runs this workflow with
+    # publish_release=true. Tag pushes build artifacts but never publish.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
