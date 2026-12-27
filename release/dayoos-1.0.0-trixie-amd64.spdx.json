@@ -329,6 +329,26 @@
       "comment": "Upstream Debian component; see /usr/share/doc/curl/copyright in the image."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-ai",
+      "name": "dayoos-ai",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-ai@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-appcenter",
       "name": "dayoos-appcenter",
       "versionInfo": "NOASSERTION",
@@ -2205,6 +2225,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-curl"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-ai"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

@@ -17,6 +17,21 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 17 — Dayo AI)
+
+- Native AI assistant (`dayoos-ai`): chat window + settings
+  center, offline Dayo OS guide answering with live Device
+  Manager/Update Center data, local Ollama/llama.cpp support
+  with hardware-sized model recommendations and consented
+  installs, opt-in cloud providers (OpenAI, Gemini, Anthropic,
+  OpenRouter) with Secret-Service/0600 credential storage,
+  allowlisted confirmation-gated system actions with audit
+  log, untrusted-safe file attachments, and push-to-talk
+  voice (whisper.cpp/Piper/espeak-ng detection). Cloud and
+  voice are off by default; wake word is not supported.
+  Live model/voice/desktop verification pending a capable
+  host — see `docs/DAYO-OS-PHASE17-REPORT.md`.
+
 ## [1.0.0] "Aurora" — in development, unreleased
 
 Base: Debian 13 "trixie" (Ubuntu 26.04 spike gated on VM evidence).

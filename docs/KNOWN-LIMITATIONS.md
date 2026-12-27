@@ -78,3 +78,26 @@ are unchanged**: until a first ISO is built and boot/install
 verified on a capable host, Dayo OS must not be described as a
 release candidate or published. Current formal status:
 **NOT READY** (see `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md`).
+
+## Phase 17 update (Dayo AI)
+
+Dayo AI (Phase 17) is implemented and unit-tested (52 new
+tests; 286 total). Honest limits:
+
+- The Qt GUI has been compiled but never rendered (no
+  PyQt6/display here — blocker C2 class). Runtime GUI defects
+  remain possible until first host smoke.
+- No real local model has run: Ollama/llama.cpp absent here.
+  Provider protocols are proven against loopback stub servers;
+  live inference, model downloads/pulls, GPU layers, and
+  llama-server launches are host-verification items.
+- No cloud provider has been called (no keys/network); request
+  shapes and error sanitization are stub-proven only.
+- Voice backends (whisper.cpp/Piper/espeak-ng/record) are
+  detection/argv-proven with stub binaries; no real
+  microphone/speaker has been exercised. Wake word:
+  **NOT SUPPORTED** (by design — no continuous listening).
+- Image attachments are sent only when the selected model's
+  name advertises vision; PDF/binary contents are never sent.
+- **Blockers C1/C2/H1–H3 from Phases 15–16 are unchanged.**
+  Formal status remains **NOT READY**.

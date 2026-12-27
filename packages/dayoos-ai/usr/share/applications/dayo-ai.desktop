@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo AI
+GenericName=AI Assistant
+Comment=Native on-device assistant: Dayo OS guide, local models, optional cloud providers and voice
+Exec=dayo-ai-center
+Icon=dayoos-ai
+Terminal=false
+Categories=Utility;
+Keywords=assistant;ai;chat;ollama;llama;voice;help;
+StartupNotify=true

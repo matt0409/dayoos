@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo AI Settings
+GenericName=Assistant Configuration
+Comment=Providers, local models, voice and privacy for Dayo AI
+Exec=dayo-ai-center --settings
+Icon=dayoos-ai
+Terminal=false
+Categories=Settings;Utility;
+Keywords=assistant;ai;providers;ollama;privacy;voice;
+StartupNotify=true
