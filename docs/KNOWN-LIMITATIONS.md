@@ -208,3 +208,28 @@ Dayo Smart Home implemented + 37 tests (484/484 total). Honest limits:
 - Optional deps (mosquitto/bluez/avahi-utils) detected and
   guided via App Center; never silently installed.
 - **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 23 update (Accessibility & Inclusive Experience)
+
+Dayo Accessibility implemented + 43 tests (527/527 total). Honest limits:
+
+- Sandbox has no KDE session, Orca, speech engines, whisper,
+  pactl, or key injectors: applies are proven at file/argv
+  level (temp KDE dirs, fake runners, stub binaries). Live
+  Plasma behaviour, Orca announcements, audible TTS/mic STT,
+  OSK typing into real windows = NOT TESTED.
+- AccessX keys (sticky/slow/bounce/mouse) and pointer
+  settings are PARTIAL: written+verified in KDE files, but
+  Wayland honouring varies by Plasma version/session.
+- High-contrast apply needs a contrast look-and-feel package
+  present (detection-driven; absent → honest refusal).
+  Interface scale is Qt-apps/next-login scoped. Focus-ring
+  width applies to Dayo apps only. Wallpaper luminance
+  supports PPM/PGM only. Automatic captions NOT IMPLEMENTED
+  (manual local dictation only). Screen flash usually
+  unavailable (no KWin scripting bus detection in v1).
+- OSK predictive text NOT IMPLEMENTED (deliberate privacy
+  decision); login-screen OSK and Calamares installer theme
+  changes NOT SUPPORTED in v1.
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).

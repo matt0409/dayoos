@@ -1,0 +1,695 @@
+#!/usr/bin/env python3
+"""Dayo Accessibility Center (Phase 23).
+
+Native PyQt6 center over the dayo_access engine: Vision,
+Hearing, Mobility, Speech (text-to-speech + dictation),
+Cognitive, Keyboard & on-screen keyboard, Screen Reader,
+and Profiles. Controls modify real KDE settings
+(kdeglobals/kwinrc/kaccessrc, read-back verified) or
+drive real tools (Orca, Piper/eSpeak/Speech Dispatcher,
+whisper, pactl, ydotool/wtype/xdotool). Every apply
+takes an undo snapshot first. Microphones and screen
+readers start only from your explicit button press.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
+    QGridLayout, QInputDialog, QLabel, QMainWindow,
+    QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
+    QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_access import audit as _audit
+from dayo_access import config as _cfg
+from dayo_access import dictation as _dictation
+from dayo_access import engine
+from dayo_access import hearing as _hearing
+from dayo_access import profiles as _profiles
+from dayo_access import screenreader as _sr
+from dayo_access import settings as _settings
+from dayo_access import speech as _speech
+from dayo_access import widgets as _widgets
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            self.done.emit(self._func())
+        except Exception as exc:  # noqa: BLE001 - surfaced
+            self.failed.emit(str(exc))
+
+
+class AccessibilityCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Accessibility Center")
+        self.resize(1080, 720)
+        self._workers = []
+        self._state = _cfg.load_state()
+        self._widgets = {}
+        _widgets.apply_focus_ring(
+            QApplication.instance(),
+            (self._state.get("settings") or {}).get(
+                "focus_ring_width", 2))
+
+        tabs = QTabWidget()
+        _widgets.annotate(tabs, "Accessibility categories")
+        tabs.addTab(self._build_vision(), "Vision")
+        tabs.addTab(self._build_hearing(), "Hearing")
+        tabs.addTab(self._build_mobility(), "Mobility")
+        tabs.addTab(self._build_speech(), "Speech")
+        tabs.addTab(self._build_cognitive(), "Cognitive")
+        tabs.addTab(self._build_keyboard(), "Keyboard & OSK")
+        tabs.addTab(self._build_screenreader(),
+                    "Screen Reader")
+        tabs.addTab(self._build_profiles(), "Profiles")
+        self.setCentralWidget(tabs)
+
+    # -- helpers ---------------------------------------------------- #
+    def _run(self, func, slot):
+        worker = Worker(func)
+        self._workers.append(worker)
+
+        def _done(result):
+            slot(result)
+            self._workers.remove(worker)
+
+        def _failed(message):
+            QMessageBox.warning(self, "Operation failed",
+                                message)
+            self._workers.remove(worker)
+
+        worker.done.connect(_done)
+        worker.failed.connect(_failed)
+        worker.start()
+
+    @staticmethod
+    def _output():
+        edit = QPlainTextEdit()
+        edit.setReadOnly(True)
+        _widgets.annotate(edit, "Status output")
+        return edit
+
+    @staticmethod
+    def _show(widget, payload):
+        widget.setPlainText(json.dumps(payload, indent=2,
+                                       default=str))
+
+    def _confirm(self, title, text):
+        answer = QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _page(self, intro):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        label = QLabel(intro)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        return page, layout
+
+    def _register(self, key, widget, label):
+        _widgets.annotate(widget, label)
+        self._widgets[key] = widget
+        return widget
+
+    def _checkbox(self, key, label, checked):
+        check = QCheckBox(label)
+        check.setChecked(bool(checked))
+        return self._register(key, check, label)
+
+    def _spin(self, key, label, value, lo, hi, step=1,
+              decimals=0):
+        spin = QDoubleSpinBox() if decimals else QSpinBox()
+        spin.setRange(lo, hi)
+        spin.setSingleStep(step)
+        if decimals:
+            spin.setDecimals(decimals)
+            spin.setValue(float(value))
+        else:
+            spin.setValue(int(value))
+        return self._register(key, spin, label)
+
+    def _read_setting(self, key, widget):
+        if isinstance(widget, QCheckBox):
+            return widget.isChecked()
+        if isinstance(widget, QDoubleSpinBox):
+            return widget.value()
+        return widget.value() if hasattr(widget, "value") \
+            else widget.currentText()
+
+    def _apply_keys(self, keys, output):
+        settings = {key: self._read_setting(
+            key, self._widgets[key]) for key in keys
+            if key in self._widgets}
+
+        def work():
+            return engine.apply_settings(
+                settings, state=self._state)
+        self._run(work, lambda r: self._show(output, r))
+
+    def _apply_button(self, keys, output, label="Apply"):
+        button = _widgets.accessible_button(
+            label, slot=lambda: self._apply_keys(keys, output),
+            accessible_name=f"Apply {label}")
+        return button
+
+    # -- Vision ------------------------------------------------------- #
+    def _build_vision(self):
+        page, layout = self._page(
+            "Text and interface size, contrast, cursor, and "
+            "color assistance. Changes write real KDE "
+            "settings and are verified by read-back; undo "
+            "is available after every apply.")
+        current = self._state.get("settings") or {}
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Text size (×)"), 0, 0)
+        grid.addWidget(self._spin(
+            "text_scale", "Text size multiplier",
+            current.get("text_scale", 1.0), 0.75, 2.0,
+            0.05, 2), 0, 1)
+        grid.addWidget(QLabel("Interface size (×, next login)"), 1, 0)
+        grid.addWidget(self._spin(
+            "interface_scale", "Interface size multiplier",
+            current.get("interface_scale", 1.0), 0.75, 2.0,
+            0.05, 2), 1, 1)
+        grid.addWidget(QLabel("Cursor size"), 2, 0)
+        grid.addWidget(self._spin(
+            "cursor_size", "Cursor size",
+            current.get("cursor_size", 24), 12, 96, 2), 2, 1)
+        grid.addWidget(QLabel("Focus ring width (Dayo apps)"), 3, 0)
+        grid.addWidget(self._spin(
+            "focus_ring_width", "Focus ring width",
+            current.get("focus_ring_width", 2), 1, 6), 3, 1)
+        layout.addLayout(grid)
+        for key, label in (
+                ("high_contrast", "High-contrast theme"),
+                ("color_inversion", "Invert colors (KWin)"),
+                ("reduced_motion", "Reduce motion"),
+                ("reduced_transparency", "Reduce transparency "
+                                         "(disable blur effect)"),
+                ("dyslexia_font", "Dyslexia-friendly font "
+                                  "(when installed)")):
+            layout.addWidget(self._checkbox(key, label,
+                                            current.get(key)))
+        grid.addWidget(QLabel("Color-vision correction"), 4, 0)
+        combo = QComboBox()
+        for item in ("", "protanopia", "deuteranopia",
+                     "tritanopia"):
+            combo.addItem(item or "(none)")
+        combo.setCurrentIndex(
+            ("", "protanopia", "deuteranopia",
+             "tritanopia").index(current.get("colorblind", "")))
+        self._register("colorblind", combo,
+                       "Color-vision correction")
+        grid.addWidget(combo, 4, 1)
+        # colorblind combo stores text not value; adapt reader
+        self._widgets["colorblind"] = _ColorblindAdapter(combo)
+        output = self._output()
+        layout.addWidget(self._apply_button(
+            ["text_scale", "interface_scale", "cursor_size",
+             "focus_ring_width", "high_contrast",
+             "color_inversion", "reduced_motion",
+             "reduced_transparency", "dyslexia_font",
+             "colorblind"], output, "Apply vision settings"))
+        undo_btn = _widgets.accessible_button(
+            "Undo last change",
+            slot=lambda: self._run(
+                lambda: engine.undo(state=self._state),
+                lambda r: self._show(output, r)),
+            accessible_name="Undo last change")
+        layout.addWidget(undo_btn)
+        note = QLabel(
+            "Wallpaper contrast help and current detected "
+            "values: use `dayo-access` (see guide). Some "
+            "settings (colorblind type, pointer) depend on "
+            "your Plasma version — results say so.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addWidget(output)
+        return page
+
+    # -- Hearing -------------------------------------------------------- #
+    def _build_hearing(self):
+        page, layout = self._page(
+            "Visual alerts instead of sounds, mono audio, "
+            "left/right balance, and system volume. Automatic "
+            "live captioning is NOT implemented; use the "
+            "Speech tab's local dictation for on-demand "
+            "captions.")
+        hearing_state = self._state.get("hearing") or {}
+        layout.addWidget(self._checkbox(
+            "visual_alerts", "Visual notification alerts",
+            hearing_state.get("visual_alerts")))
+        layout.addWidget(self._checkbox(
+            "flash", "Screen flash attempts (when available)",
+            hearing_state.get("flash")))
+        layout.addWidget(self._checkbox(
+            "persistent", "Keep alerts until dismissed",
+            hearing_state.get("persistent")))
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Alert duration (seconds)"), 0, 0)
+        grid.addWidget(self._spin(
+            "duration_s", "Alert duration seconds",
+            hearing_state.get("duration_s", 5), 1, 60), 0, 1)
+        grid.addWidget(QLabel("Left/right balance (-1..1)"), 1, 0)
+        grid.addWidget(self._spin(
+            "balance", "Audio balance", 0.0, -1.0, 1.0, 0.1,
+            1), 1, 1)
+        grid.addWidget(QLabel("Output volume (%)"), 2, 0)
+        grid.addWidget(self._spin(
+            "volume", "Output volume percent", 100, 0, 150),
+            2, 1)
+        layout.addLayout(grid)
+        output = self._output()
+        layout.addWidget(output)
+
+        def save_hearing():
+            def work():
+                state = _cfg.load_state()
+                for key in ("visual_alerts", "flash",
+                            "persistent"):
+                    state.setdefault("hearing", {})[key] = \
+                        self._read_setting(key,
+                                           self._widgets[key])
+                state["hearing"]["duration_s"] = int(
+                    self._read_setting("duration_s",
+                                       self._widgets[
+                                           "duration_s"]))
+                _cfg.save_state(state)
+                self._state = state
+                _audit.record("hearing.settings_saved", "")
+                return _hearing.status()
+            self._run(work, lambda r: self._show(output, r))
+        save_btn = _widgets.accessible_button(
+            "Save hearing settings", slot=save_hearing,
+            accessible_name="Save hearing settings")
+        layout.addWidget(save_btn)
+
+        def do_balance():
+            value = self._read_setting("balance",
+                                       self._widgets["balance"])
+            self._run(lambda: _hearing.set_balance(value),
+                      lambda r: self._show(output, r))
+
+        def do_volume():
+            value = int(self._read_setting(
+                "volume", self._widgets["volume"]))
+            self._run(lambda: _hearing.set_volume(value),
+                      lambda r: self._show(output, r))
+
+        def do_mono(on):
+            self._run(lambda: _hearing.set_mono(on),
+                      lambda r: self._show(output, r))
+
+        row = QGridLayout()
+        row.addWidget(_widgets.accessible_button(
+            "Apply balance", slot=do_balance,
+            accessible_name="Apply audio balance"), 0, 0)
+        row.addWidget(_widgets.accessible_button(
+            "Apply volume", slot=do_volume,
+            accessible_name="Apply output volume"), 0, 1)
+        row.addWidget(_widgets.accessible_button(
+            "Mono on", slot=lambda: do_mono(True),
+            accessible_name="Enable mono audio"), 0, 2)
+        row.addWidget(_widgets.accessible_button(
+            "Mono off", slot=lambda: do_mono(False),
+            accessible_name="Disable mono audio"), 0, 3)
+        layout.addLayout(row)
+        test_btn = _widgets.accessible_button(
+            "Send test visual alert",
+            slot=lambda: self._run(
+                lambda: _hearing.visual_alert(
+                    "Dayo test alert",
+                    "Visual alerts are working."),
+                lambda r: self._show(output, r)),
+            accessible_name="Send test visual alert")
+        layout.addWidget(test_btn)
+        return page
+
+    # -- Mobility --------------------------------------------------------- #
+    def _build_mobility(self):
+        page, layout = self._page(
+            "Sticky/Slow/Bounce/Mouse keys and pointer "
+            "behaviour. AccessX and pointer settings are "
+            "written to real KDE config files but support "
+            "varies by session (X11 vs Wayland) — results "
+            "label this PARTIAL.")
+        current = self._state.get("settings") or {}
+        for key, label in (
+                ("sticky_keys", "Sticky Keys (one key at a time)"),
+                ("slow_keys", "Slow Keys (brief presses ignored)"),
+                ("bounce_keys", "Bounce Keys (ignore repeats)"),
+                ("mouse_keys", "Mouse Keys (numpad pointer)")):
+            layout.addWidget(self._checkbox(key, label,
+                                            current.get(key)))
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Key repeat delay (ms)"), 0, 0)
+        grid.addWidget(self._spin(
+            "key_repeat_delay", "Key repeat delay",
+            current.get("key_repeat_delay") or 660,
+            100, 3000, 50), 0, 1)
+        grid.addWidget(QLabel("Double-click interval (ms)"), 1, 0)
+        grid.addWidget(self._spin(
+            "double_click_ms", "Double click interval",
+            current.get("double_click_ms", 400), 100, 2000,
+            50), 1, 1)
+        grid.addWidget(QLabel("Pointer speed (-1..1)"), 2, 0)
+        grid.addWidget(self._spin(
+            "pointer_speed", "Pointer speed",
+            current.get("pointer_speed") or 0.0, -1.0, 1.0,
+            0.1, 1), 2, 1)
+        layout.addLayout(grid)
+        output = self._output()
+        layout.addWidget(self._apply_button(
+            ["sticky_keys", "slow_keys", "bounce_keys",
+             "mouse_keys", "key_repeat_delay",
+             "double_click_ms", "pointer_speed"],
+            output, "Apply mobility settings"))
+        layout.addWidget(output)
+        return page
+
+    # -- Speech ------------------------------------------------------------- #
+    def _build_speech(self):
+        page, layout = self._page(
+            "Text-to-speech (Piper / eSpeak-NG / Speech "
+            "Dispatcher, all local) and dictation (local "
+            "whisper). Voices work offline once installed. "
+            "The microphone opens only when you press the "
+            "dictate button below; recordings are deleted "
+            "unless you keep them in settings.")
+        self.tts_text = QPlainTextEdit()
+        _widgets.annotate(self.tts_text, "Text to speak")
+        layout.addWidget(self.tts_text)
+        output = self._output()
+        layout.addWidget(output)
+        row = QGridLayout()
+        say_btn = _widgets.accessible_button(
+            "Speak text",
+            slot=lambda: self._run(
+                lambda: _speech.say(
+                    self.tts_text.toPlainText()),
+                lambda r: self._show(output, r)),
+            accessible_name="Speak text aloud")
+        voices_btn = _widgets.accessible_button(
+            "List engines and voices",
+            slot=lambda: self._run(
+                lambda: {"engines": _speech.engine_status(),
+                         "voices": _speech.list_voices()},
+                lambda r: self._show(output, r)),
+            accessible_name="List speech engines and voices")
+        dictate_btn = _widgets.accessible_button(
+            "Dictate (10 seconds)…",
+            slot=self._dictate,
+            accessible_name="Start dictation recording")
+        row.addWidget(say_btn, 0, 0)
+        row.addWidget(voices_btn, 0, 1)
+        row.addWidget(dictate_btn, 0, 2)
+        layout.addLayout(row)
+        note = QLabel(
+            "Dictation asks for confirmation first and "
+            "shows this panel while recording. Transcripts "
+            "are never written to logs. Insertion into the "
+            "focused window needs ydotool/wtype/xdotool; "
+            "otherwise text is returned here for you to "
+            "place.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.speech_output = output
+        return page
+
+    def _dictate(self):
+        if not self._confirm(
+                "Start dictation?",
+                "The microphone will record for 10 seconds "
+                "and transcribe locally with whisper. "
+                "Nothing is uploaded. Continue?"):
+            return
+        self.speech_output.setPlainText(
+            "● RECORDING — speak now (10 s)…")
+
+        def done(result):
+            self._show(self.speech_output, result)
+        self._run(lambda: _dictation.dictate(
+            seconds=10, confirm=True), done)
+
+    # -- Cognitive -------------------------------------------------------------- #
+    def _build_cognitive(self):
+        page, layout = self._page(
+            "Calmer notifications, fewer animations, plain-"
+            "language explanations, and a focus mode for "
+            "Dayo apps. Simplified behaviour applies to "
+            "Dayo-generated notifications.")
+        cog = self._state.get("cognitive") or {}
+        layout.addWidget(self._checkbox(
+            "simplified_notifications",
+            "Simplify notifications (minimum spacing)",
+            cog.get("simplified_notifications")))
+        layout.addWidget(self._checkbox(
+            "focus_mode",
+            "Focus mode (Dayo apps: hide non-urgent)",
+            cog.get("focus_mode")))
+        layout.addWidget(self._checkbox(
+            "simple_explanations",
+            "Prefer plain-language explanations",
+            cog.get("simple_explanations")))
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Minimum spacing (seconds)"), 0, 0)
+        grid.addWidget(self._spin(
+            "min_interval_s", "Minimum notification spacing",
+            cog.get("min_interval_s", 0), 0, 600, 5), 0, 1)
+        layout.addLayout(grid)
+        current = self._state.get("settings") or {}
+        layout.addWidget(self._checkbox(
+            "reduced_motion", "Reduce motion (also in Vision)",
+            current.get("reduced_motion")))
+        output = self._output()
+
+        def save_cognitive():
+            def work():
+                state = _cfg.load_state()
+                for key in ("simplified_notifications",
+                            "focus_mode",
+                            "simple_explanations"):
+                    state.setdefault("cognitive", {})[key] = \
+                        self._read_setting(
+                            key, self._widgets[key])
+                state["cognitive"]["min_interval_s"] = int(
+                    self._read_setting(
+                        "min_interval_s",
+                        self._widgets["min_interval_s"]))
+                _cfg.save_state(state)
+                self._state = state
+                _audit.record("cognitive.saved", "")
+                return {"saved": True,
+                        "cognitive": state["cognitive"]}
+            self._run(work, lambda r: self._show(output, r))
+        layout.addWidget(_widgets.accessible_button(
+            "Save cognitive settings", slot=save_cognitive,
+            accessible_name="Save cognitive settings"))
+        layout.addWidget(output)
+        return page
+
+    # -- Keyboard & OSK ----------------------------------------------------------- #
+    def _build_keyboard(self):
+        page, layout = self._page(
+            "On-screen keyboard and typing aids. The OSK "
+            "types via ydotool/wtype/xdotool when present, "
+            "else copies to the clipboard (labelled). It "
+            "never predicts or stores your typing, and it "
+            "cannot be used at the login screen unless your "
+            "display-manager theme supports a virtual "
+            "keyboard (not shipped by Dayo in v1).")
+        output = self._output()
+        row = QGridLayout()
+        launch = _widgets.accessible_button(
+            "Open on-screen keyboard",
+            slot=self._launch_osk,
+            accessible_name="Open on-screen keyboard")
+        status_btn = _widgets.accessible_button(
+            "Injector status",
+            slot=lambda: self._run(
+                lambda: {"tools": __import__(
+                    "dayo_access.osk",
+                    fromlist=["x"]).tools_status()},
+                lambda r: self._show(output, r)),
+            accessible_name="Show keyboard injector status")
+        row.addWidget(launch, 0, 0)
+        row.addWidget(status_btn, 0, 1)
+        layout.addLayout(row)
+        layout.addWidget(output)
+        return page
+
+    def _launch_osk(self):
+        import shutil
+        import subprocess
+        binary = shutil.which("dayo-osk")
+        if not binary:
+            QMessageBox.warning(
+                self, "On-screen keyboard",
+                "dayo-osk not found on PATH.")
+            return
+        proc = subprocess.Popen(
+            [binary], stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True)
+        _audit.record("osk.launched", f"pid {proc.pid}")
+
+    # -- Screen Reader -------------------------------------------------------------- #
+    def _build_screenreader(self):
+        page, layout = self._page(
+            "Orca speaks the desktop via AT-SPI2. Enable "
+            "starts it now (only from this button); "
+            "autostart writes a login entry you can remove "
+            "anytime. Coverage depends on each app's AT-SPI "
+            "instrumentation — universal compatibility is "
+            "not claimed.")
+        output = self._output()
+        row = QGridLayout()
+        status_btn = _widgets.accessible_button(
+            "Orca / AT-SPI status",
+            slot=lambda: self._run(
+                lambda: _sr.status(),
+                lambda r: self._show(output, r)),
+            accessible_name="Show screen reader status")
+        enable_btn = _widgets.accessible_button(
+            "Enable screen reader",
+            slot=lambda: self._run(
+                lambda: _sr.enable(),
+                lambda r: self._show(output, r)),
+            accessible_name="Enable screen reader")
+        disable_btn = _widgets.accessible_button(
+            "Disable screen reader",
+            slot=lambda: self._run(
+                lambda: _sr.disable(),
+                lambda r: self._show(output, r)),
+            accessible_name="Disable screen reader")
+        row.addWidget(status_btn, 0, 0)
+        row.addWidget(enable_btn, 0, 1)
+        row.addWidget(disable_btn, 0, 2)
+        layout.addLayout(row)
+        layout.addWidget(output)
+        return page
+
+    # -- Profiles --------------------------------------------------------------------- #
+    def _build_profiles(self):
+        page, layout = self._page(
+            "One-tap bundles of real settings. Switching "
+            "applies through the same verified apply path "
+            "(significant changes ask first). Imported "
+            "profiles are validated before anything runs.")
+        self.profile_output = self._output()
+        layout.addWidget(self.profile_output)
+        row = QGridLayout()
+        names = list(_profiles.all_profiles(
+            self._state).keys())
+        self.profile_combo = QComboBox()
+        self.profile_combo.addItems(names)
+        _widgets.annotate(self.profile_combo,
+                          "Accessibility profile")
+        row.addWidget(self.profile_combo, 0, 0)
+        apply_btn = _widgets.accessible_button(
+            "Switch to profile",
+            slot=self._switch_profile,
+            accessible_name="Switch to selected profile")
+        row.addWidget(apply_btn, 0, 1)
+        layout.addLayout(row)
+        row2 = QGridLayout()
+        create_btn = _widgets.accessible_button(
+            "Save current as profile…",
+            slot=self._create_profile,
+            accessible_name="Save current settings as a "
+                            "new profile")
+        reset_btn = _widgets.accessible_button(
+            "Restore defaults",
+            slot=lambda: self._run(
+                lambda: engine.reset_defaults(
+                    state=self._state),
+                lambda r: self._show(self.profile_output, r)),
+            accessible_name="Restore default settings")
+        row2.addWidget(create_btn, 0, 0)
+        row2.addWidget(reset_btn, 0, 1)
+        layout.addLayout(row2)
+        return page
+
+    def _switch_profile(self):
+        name = self.profile_combo.currentText()
+
+        def work():
+            result = engine.switch_profile(
+                name, state=self._state,
+                confirm_significant=False)
+            if result.get("needs_confirmation"):
+                return result
+            return result
+
+        def slot(result):
+            if isinstance(result, dict) \
+                    and result.get("needs_confirmation"):
+                if self._confirm(
+                        "Confirm profile switch",
+                        f"Profile '{name}' makes significant "
+                        f"changes: "
+                        f"{', '.join(result.get('significant') or [])}.\n\nApply it?"):
+                    self._run(
+                        lambda: engine.switch_profile(
+                            name, state=self._state,
+                            confirm_significant=True),
+                        lambda r: self._show(
+                            self.profile_output, r))
+                    return
+            self._show(self.profile_output, result)
+        self._run(work, slot)
+
+    def _create_profile(self):
+        text, ok = QInputDialog.getText(
+            self, "New profile", "Profile name:")
+        if not ok or not text.strip():
+            return
+        name = text.strip()
+
+        def work():
+            return _profiles.create_profile(
+                name, self._state.get("settings") or {},
+                state=self._state)
+        self._run(work, lambda r: self._show(
+            self.profile_output, r))
+
+
+class _ColorblindAdapter:
+    """Present a QComboBox with the uniform .value() read
+    interface the Center uses for setting widgets."""
+
+    VALUES = ("", "protanopia", "deuteranopia", "tritanopia")
+
+    def __init__(self, combo):
+        self.combo = combo
+
+    def value(self):
+        return self.VALUES[self.combo.currentIndex()]
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = AccessibilityCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

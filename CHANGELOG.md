@@ -17,6 +17,28 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 23 — Accessibility & Inclusive Experience)
+
+- Accessibility layer (`dayoos-accessibility`): real KDE-backed
+  settings with read-back verification + undo snapshots (text/
+  interface scale, high contrast via detected look-and-feel,
+  cursor, color inversion/color-vision correction, reduced
+  motion/transparency, AccessX keys, repeat/pointer — latter
+  labelled PARTIAL), Orca screen-reader enable/autostart
+  management, local TTS (Piper/eSpeak-NG/Speech Dispatcher)
+  with manifest-scoped voice install/remove, local whisper
+  dictation (explicit mic action, recordings deleted by
+  default, transcripts never logged), hearing levers (pactl
+  mono/balance/volume, visual alerts), native on-screen
+  keyboard (ydotool/wtype/xdotool, labelled clipboard
+  fallback, no predictive text by design), validated
+  profiles with strict import, confirmation-gated AI intents,
+  Accessibility Center GUI + `dayo-access` CLI. Stock
+  defaults; nothing auto-starts. Live Plasma/Orca/hardware
+  behaviour NOT TESTED (sandbox has none of the tools).
+- ISO: `dayoos-accessibility` added to both package lists
+  (SBOM trixie 122 / resolute 121 components).
+
 ### Added (Phase 22 — Smart Home & IoT Integration)
 
 - Optional smart-home layer (`dayoos-smarthome`): Home Assistant

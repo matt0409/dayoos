@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Accessibility Center
+GenericName=Accessibility Settings
+Comment=Vision, hearing, mobility, speech, cognitive and keyboard accessibility for Dayo OS
+Exec=dayo-accessibility-center
+Icon=dayoos-accessibility
+Terminal=false
+Categories=Settings;Accessibility;
+Keywords=accessibility;screen reader;high contrast;magnification;sticky keys;text to speech;dictation;
+StartupNotify=true

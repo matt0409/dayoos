@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Dayo on-screen keyboard (Phase 23, §9).
+
+Compact floating keyboard rendered from layout JSON.
+Keys send through ydotool/wtype/xdotool when present;
+clipboard fallback is announced in the status line,
+never disguised as typing. No predictive text, no
+keystroke storage (a privacy decision, documented):
+the OSK cannot reliably know if a password field has
+focus, so Dayo never learns from your typing.
+Size/position persist in the accessibility config.
+"""
+
+import json
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QApplication, QGridLayout, QLabel, QPushButton,
+    QSizePolicy, QVBoxLayout, QWidget,
+)
+
+from dayo_access import config as _cfg
+from dayo_access import osk as _osk
+from dayo_access import widgets as _widgets
+
+
+class OnScreenKeyboard(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo On-Screen Keyboard")
+        state = _cfg.load_state()
+        osk_cfg = state.get("osk") or {}
+        self._scale = float(osk_cfg.get("scale", 1.0))
+        if osk_cfg.get("always_on_top", True):
+            self.setWindowFlag(
+                Qt.WindowType.WindowStaysOnTopHint)
+        loaded = _osk.load_layout(
+            osk_cfg.get("layout", "en"))
+        self._layout = loaded["layout"]
+        self._shift = False
+
+        root = QVBoxLayout(self)
+        self.keys_area = QWidget()
+        self.keys_layout = QGridLayout(self.keys_area)
+        self.keys_layout.setContentsMargins(4, 4, 4, 4)
+        root.addWidget(self.keys_area)
+        self.status = QLabel("Ready")
+        _widgets.annotate(
+            self.status, "Keyboard status")
+        root.addWidget(self.status)
+        close_btn = _widgets.accessible_button(
+            "Close keyboard", slot=self.close,
+            accessible_name="Close on-screen keyboard")
+        root.addWidget(close_btn)
+        self._rebuild()
+        self._restore_geometry()
+
+    # -- rendering ---------------------------------------------------- #
+    def _clear(self):
+        while self.keys_layout.count():
+            item = self.keys_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+    def _key_button(self, spec):
+        label = spec.get("label") or spec.get("id", "?")
+        button = QPushButton(label)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        min_size = int(52 * self._scale)
+        button.setMinimumSize(min_size, min_size)
+        button.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding)
+        text = spec.get("text") or spec.get("id", "")
+        accessible = spec.get("accessible") or \
+            f"Key {label}"
+        _widgets.annotate(button, accessible,
+                          f"On-screen keyboard key {label}")
+        action = spec.get("action")
+        button.clicked.connect(
+            lambda _c=False, a=action, t=text,
+            k=spec.get("id"):
+            self._press(k, a, t))
+        return button
+
+    def _rebuild(self):
+        self._clear()
+        rows = self._layout.get("rows") or []
+        for r, row in enumerate(rows):
+            for c, spec in enumerate(row):
+                view = dict(spec)
+                if self._shift and view.get("text"):
+                    view["text"] = view["text"].upper()
+                    view["label"] = view["text"]
+                self.keys_layout.addWidget(
+                    self._key_button(view), r, c)
+        bottom_row = len(rows)
+        col = 0
+        for spec in self._layout.get("bottom") or []:
+            weight = int(spec.get("weight", 1))
+            view = dict(spec)
+            if not view.get("label"):
+                view["label"] = spec.get("id", "?")
+            button = self._key_button(view)
+            self.keys_layout.addWidget(
+                button, bottom_row, col,
+                1, weight)
+            col += weight
+        self.status.setText(
+            "Shift on" if self._shift else "Ready"
+            + f" · layout {self._layout.get('name', 'en')}")
+
+    # -- input ---------------------------------------------------------- #
+    def _press(self, key_id, action, text):
+        if action == "shift":
+            self._shift = not self._shift
+            self._rebuild()
+            return
+        plan = _osk.plan_key(
+            action or key_id,
+            text=text if action is None else None)
+        if plan.get("method") == "none" or not plan.get("argv"):
+            self.status.setText(plan.get(
+                "detail", "No injector available"))
+            return
+        try:
+            proc = subprocess.run(
+                plan["argv"], capture_output=True,
+                text=True, timeout=15)
+            ok = proc.returncode == 0
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.status.setText(f"Injector failed: {exc}")
+            return
+        self.status.setText(
+            f"Sent via {plan['method']}" if ok else
+            f"{plan['method']} failed (rc={proc.returncode})")
+        if self._shift:
+            self._shift = False
+            self._rebuild()
+
+    # -- persistence ------------------------------------------------------ #
+    def _restore_geometry(self):
+        state = _cfg.load_state()
+        pos = (state.get("osk") or {}).get("position")
+        if isinstance(pos, dict):
+            try:
+                self.move(int(pos.get("x", 40)),
+                          int(pos.get("y", 40)))
+            except (TypeError, ValueError):
+                pass
+
+    def closeEvent(self, event):  # noqa: N802 - Qt API
+        state = _cfg.load_state()
+        state.setdefault("osk", {})["position"] = {
+            "x": self.x(), "y": self.y()}
+        try:
+            _cfg.save_state(state)
+        except Exception:  # noqa: BLE001
+            pass
+        super().closeEvent(event)
+
+
+def main():
+    app = QApplication(sys.argv)
+    _widgets.apply_focus_ring(app)
+    window = OnScreenKeyboard()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

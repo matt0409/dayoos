@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""`dayo-access` — Dayo Accessibility CLI (Phase 23).
+
+  dayo-access status | doctor
+  dayo-access get <setting> | set <setting> <value>
+  dayo-access profiles list|show|create|rename|delete|export|import
+  dayo-access apply-profile <name> [--yes]
+  dayo-access reset | undo
+  dayo-access screenreader status|enable [--autostart]|disable
+  dayo-access tts status|voices|say "<text>" [--engine E] [--voice V]
+  dayo-access tts voice-install <url> --yes | voice-remove <file> --yes
+  dayo-access stt status|transcribe <audio-file>|dictate [--seconds N] --yes [--insert]
+  dayo-access hearing status|test-alert|mono on|off|balance <v>|volume <n> [--mic]
+  dayo-access osk status|launch
+  dayo-access intent "<text>" [--yes]
+  dayo-access explain <topic>
+  dayo-access history
+
+Exit codes: 0 ok · 1 operation failed · 2 usage/not found ·
+3 needs confirmation. Settings apply to real KDE config
+(kdeglobals/kwinrc/kaccessrc) with read-back verification;
+nothing requiring a microphone or screen reader starts
+without your explicit command.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_access import audit as _audit  # noqa: E402
+from dayo_access import config as _cfg  # noqa: E402
+from dayo_access import dictation as _dictation  # noqa: E402
+from dayo_access import engine  # noqa: E402
+from dayo_access import hearing as _hearing  # noqa: E402
+from dayo_access import osk as _osk  # noqa: E402
+from dayo_access import profiles as _profiles  # noqa: E402
+from dayo_access import screenreader as _sr  # noqa: E402
+from dayo_access import settings as _settings  # noqa: E402
+from dayo_access import speech as _speech  # noqa: E402
+
+USAGE = __doc__
+
+
+def _print(obj):
+    if isinstance(obj, str):
+        print(obj)
+    else:
+        print(json.dumps(obj, indent=2, default=str))
+
+
+def _pop_value(args, flag):
+    if flag in args:
+        i = args.index(flag)
+        if i + 1 < len(args):
+            return args[i + 1]
+    return None
+
+
+def _positional(args):
+    out, skip = [], False
+    with_value = ("--engine", "--voice", "--seconds",
+                  "--name", "--as", "--lang", "--language")
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a in with_value:
+            skip = True
+            continue
+        if a.startswith("--"):
+            continue
+        out.append(a)
+    return out
+
+
+def _parse_value(key, raw):
+    kind = _settings.DEFS.get(key, ("str",))[0] \
+        if key in _settings.DEFS else "str"
+    if kind == "bool":
+        if raw.lower() in ("true", "1", "yes", "on"):
+            return True
+        if raw.lower() in ("false", "0", "no", "off"):
+            return False
+        raise ValueError(f"{key} needs true/false")
+    if kind == "int":
+        return int(raw)
+    if kind == "float":
+        return float(raw)
+    return raw
+
+
+def _cmd_profiles(rest):
+    action = rest[0] if rest else "list"
+    state = _cfg.load_state()
+    if action == "list":
+        _print(_profiles.all_profiles(state))
+        return 0
+    if action == "show":
+        name = (_positional(rest[1:]) or [""])[0]
+        _print(_profiles.get_profile(name, state))
+        return 0
+    if action == "create":
+        name = _pop_value(rest, "--name") or ""
+        if not name:
+            print("usage: dayo-access profiles create "
+                  "--name N (settings via `set` then "
+                  "`profiles snapshot`)", file=sys.stderr)
+            return 2
+        _print(_profiles.create_profile(
+            name, state.get("settings") or {}))
+        return 0
+    if action == "snapshot":
+        name = _pop_value(rest, "--name") or ""
+        if not name:
+            print("usage: dayo-access profiles snapshot "
+                  "--name N", file=sys.stderr)
+            return 2
+        _print(_profiles.create_profile(
+            name, state.get("settings") or {}))
+        return 0
+    if action == "rename":
+        pos = _positional(rest[1:])
+        if len(pos) < 2:
+            print("usage: dayo-access profiles rename "
+                  "<old> <new>", file=sys.stderr)
+            return 2
+        _print(_profiles.rename_profile(pos[0], pos[1],
+                                        state))
+        return 0
+    if action == "delete":
+        pos = _positional(rest[1:])
+        if not pos:
+            print("usage: dayo-access profiles delete "
+                  "<name>", file=sys.stderr)
+            return 2
+        _print(_profiles.delete_profile(pos[0], state))
+        return 0
+    if action == "export":
+        pos = _positional(rest[1:])
+        if len(pos) < 2:
+            print("usage: dayo-access profiles export "
+                  "<name> <path>", file=sys.stderr)
+            return 2
+        _print(_profiles.export_profile(pos[0], pos[1],
+                                        state))
+        return 0
+    if action == "import":
+        pos = _positional(rest[1:])
+        if not pos:
+            print("usage: dayo-access profiles import "
+                  "<path> [--as name]", file=sys.stderr)
+            return 2
+        _print(_profiles.import_profile(
+            pos[0], as_name=_pop_value(rest, "--as"),
+            state=state))
+        return 0
+    print(f"unknown profiles action {action!r}",
+          file=sys.stderr)
+    return 2
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-access {engine.ENGINE_VERSION} "
+              f"(Dayo Accessibility)")
+        return 0
+    cmd = args[0]
+    rest = args[1:]
+    yes = "--yes" in rest
+
+    try:
+        if cmd == "status":
+            _print(engine.overview())
+            return 0
+        if cmd == "doctor":
+            import shutil
+            tools = {}
+            for tool in ("kwriteconfig6", "orca",
+                         "espeak-ng", "spd-say", "piper",
+                         "whisper-cli", "pw-record",
+                         "parec", "pactl", "notify-send",
+                         "ydotool", "wtype", "xdotool",
+                         "fc-match"):
+                tools[tool] = shutil.which(tool) is not None
+            _print({"tools": tools,
+                    "detail": "missing tools are honest "
+                              "gaps: features depending on "
+                              "them report unavailable "
+                              "instead of pretending"})
+            return 0
+        if cmd == "get":
+            pos = _positional(rest)
+            if not pos:
+                _print(_cfg.load_state()["settings"])
+                return 0
+            state = _cfg.load_state()
+            value = (state.get("settings") or {}).get(pos[0])
+            _print({pos[0]: value})
+            return 0
+        if cmd == "set":
+            pos = _positional(rest)
+            if len(pos) < 2:
+                print("usage: dayo-access set <setting> "
+                      "<value>", file=sys.stderr)
+                return 2
+            value = _parse_value(pos[0], pos[1])
+            outcome = engine.apply_settings({pos[0]: value})
+            _print(outcome["results"])
+            failed = outcome["results"][pos[0]] \
+                .get("applied")
+            return 0 if failed else 1
+        if cmd == "profiles":
+            return _cmd_profiles(rest)
+        if cmd == "apply-profile":
+            pos = _positional(rest)
+            if not pos:
+                print("usage: dayo-access apply-profile "
+                      "<name> [--yes]", file=sys.stderr)
+                return 2
+            result = engine.switch_profile(
+                pos[0], confirm_significant=yes)
+            _print(result)
+            if result.get("needs_confirmation"):
+                return 3
+            return 0 if result.get("switched") else 1
+        if cmd == "reset":
+            outcome = engine.reset_defaults()
+            _print({"applied": outcome["applied_count"],
+                    "failed": outcome["failed"]})
+            return 0 if not outcome["failed"] else 1
+        if cmd == "undo":
+            result = engine.undo()
+            _print(result)
+            return 0 if result.get("undone") else 1
+        if cmd == "screenreader":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_sr.status())
+                return 0
+            if action == "enable":
+                _print(_sr.enable(
+                    autostart="--autostart" in rest))
+                return 0
+            if action == "disable":
+                _print(_sr.disable())
+                return 0
+            print(f"unknown screenreader action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "tts":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_speech.engine_status())
+                return 0
+            if action == "voices":
+                _print(_speech.list_voices())
+                return 0
+            if action == "say":
+                text = _pop_value(rest, "--text")
+                if not text:
+                    text = " ".join(_positional(rest[1:]))
+                result = _speech.say(
+                    text,
+                    engine_name=_pop_value(
+                        rest, "--engine") or "",
+                    voice=_pop_value(rest, "--voice")
+                    or "")
+                _print(result)
+                return 0 if result.get("spoken") else 1
+            if action == "voice-install":
+                if not yes:
+                    print("refused: voice installation "
+                          "needs --yes confirmation",
+                          file=sys.stderr)
+                    return 3
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-access tts "
+                          "voice-install <url> --yes",
+                          file=sys.stderr)
+                    return 2
+                _print(_speech.install_voice(
+                    pos[0], confirm=True))
+                return 0
+            if action == "voice-remove":
+                if not yes:
+                    print("refused: voice removal needs "
+                          "--yes confirmation",
+                          file=sys.stderr)
+                    return 3
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-access tts "
+                          "voice-remove <file> --yes",
+                          file=sys.stderr)
+                    return 2
+                _print(_speech.remove_voice(pos[0],
+                                            confirm=True))
+                return 0
+            print(f"unknown tts action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "stt":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_dictation.engine_status())
+                return 0
+            if action == "transcribe":
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-access stt "
+                          "transcribe <audio-file>",
+                          file=sys.stderr)
+                    return 2
+                _print(_dictation.transcribe(
+                    pos[0],
+                    language=_pop_value(rest, "--lang")
+                    or ""))
+                return 0
+            if action == "dictate":
+                if not yes:
+                    print("refused: dictation needs --yes "
+                          "(your explicit start action; "
+                          "the microphone never opens "
+                          "silently)", file=sys.stderr)
+                    return 3
+                seconds = int(_pop_value(rest, "--seconds")
+                              or 10)
+                result = _dictation.dictate(
+                    seconds=seconds, confirm=True,
+                    insert="--insert" in rest)
+                _print(result)
+                return 0
+            print(f"unknown stt action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "hearing":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_hearing.status())
+                return 0
+            if action == "test-alert":
+                result = _hearing.visual_alert(
+                    "Dayo test alert",
+                    "This is a visual-alert test from "
+                    "Dayo Accessibility.")
+                _print(result)
+                return 0 if result.get("shown") else 1
+            if action == "mono":
+                pos = _positional(rest[1:])
+                if not pos or pos[0] not in ("on", "off"):
+                    print("usage: dayo-access hearing mono "
+                          "on|off", file=sys.stderr)
+                    return 2
+                _print(_hearing.set_mono(pos[0] == "on"))
+                return 0
+            if action == "balance":
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-access hearing "
+                          "balance <-1..1>", file=sys.stderr)
+                    return 2
+                _print(_hearing.set_balance(
+                    float(pos[0])))
+                return 0
+            if action == "volume":
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-access hearing "
+                          "volume <0..150> [--mic]",
+                          file=sys.stderr)
+                    return 2
+                _print(_hearing.set_volume(
+                    int(pos[0]), mic="--mic" in rest))
+                return 0
+            print(f"unknown hearing action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "osk":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print({"tools": _osk.tools_status(),
+                        "detail": "first available injector "
+                                  "wins; clipboard "
+                                  "fallback is labelled"})
+                return 0
+            if action == "launch":
+                import shutil as _sh
+                import subprocess as _sp
+                binary = _sh.which("dayo-osk")
+                if not binary:
+                    print("error: dayo-osk not on PATH",
+                          file=sys.stderr)
+                    return 1
+                proc = _sp.Popen(
+                    [binary], stdout=_sp.DEVNULL,
+                    stderr=_sp.DEVNULL, start_new_session=True)
+                print(f"launched dayo-osk (pid {proc.pid})")
+                return 0
+            print(f"unknown osk action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "intent":
+            text = _pop_value(rest, "--text") or \
+                " ".join(_positional(rest))
+            if not text:
+                print("usage: dayo-access intent \"<text>\" "
+                      "[--yes]", file=sys.stderr)
+                return 2
+            result = engine.handle_intent(text,
+                                          confirm=yes)
+            _print(result)
+            if result.get("needs_confirmation"):
+                return 3
+            return 0 if result.get("executed") \
+                or result.get("intent") in (
+                    "help_configure", "explain_simple") \
+                else 1
+        if cmd == "explain":
+            topic = rest[0] if rest else "status"
+            _print(engine.explain_with_ai(
+                topic, engine.overview()))
+            return 0
+        if cmd == "history":
+            _print(_audit.read(50))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except (_settings.SettingError,
+            _speech.SpeechError,
+            _dictation.DictationError,
+            _hearing.HearingError,
+            _sr.ScreenReaderError,
+            engine.AccessEngineError,
+            _cfg.AccessConfigError,
+            ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

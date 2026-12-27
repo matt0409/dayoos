@@ -1,0 +1,12 @@
+dayoos-accessibility (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Accessibility (Phase 23): KDE-verified
+    settings apply with undo, profiles with validated
+    import/export, Orca management, Piper/eSpeak/Speech
+    Dispatcher TTS with managed voices, local whisper
+    dictation (explicit mic action, recordings deleted),
+    hearing levers (pactl mono/balance/volume, visual
+    alerts), on-screen keyboard (ydotool/wtype/xdotool,
+    clipboard fallback labelled), Accessibility Center GUI
+    and dayo-access CLI. Stock defaults; nothing
+    auto-starts.

@@ -5,7 +5,7 @@
   "name": "dayoos-1.0.0-resolute-amd64",
   "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-resolute-amd64-ea82f7cc-be11-5d6a-9129-9ab763d39163",
   "creationInfo": {
-    "created": "2026-12-27T12:42:41Z",
+    "created": "2026-12-27T12:49:07Z",
     "creators": [
       "Tool: dayoos-make-sbom (tools/make_sbom.py)",
       "Organization: DAYO OS Project"
@@ -327,6 +327,26 @@
         }
       ],
       "comment": "Upstream Debian component; see /usr/share/doc/curl/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-accessibility",
+      "name": "dayoos-accessibility",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-accessibility@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
     },
     {
       "SPDXID": "SPDXRef-pkg-dayoos-ai",
@@ -2307,6 +2327,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-curl"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-accessibility"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

@@ -1,0 +1,24 @@
+Source: dayoos-accessibility
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-accessibility
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, curl
+Suggests: orca, espeak-ng, speech-dispatcher, piper, whisper-cpp, ydotool, wtype, onboard, pipewire-pulse, pulseaudio-utils, breeze-highcontrast
+Description: Dayo Accessibility Center — inclusive experience settings
+ Accessibility layer (Phase 23): real KDE-backed settings
+ (text/interface scale, high contrast, cursor, reduced
+ motion/transparency, color-vision correction, AccessX
+ keys, repeat/pointer) with undo snapshots; Orca screen
+ reader management; local text-to-speech (Piper/eSpeak-NG/
+ Speech Dispatcher) with managed voice install/remove;
+ local whisper dictation (mic only on explicit action,
+ recordings deleted by default); hearing levers via pactl
+ and visual alerts; native on-screen keyboard (no
+ predictive text by design); validated profiles with
+ import/export; confirmation-gated AI intents. Defaults
+ reproduce a stock desktop; nothing auto-starts.
