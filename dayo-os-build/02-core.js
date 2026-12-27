@@ -262,7 +262,7 @@ function fsSave() { saveJSON('dayo_fs', FS); }
 function fsNode(path) { let n = FS; for (const p of path) { if (!n || n.type !== 'folder' || !n.children[p]) return null; n = n.children[p]; } return n; }
 function fsList(path) { const n = fsNode(path); if (!n || n.type !== 'folder') return []; return Object.entries(n.children).map(([name, node]) => ({ name, ...node })); }
 function fsParent(path) { return fsNode(path.slice(0, -1)); }
-function fsWrite(path, node) { const p = fsParent(path); if (p) { p.children[path[path.length-1]] = node; fsSave(); } }
+function fsWrite(path, node) { const p = fsParent(path); if (p) { const name = typeof sanitizeFilename === 'function' ? sanitizeFilename(path[path.length-1]) : path[path.length-1]; p.children[name] = node; fsSave(); } }
 function fsDelete(path) {
   const p = fsParent(path); if (!p) return;
   const name = path[path.length-1];

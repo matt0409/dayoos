@@ -15,7 +15,7 @@ const UPD = require('./lib/update');
 const { UpdateError } = UPD;
 const { BackupError } = BP;
 
-const PERMS = ['files', 'camera', 'microphone', 'notifications', 'clipboard', 'location', 'network'];
+const PERMS = ['files', 'camera', 'microphone', 'notifications', 'clipboard', 'location', 'network', 'downloads', 'external', 'background'];
 const STATES = ['ask', 'allow', 'deny'];
 const PERM_DEFAULT = 'ask';
 const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
