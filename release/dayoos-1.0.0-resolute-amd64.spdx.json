@@ -5,7 +5,7 @@
   "name": "dayoos-1.0.0-resolute-amd64",
   "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-resolute-amd64-ea82f7cc-be11-5d6a-9129-9ab763d39163",
   "creationInfo": {
-    "created": "2026-12-27T13:39:07Z",
+    "created": "2026-12-27T13:46:37Z",
     "creators": [
       "Tool: dayoos-make-sbom (tools/make_sbom.py)",
       "Organization: DAYO OS Project"
@@ -784,6 +784,26 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:deb/debian/dayoos-updates@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-virtual",
+      "name": "dayoos-virtual",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-virtual@?arch=amd64&distro=resolute"
         }
       ],
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
@@ -2542,6 +2562,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-updates"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-virtual"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

@@ -1,0 +1,21 @@
+Source: dayoos-virtual
+Section: devel
+Priority: optional
+Maintainer: Dayo OS Team <team@dayoos.local>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Homepage: https://github.com/matt0409/dayoos
+
+Package: dayoos-virtual
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-diagnostics, dayoos-backup
+Recommends: qemu-system-x86, qemu-utils, libvirt-clients, podman, bubblewrap, ovmf
+Description: Dayo Virtualization Center — VMs, containers & sandboxes
+ Dayo Virtualization Center manages libvirt/QEMU virtual machines,
+ rootless-first Podman/Docker containers and images, Bubblewrap
+ sandbox sessions, virtual networks and disks, with monitoring
+ delegated to the Diagnostics Center and backups to Backup &
+ Recovery. Heavy runtime tools (qemu, libvirt, podman, bubblewrap)
+ are recommended rather than required so the default ISO stays
+ lightweight; install them via App Center on capable hardware.
+ Nothing is simulated: missing tools or hardware are reported.

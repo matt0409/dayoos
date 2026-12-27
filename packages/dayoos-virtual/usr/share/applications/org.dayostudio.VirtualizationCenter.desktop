@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Virtualization Center
+Name[fil]=Dayo Virtualization Center
+Comment=Virtual machines, containers and sandboxes
+Exec=dayo-virtualization-center
+Icon=org.dayostudio.VirtualizationCenter
+Terminal=false
+Categories=System;Development;Utility;
+Keywords=dayo;virtualization;kvm;qemu;libvirt;podman;containers;sandbox;
+StartupNotify=true

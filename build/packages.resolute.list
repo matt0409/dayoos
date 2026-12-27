@@ -33,6 +33,7 @@ dayoos-network
 dayoos-files
 dayoos-diagnostics
 dayoos-studio
+dayoos-virtual
 nftables
 clamav
 clamav-freshclam
