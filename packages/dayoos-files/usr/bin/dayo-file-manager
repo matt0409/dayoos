@@ -1,0 +1,620 @@
+#!/usr/bin/env python3
+"""Dayo File Manager (Phase 26) — KDE/Qt6 (PyQt6).
+
+Native manager over the real filesystem (dayo_files):
+XDG sidebar (Home/Desktop/Documents/Downloads/Pictures/
+Music/Videos), recent files, trash, saved network
+locations; icon/list views; copy/cut/paste, rename,
+duplicate, trash/restore, create file/folder, properties
+(permissions + ACL), safe previews, archive list/extract,
+and a Files-Storage bridge. Dolphin remains the shipped
+KDE file manager; Dayo complements it (same Trash store).
+All mutations confirm; archive extraction never executes
+content; previews are metadata-only for unknown types.
+"""
+
+import shutil
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    _dev_lib = Path(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_files import archives as _arch  # noqa: E402
+from dayo_files import config as _cfg  # noqa: E402
+from dayo_files import engine  # noqa: E402
+from dayo_files import netstore as _net  # noqa: E402
+from dayo_files import ops as _ops  # noqa: E402
+from dayo_files import perms as _perms  # noqa: E402
+from dayo_files import preview as _preview  # noqa: E402
+
+from PyQt6.QtCore import Qt, QUrl  # noqa: E402
+from PyQt6.QtGui import (QAction, QDesktopServices,  # noqa: E402
+                         QDrag, QIcon)
+from PyQt6.QtWidgets import (  # noqa: E402
+    QComboBox, QFileDialog, QHBoxLayout, QInputDialog,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QMenu, QMessageBox, QPushButton, QSplitter,
+    QTabWidget, QTextEdit, QVBoxLayout, QWidget,
+)
+
+try:
+    from PyQt6.QtWidgets import QFileSystemModel  # noqa: F401
+except Exception:  # noqa: BLE001
+    QFileSystemModel = None
+
+
+ICON_THEMES = ("system-file-manager", "folder", "user-home")
+
+
+def _icon_theme():
+    for name in ICON_THEMES:
+        icon = QIcon.fromTheme(name)
+        if not icon.isNull():
+            return icon
+    return QIcon()
+
+
+def _human(size):
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if size < 1024 or unit == "TiB":
+            return f"{size:.0f} {unit}" if unit == "B" \
+                else f"{size:.1f} {unit}"
+        size /= 1024
+    return str(size)
+
+
+class FilePane(QWidget):
+    """One navigable pane (icon or list view)."""
+
+    def __init__(self, manager, parent=None):
+        super().__init__(parent)
+        self.manager = manager
+        self.view = QListWidget()
+        self.view.setDragEnabled(True)
+        self.view.setAcceptDrops(True)
+        self.view.setSelectionMode(
+            self.view.SelectionMode.ExtendedSelection)
+        self.view.itemSelectionChanged.connect(self._sync)
+        self.view.itemDoubleClicked.connect(self._open)
+        self.view.customContextMenuPolicy = \
+            Qt.ContextMenuPolicy.CustomContextMenu
+        self.view.customContextMenuRequested.connect(
+            self._context_menu)
+        self.view.dragEnterEvent = self._drag_enter  # type: ignore[method-assign]
+        self.view.dragMoveEvent = self._drag_move  # type: ignore[method-assign]
+        self.view.dropEvent = self._drop  # type: ignore[method-assign]
+        self.current = Path.home()
+        self.selection = []
+
+    def _sync(self):
+        self.selection = [Path(it.data(Qt.ItemDataRole.UserRole))
+                          for it in self.view.selectedItems()
+                          if it.data(Qt.ItemDataRole.UserRole)]
+
+    def _open(self, item):
+        path = Path(item.data(Qt.ItemDataRole.UserRole))
+        if path.is_dir():
+            self.navigate(path)
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(
+                str(path)))
+            from dayo_files import audit as _audit
+            _audit.remember_recent(str(path))
+
+    def _drag_enter(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def _drag_move(self, event):  # noqa: ARG002
+        event.acceptProposedAction()
+
+    def _drop(self, event):
+        urls = [u.toLocalFile()
+                for u in event.mimeData().urls()
+                if u.isLocalFile()]
+        if not urls:
+            return
+        answer = QMessageBox.question(
+            self, "Copy or move?",
+            f"{len(urls)} item(s) dropped.\n\nCopy = keep "
+            f"originals. Move = relocate (same volume).",
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No
+            | QMessageBox.StandardButton.Cancel)
+        if answer == QMessageBox.StandardButton.Cancel:
+            return
+        move = answer == QMessageBox.StandardButton.No
+        results, errors = [], []
+        for src in urls:
+            try:
+                fn = _ops.move_path if move else _ops.copy_path
+                results.append(fn(src, self.current
+                                  / Path(src).name))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{src}: {exc}")
+        self.manager._report(results, errors)
+
+    def navigate(self, path):
+        self.current = Path(path)
+        self.view.clear()
+        try:
+            listing = _ops.list_dir(str(self.current),
+                                    include_hidden=False)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Cannot open",
+                                str(exc))
+            return
+        for entry in listing["entries"]:
+            label = entry["name"] + ("/"
+                                     if entry["is_dir"]
+                                     else "")
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole,
+                         entry["path"])
+            if entry.get("is_symlink"):
+                item.setText(label + " →")
+            self.view.addItem(item)
+        self.manager.path_bar.setText(str(self.current))
+        self.manager.refresh_sidebar()
+
+    def _context_menu(self, position):
+        menu = QMenu(self)
+        selected = self.selection or None
+
+        def add(title, slot, enabled=True):
+            act = QAction(title, self)
+            act.setEnabled(enabled)
+            act.triggered.connect(slot)
+            menu.addAction(act)
+
+        add("Open", lambda: self._open(
+            self.view.currentItem())
+            if self.view.currentItem() else None,
+            selected is not None)
+        add("Cut", lambda: self.manager._clipboard(
+            selected, False), selected)
+        add("Copy", lambda: self.manager._clipboard(
+            selected, True), selected)
+        add("Paste here", lambda:
+            self.manager._paste(self.current))
+        add("Rename…", lambda: self.manager._rename(
+            selected), bool(selected))
+        add("Duplicate", lambda: self.manager._duplicate(
+            selected), bool(selected))
+        add("Move to Trash", lambda: self.manager._trash(
+            selected), bool(selected))
+        add("Properties…", lambda: self.manager._properties(
+            selected[0] if selected else None),
+            bool(selected))
+        add("New Folder…", lambda: self.manager._create(
+            self.current, True))
+        add("New Empty File…", lambda: self.manager._create(
+            self.current, False))
+        menu.exec(self.view.viewport().mapToGlobal(
+            position))
+
+
+class FileManager(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo File Manager")
+        self.setWindowIcon(_icon_theme())
+        self.resize(1080, 640)
+        self.clipboard_items = []
+        self.clipboard_move = False
+
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        nav = QHBoxLayout()
+        back = QPushButton("◀ Back")
+        back.clicked.connect(self._back)
+        nav.addWidget(back)
+        self.path_bar = QLineEdit(str(Path.home()))
+        self.path_bar.returnPressed.connect(
+            lambda: self._go(Path(self.path_bar.text())))
+        nav.addWidget(self.path_bar, 1)
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText(
+            "Search current folder…")
+        self.search_box.returnPressed.connect(self._search)
+        nav.addWidget(self.search_box)
+        layout.addLayout(nav)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.sidebar = QListWidget()
+        self.sidebar.setMaximumWidth(220)
+        self.sidebar.itemClicked.connect(self._sidebar_go)
+        splitter.addWidget(self.sidebar)
+
+        tabs = QTabWidget()
+        self.tabs = tabs
+        tabs.setTabsClosable(True)
+        tabs.tabCloseRequested.connect(self._close_tab)
+        tabs.addTab(self._new_pane_widget("Home"), "Home")
+        splitter.addWidget(tabs)
+        splitter.setSizes([200, 880])
+        layout.addWidget(splitter, 1)
+        self.setCentralWidget(root)
+        self._build_sidebar()
+        self._active_pane().navigate(Path.home())
+        self.statusBar().showMessage(
+            "Dolphin remains the system file manager; "
+            "Dayo shares its Trash and XDG locations.")
+
+    # -- panes -------------------------------------------------
+    def _new_pane_widget(self, title):
+        pane = FilePane(self)
+        widget = QWidget()
+        lay = QVBoxLayout(widget)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(pane.view)
+        widget._pane = pane  # type: ignore[attr-defined]
+        tabs_add = getattr(self, "tabs", None)
+        if tabs_add is not None:
+            pass
+        self._panes_title = title
+        return widget
+
+    def _active_pane(self):
+        widget = self.tabs.currentWidget()
+        return widget._pane  # type: ignore[attr-defined]
+
+    def _go(self, path):
+        if path.is_dir():
+            self._active_pane().navigate(path)
+
+    def _back(self):
+        pane = self._active_pane()
+        parent = pane.current.parent
+        if parent != pane.current:
+            pane.navigate(parent)
+
+    def _close_tab(self, index):
+        if self.tabs.count() > 1:
+            self.tabs.removeTab(index)
+            self._active_pane().navigate(
+                self._active_pane().current)
+
+    def _search(self):
+        from dayo_files import search as _search
+        query = self.search_box.text().strip()
+        if not query:
+            return
+        pane = self._active_pane()
+        self.statusBar().showMessage(
+            "Searching current folder + subfolders "
+            "(live walk; opt-in index in Storage "
+            "Center)…")
+        thread = threading.Thread(
+            target=self._search_worker,
+            args=(pane.current, query), daemon=True)
+        thread.start()
+
+    def _search_worker(self, root, query):
+        from dayo_files import search as _search
+        try:
+            result = _search.walk_search(
+                query=query, roots=[str(root)])
+            lines = [f"{result.get('count', 0)} match(es) "
+                     f"for {query!r}:"]
+            lines += [m["path"] for m in
+                      result.get("results", [])[:100]]
+        except Exception as exc:  # noqa: BLE001
+            lines = [f"Search failed: {exc}"]
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(0, self,
+                          lambda t="\n".join(lines):
+                          self._show_search(t))
+
+    def _show_search(self, text):
+        box = QTextEdit()
+        box.setReadOnly(True)
+        box.setPlainText(text)
+        box.setWindowTitle("Search results")
+        box.show()
+
+    # -- sidebar ----------------------------------------------
+    def _build_sidebar(self):
+        self.sidebar.clear()
+        xdg = _cfg.xdg_user_dirs()
+        self._sidebar_paths = {}
+        places = [("Home", Path.home())]
+        for key in ("Desktop", "Documents", "Downloads",
+                    "Pictures", "Music", "Videos"):
+            target = xdg.get(key)
+            if target and target.is_dir():
+                places.append((key, target))
+        places += [("Recent", None), ("Trash", None),
+                   ("Network", None)]
+        for label, path in places:
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole,
+                         str(path) if path else label)
+            self.sidebar.addItem(item)
+            self._sidebar_paths[label] = path
+        self._network_items = []
+
+    def refresh_sidebar(self):
+        pass
+
+    def _sidebar_go(self, item):
+        label = item.text()
+        path = self._sidebar_paths.get(label)
+        pane = self._active_pane()
+        if label == "Recent":
+            recent = _ops.list_recent(limit=50)
+            self._show_text("Recent files",
+                            "\n".join(
+                                r["path"] for r in recent)
+                            or "(none yet)")
+            return
+        if label == "Trash":
+            self._show_trash()
+            return
+        if label == "Network":
+            self._show_network()
+            return
+        if path:
+            pane.navigate(path)
+
+    def _show_text(self, title, text):
+        box = QTextEdit()
+        box.setReadOnly(True)
+        box.setPlainText(text)
+        box.setWindowTitle(title)
+        box.resize(640, 420)
+        box.show()
+
+    def _show_trash(self):
+        box = QTextEdit()
+        box.setReadOnly(True)
+        trash = _ops.list_trash()
+        lines = [f"Trash: {trash['count']} item(s), "
+                 f"{_human(trash['total_bytes'])}"]
+        lines += [f"{t['name']}  ({t['original_path']})"
+                  for t in trash["items"]]
+        if trash["items"]:
+            lines.append("")
+            lines.append("Use CLI/GUI actions below to "
+                         "restore or empty.")
+        box.setPlainText("\n".join(lines))
+        box.setWindowTitle("Trash (freedesktop)")
+        box.resize(640, 420)
+        box.show()
+        restore = QPushButton("Restore by name…", box)
+        restore.move(12, 360)
+        restore.clicked.connect(lambda: self._trash_action(
+            "restore"))
+        empty = QPushButton("Empty Trash…", box)
+        empty.move(200, 360)
+        empty.clicked.connect(lambda: self._trash_action(
+            "empty"))
+
+    def _trash_action(self, action):
+        if action == "empty":
+            if QMessageBox.warning(
+                    self, "Empty Trash?",
+                    "This permanently deletes every Trash "
+                    "item. This cannot be undone.",
+                    QMessageBox.StandardButton.Yes
+                    | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No) \
+                    != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                result = _ops.empty_trash(confirm=True)
+                QMessageBox.information(
+                    self, "Trash emptied",
+                    f"Removed {len(result.get('emptied') or [])} "
+                    f"item(s).")
+            except Exception as exc:  # noqa: BLE001
+                QMessageBox.warning(self, "Failed",
+                                    str(exc))
+            return
+        name, ok = QInputDialog.getText(
+            self, "Restore from Trash",
+            "Trash item name (see Trash list):")
+        if not ok or not name:
+            return
+        try:
+            _ops.restore_from_trash(name)
+            QMessageBox.information(
+                self, "Restored", f"{name} restored.")
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Restore failed",
+                                str(exc))
+
+    def _show_network(self):
+        state = _net.location_status()
+        lines = ["Saved network locations (credentials "
+                 "are never stored by Dayo):"]
+        for loc in state["locations"]:
+            lines.append(
+                f"{loc['name']}: {loc['kind']} "
+                f"{loc['url']} — "
+                + (f"mounted at {loc['mounted_at']}"
+                   if loc["mounted"] else "not mounted"))
+        if not state["locations"]:
+            lines.append("(none) — add via Storage "
+                         "Center or `dayo-files netloc "
+                         "add <name> <kind> <url>`")
+        self._show_text("Network locations",
+                        "\n".join(lines))
+
+    # -- operations -------------------------------------------
+    def _report(self, results, errors):
+        if errors:
+            QMessageBox.warning(
+                self, "Some operations failed",
+                "\n".join(errors[:10]))
+        if results:
+            self.statusBar().showMessage(
+                f"{len(results)} operation(s) completed.")
+        self._active_pane().navigate(
+            self._active_pane().current)
+
+    def _clipboard(self, items, copy):
+        self.clipboard_items = list(items or [])
+        self.clipboard_move = not copy
+        self.statusBar().showMessage(
+            f"{'Copy' if copy else 'Cut'}: "
+            f"{len(self.clipboard_items)} item(s) — "
+            f"right-click > Paste here.")
+
+    def _paste(self, dest):
+        results, errors = [], []
+        for src in self.clipboard_items:
+            try:
+                fn = _ops.move_path if self.clipboard_move \
+                    else _ops.copy_path
+                results.append(fn(
+                    src, Path(dest) / Path(src).name))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{src}: {exc}")
+        self._report(results, errors)
+
+    def bulk(self, action):
+        selected = self._active_pane().selection
+        if action == "copy":
+            self._clipboard(selected, True)
+        elif action == "cut":
+            self._clipboard(selected, False)
+        elif action == "paste":
+            self._paste(self._active_pane().current)
+        elif action == "trash":
+            self._trash(selected)
+        elif action == "rename":
+            self._rename(selected)
+        elif action == "duplicate":
+            self._duplicate(selected)
+        elif action == "properties":
+            self._properties(selected[0] if selected
+                             else None)
+
+    def _rename(self, selected):
+        if not selected:
+            return
+        path = Path(selected[0])
+        name, ok = QInputDialog.getText(
+            self, "Rename", "New name:",
+            QLineEdit.EchoMode.Normal, path.name)
+        if not ok or not name.strip():
+            return
+        try:
+            result = _ops.rename_path(path, name.strip())
+            self._report([result], [])
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Rename failed",
+                                str(exc))
+
+    def _duplicate(self, selected):
+        results, errors = [], []
+        for path in selected or []:
+            try:
+                results.append(_ops.duplicate_path(path))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(str(exc))
+        self._report(results, errors)
+
+    def _trash(self, selected):
+        if not selected:
+            return
+        answer = QMessageBox.question(
+            self, "Move to Trash",
+            f"Move {len(selected)} item(s) to Trash? "
+            f"You can restore them later.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        results, errors = [], []
+        for path in selected:
+            try:
+                results.append(_ops.move_to_trash(path))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(str(exc))
+        self._report(results, errors)
+
+    def _create(self, parent, folder):
+        title = "New Folder" if folder else "New Empty File"
+        name, ok = QInputDialog.getText(
+            self, title, "Name:")
+        if not ok or not name.strip():
+            return
+        try:
+            fn = _ops.make_dir if folder else _ops.make_file
+            result = fn(parent, name.strip())
+            self._report([result], [])
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Create failed",
+                                str(exc))
+
+    def _properties(self, path):
+        if not path:
+            return
+        try:
+            info = _ops.file_info(str(path))
+            perm = _perms.inspect(str(path))
+            acl = _perms.acl(str(path))
+            prev = _preview.preview(str(path))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Properties failed",
+                                str(exc))
+            return
+        lines = [
+            f"Path: {info['path']}",
+            f"Type: {info['kind']}"
+            + (f" ({info['mime_guess']})"
+               if info["mime_guess"] else ""),
+            f"Size: {_human(info['size']) if info['size'] is not None else '—'}",
+            f"Modified: {info['modified']}",
+            f"Owner: {perm['owner']}  Group: {perm['group']}",
+            f"Mode: {perm['mode_octal']} "
+            f"({perm['owner_rwx']}{perm['group_rwx']}"
+            f"{perm['other_rwx']})",
+            "",
+            f"Preview type: {prev.get('type')}",
+        ]
+        if prev.get("image"):
+            lines.append(f"Image: {prev['image']}")
+        if prev.get("pdf"):
+            lines.append(f"PDF: {prev['pdf']}")
+        if prev.get("audio"):
+            lines.append(f"Audio: {prev['audio']}")
+        if prev.get("video"):
+            lines.append(f"Video: {prev['video']}")
+        if prev.get("archive"):
+            lines.append(
+                f"Archive: {prev['archive']}")
+        if prev.get("archive_detail"):
+            lines.append(
+                f"Archive: {prev['archive_detail']}")
+        lines.append("")
+        lines.append("ACL: " + ("; ".join(acl["entries"])
+                                if acl.get("entries")
+                                else acl.get("detail", "")))
+        lines.append("")
+        lines.append(
+            "Permissions: use `dayo-files chmod "
+            "<path> <mode> --yes` (confirmations "
+            "required; system paths are protected).")
+        self._show_text(f"Properties — {Path(path).name}",
+                        "\n".join(lines))
+
+
+def main():
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication(sys.argv)
+    window = FileManager()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

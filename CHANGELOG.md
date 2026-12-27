@@ -17,6 +17,42 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 26 — Advanced File Management, Storage & Data Center)
+
+- Files layer (`dayoos-files`): `dayo-files` CLI + Dayo File
+  Manager + Storage Center GUIs over the real filesystem
+  (Dolphin remains the shipped KDE file manager; Dayo shares
+  its XDG places and freedesktop Trash). Native browse with
+  copy/cut/paste, rename, duplicate, create, trash/restore;
+  copy/move never overwrite silently; permanent deletion is
+  guarded (refuses `/`, home, system paths). Live search
+  (name/ext/type/date/size + text content) and an opt-in,
+  metadata-only SQLite index (off by default, no daemon,
+  sensitive dirs always excluded). Storage Center reads
+  statvfs volumes, /proc/mounts and lsblk devices (HDD/SATA/
+  NVMe/USB/SD/network as reported, nothing simulated);
+  analyzer with SHA-256 duplicate detection; preview-first
+  cleanup (never auto-deletes personal documents); safe
+  ZIP/TAR/7z archives with traversal/link/device rejection
+  and never-execute extraction; capped stdlib previews
+  (image headers, text, PDF heuristic, audio/video
+  metadata); permissions via native APIs with system-path
+  protection; SMART/NVMe health only where tools report it
+  (unknown, never "healthy"); udisks mount/unmount/eject
+  and guarded format/fsck plans with exact-device typed
+  confirmation (system/mounted targets refused);
+  credential-free saved network locations (SMB/NFS/SFTP/
+  WebDAV passwords rejected at save); backup visibility
+  delegated to Phase 6 manifests and cloud status to
+  Phase 21 (no competing engines); AI intents over real
+  filesystem data (read-only + confirmed actions only).
+  Live mount/format/fsck/SMART/7z paths are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (sandbox lacks those
+  tools); filesystem ops/search/index/archives proven in
+  temp dirs (35 tests).
+- ISO: `dayoos-files` added to both package lists
+  (SBOM trixie 125 / resolute 124 components).
+
 ### Added (Phase 25 — Advanced Networking & Connectivity Center)
 
 - Network Center (`dayoos-network`): `dayo-net` CLI + GUI over

@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""`dayo-files` — Dayo File Manager & Storage CLI (Phase 26).
+
+  dayo-files ls <dir> [--hidden]
+  dayo-files cp <src...> <dest-dir> [--rename-conflicts]
+  dayo-files mv <src> <dest>
+  dayo-files rename <path> <new-name>
+  dayo-files duplicate <path>
+  dayo-files mkdir <parent> <name> | touch <parent> <name>
+  dayo-files trash <path...> | trash-list | trash-restore <name>
+  dayo-files trash-empty --yes | rm <path> --yes (permanent!)
+  dayo-files properties <path>
+  dayo-files search [--root DIR] [--ext txt,pdf] [--min-size N]
+                    [--max-size N] [--content TEXT] [--indexed] <text>
+  dayo-files index status|rebuild [--yes]
+  dayo-files storage | volumes | devices | low-space
+  dayo-files analyze [dir] | largest [dir] | duplicates [dir]
+  dayo-files cleanup [--apply id,id --yes]
+  dayo-files archive create <out.zip|out.tar.xz...> <src...>
+  dayo-files archive list <file> | extract <file> <dest> --yes
+  dayo-files preview <path>
+  dayo-files perms <path> | chmod <path> <mode> [--recursive] --yes
+  dayo-files chown-plan <path> <owner>
+  dayo-files disk mount <dev> | unmount <mountpoint> | eject <dev>
+  dayo-files disk format-plan <dev> ext4 <label> --typed <dev> --yes
+  dayo-files disk fsck-plan <dev> | smart <dev>
+  dayo-files netloc list|add <name> <kind> <url>|remove <name> --yes
+  dayo-files netloc plan <name> <mountpoint>
+  dayo-files cloud | backups [dest]
+  dayo-files intent "<text>" | explain "<error text>"
+  dayo-files history
+
+Exit codes: 0 ok · 1 failed/refused · 2 usage · 3 needs
+confirmation. Copy/move never overwrite silently; delete
+means freedesktop Trash unless `rm --yes` (irreversible).
+Disk format/fsck are guarded plans — system/mounted
+targets are refused. Nothing here simulates disks,
+health, or files.
+"""
+
+import json
+import shutil
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    from pathlib import Path as _P
+    _dev_lib = _P(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_files import archives as _arch  # noqa: E402
+from dayo_files import audit as _audit  # noqa: E402
+from dayo_files import disks as _disks  # noqa: E402
+from dayo_files import engine  # noqa: E402
+from dayo_files import netstore as _net  # noqa: E402
+from dayo_files import ops as _ops  # noqa: E402
+from dayo_files import perms as _perms  # noqa: E402
+from dayo_files import preview as _preview  # noqa: E402
+from dayo_files import search as _search  # noqa: E402
+from dayo_files import storage as _storage  # noqa: E402
+
+USAGE = __doc__
+ERRORS = (_ops.OpsError, _search.SearchError,
+          _storage.StorageError, _disks.DiskError,
+          _arch.ArchiveError, _preview.PreviewError,
+          _perms.PermError, _net.NetStoreError,
+          ValueError, OSError)
+
+
+def _print(obj):
+    print(obj if isinstance(obj, str)
+          else json.dumps(obj, indent=2, default=str))
+
+
+def _opts(args):
+    out, pos = {}, []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.startswith("--") and i + 1 < len(args) \
+                and not args[i + 1].startswith("--"):
+            out[arg] = args[i + 1]
+            i += 2
+        elif arg.startswith("--"):
+            out[arg] = True
+            i += 1
+        else:
+            pos.append(arg)
+            i += 1
+    return pos, out
+
+
+def _yes(opts, what):
+    if "--yes" not in opts:
+        print(f"refused: {what} needs --yes confirmation",
+              file=sys.stderr)
+        return False
+    return True
+
+
+def _csv(value):
+    return [v.strip() for v in str(value or "").split(",")
+            if v.strip()]
+
+
+def _cancel():
+    return threading.Event()
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-files {engine.ENGINE_VERSION} "
+              f"(Dayo Files)")
+        return 0
+    cmd, rest = args[0], args[1:]
+    pos, opts = _opts(rest)
+    try:
+        if cmd == "ls":
+            _print(_ops.list_dir(
+                pos[0] if pos else str(Path.home()),
+                include_hidden=bool(opts.get("--hidden"))))
+            return 0
+        if cmd == "cp":
+            if len(pos) < 2:
+                print("usage: dayo-files cp <src...> "
+                      "<dest-dir>", file=sys.stderr)
+                return 2
+            dest = Path(pos[-1])
+            results = []
+            for src in pos[:-1]:
+                results.append(_ops.copy_path(
+                    src, dest / Path(src).name,
+                    on_conflict="rename"
+                    if opts.get("--rename-conflicts")
+                    else "error"))
+            _print({"results": results})
+            return 0
+        if cmd == "mv":
+            if len(pos) < 2:
+                print("usage: dayo-files mv <src> <dest>",
+                      file=sys.stderr)
+                return 2
+            dst = Path(pos[1])
+            if Path(pos[1]).is_dir():
+                dst = dst / Path(pos[0]).name
+            _print(_ops.move_path(pos[0], dst))
+            return 0
+        if cmd == "rename":
+            if len(pos) < 2:
+                print("usage: dayo-files rename <path> "
+                      "<new-name>", file=sys.stderr)
+                return 2
+            _print(_ops.rename_path(pos[0], pos[1]))
+            return 0
+        if cmd == "duplicate":
+            if not pos:
+                return 2
+            _print(_ops.duplicate_path(pos[0]))
+            return 0
+        if cmd == "mkdir":
+            if len(pos) < 2:
+                return 2
+            _print(_ops.make_dir(pos[0], pos[1]))
+            return 0
+        if cmd == "touch":
+            if len(pos) < 2:
+                return 2
+            _print(_ops.make_file(pos[0], pos[1]))
+            return 0
+        if cmd == "trash":
+            if not pos:
+                return 2
+            _print({"results": [_ops.move_to_trash(p)
+                                for p in pos]})
+            return 0
+        if cmd == "trash-list":
+            _print(_ops.list_trash())
+            return 0
+        if cmd == "trash-restore":
+            if not pos:
+                return 2
+            _print(_ops.restore_from_trash(pos[0]))
+            return 0
+        if cmd == "trash-empty":
+            if not _yes(opts, "empty trash"):
+                return 3
+            _print(_ops.empty_trash(confirm=True))
+            return 0
+        if cmd == "rm":
+            if not pos:
+                return 2
+            if not _yes(opts, "permanent deletion "
+                              "(irreversible — prefer "
+                              "trash)"):
+                return 3
+            _print({"results": [
+                _ops.delete_permanent(p, confirm=True)
+                for p in pos]})
+            return 0
+        if cmd == "properties":
+            if not pos:
+                return 2
+            info = _ops.file_info(pos[0])
+            _print({**info,
+                    "permissions": _perms.inspect(pos[0]),
+                    "preview_type":
+                    _preview.preview(pos[0]).get("type")})
+            return 0
+        if cmd == "search":
+            query = " ".join(pos) or None
+            roots = [opts.get("--root")] if \
+                opts.get("--root") else [str(Path.home())]
+            kwargs = dict(
+                query=query,
+                extension=_csv(opts.get("--ext")) or None,
+                min_size=int(opts["--min-size"])
+                if opts.get("--min-size") else None,
+                max_size=int(opts["--max-size"])
+                if opts.get("--max-size") else None,
+                content=opts.get("--content"),
+                roots=roots)
+            if opts.get("--indexed"):
+                _print(_search.indexed_search(
+                    query=query, extension=kwargs["extension"],
+                    min_size=kwargs["min_size"],
+                    max_size=kwargs["max_size"]))
+            else:
+                _print(_search.walk_search(**kwargs))
+            if query:
+                _search.remember_search(query)
+            return 0
+        if cmd == "index":
+            action = pos[0] if pos else "status"
+            if action == "status":
+                _print(_search.index_status())
+                return 0
+            if action == "rebuild":
+                if not _yes(opts, "index rebuild "
+                                  "(reads approved roots)"):
+                    return 3
+                _print(_search.rebuild_index(
+                    progress=lambda n: print(
+                        f"indexed {n}…", file=sys.stderr)))
+                return 0
+            print(f"unknown index action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "storage":
+            _print(engine.overview())
+            return 0
+        if cmd == "volumes":
+            _print(_storage.volumes())
+            return 0
+        if cmd == "devices":
+            _print(_storage.devices())
+            return 0
+        if cmd == "low-space":
+            _print(_storage.low_space_warnings())
+            return 0
+        if cmd == "analyze":
+            _print(engine.analyze(
+                pos[0] if pos else None))
+            return 0
+        if cmd == "largest":
+            _print(_storage.largest_files(
+                pos[0] if pos else str(Path.home())))
+            return 0
+        if cmd == "duplicates":
+            _print(_storage.find_duplicates(
+                pos[0] if pos else str(Path.home())))
+            return 0
+        if cmd == "cleanup":
+            preview_data = _storage.cleanup_candidates()
+            if not opts.get("--apply"):
+                _print(preview_data)
+                return 0
+            if not _yes(opts, "cleanup deletion"):
+                return 3
+            wanted = set(_csv(opts["--apply"]))
+            done = []
+            for cand in preview_data["candidates"]:
+                if cand["id"] not in wanted:
+                    continue
+                if not cand["deletable"]:
+                    done.append({**cand,
+                                 "skipped": "not "
+                                 "deletable by Dayo "
+                                 "unprivileged"})
+                    continue
+                if cand["kind"] == "trash":
+                    done.append({
+                        **cand,
+                        **_ops.empty_trash(confirm=True)})
+                else:
+                    target = Path(cand["path"])
+                    if target.is_dir():
+                        shutil.rmtree(target)
+                    _audit.record("cleanup.delete",
+                                  cand["path"],
+                                  bytes=cand["size_bytes"])
+                    done.append({**cand,
+                                 "deleted": True})
+            _print({"results": done,
+                    "warning": "deleted items are "
+                               "irreversible (cache "
+                               "regenerates; trash "
+                               "does not)"})
+            return 0
+        if cmd == "archive":
+            action = pos[0] if pos else ""
+            sub = pos[1:]
+            if action == "create":
+                if len(sub) < 2:
+                    print("usage: dayo-files archive "
+                          "create <out.zip> <src...>",
+                          file=sys.stderr)
+                    return 2
+                level = opts.get("--level")
+                _print(_arch.create_archive(
+                    sub[0], sub[1:],
+                    compression_level=int(level)
+                    if level else None,
+                    cancel_event=_cancel()))
+                return 0
+            if action == "list":
+                if not sub:
+                    return 2
+                _print(_arch.list_archive(sub[0]))
+                return 0
+            if action == "extract":
+                if len(sub) < 2:
+                    return 2
+                if not _yes(opts, "extract"):
+                    return 3
+                _print(_arch.extract_archive(
+                    sub[0], sub[1], confirm=True,
+                    cancel_event=_cancel()))
+                return 0
+            print("usage: dayo-files archive "
+                  "create|list|extract ...",
+                  file=sys.stderr)
+            return 2
+        if cmd == "preview":
+            if not pos:
+                return 2
+            result = _preview.preview(pos[0])
+            _audit.remember_recent(pos[0])
+            _print(result)
+            return 0
+        if cmd == "perms":
+            if not pos:
+                return 2
+            _print({**_perms.inspect(pos[0]),
+                    "acl": _perms.acl(pos[0])})
+            return 0
+        if cmd == "chmod":
+            if len(pos) < 2:
+                return 2
+            if not _yes(opts, "chmod"):
+                return 3
+            _print(_perms.chmod(
+                pos[0], pos[1],
+                recursive=bool(opts.get("--recursive")),
+                confirm=True,
+                confirm_recursive=bool(
+                    opts.get("--recursive"))))
+            return 0
+        if cmd == "acl":
+            if not pos:
+                return 2
+            _print(_perms.acl(pos[0]))
+            return 0
+        if cmd == "chown-plan":
+            if len(pos) < 2:
+                return 2
+            _print(_perms.chown_plan(pos[0], pos[1]))
+            return 0
+        if cmd == "disk":
+            action = pos[0] if pos else ""
+            sub = pos[1:]
+            if action == "mount":
+                if not sub:
+                    return 2
+                _print(_disks.mount(sub[0]))
+                return 0
+            if action == "unmount":
+                if not sub:
+                    return 2
+                _print(_disks.unmount(sub[0]))
+                return 0
+            if action == "eject":
+                if not sub:
+                    return 2
+                _print(_disks.eject(sub[0]))
+                return 0
+            if action == "fsck-plan":
+                if not sub:
+                    return 2
+                _print(_disks.fsck_plan(sub[0]))
+                return 0
+            if action == "smart":
+                if not sub:
+                    return 2
+                _print(_disks.disk_health(sub[0]))
+                return 0
+            if action == "format-plan":
+                if len(sub) < 2:
+                    print("usage: dayo-files disk "
+                          "format-plan <dev> <fstype> "
+                          "<label> --typed <dev> --yes",
+                          file=sys.stderr)
+                    return 2
+                if not _yes(opts, "format plan"):
+                    return 3
+                _print(_disks.format_plan(
+                    sub[0], fstype=sub[1],
+                    label=sub[2] if len(sub) > 2
+                    else "DAYO",
+                    confirm=True,
+                    typed_name=str(opts.get("--typed")
+                                   or "")))
+                return 0
+            print(f"unknown disk action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "netloc":
+            action = pos[0] if pos else "list"
+            sub = pos[1:]
+            if action == "list":
+                _print(_net.location_status())
+                return 0
+            if action == "add":
+                if len(sub) < 3:
+                    print("usage: dayo-files netloc add "
+                          "<name> <smb|nfs|sftp|webdav> "
+                          "<url>", file=sys.stderr)
+                    return 2
+                _print(_net.add_location(
+                    sub[0], sub[1], sub[2]))
+                return 0
+            if action == "remove":
+                if not sub:
+                    return 2
+                if not _yes(opts, "remove location"):
+                    return 3
+                _print(_net.remove_location(
+                    sub[0], confirm=True))
+                return 0
+            if action == "plan":
+                if len(sub) < 2:
+                    return 2
+                state = _net.location_status()
+                loc = next((l for l in
+                            state["locations"]
+                            if l["name"] == sub[0]), None)
+                if loc is None:
+                    print(f"no location {sub[0]!r}",
+                          file=sys.stderr)
+                    return 2
+                _print(_net.mount_plan(loc, sub[1]))
+                return 0
+            print(f"unknown netloc action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "cloud":
+            _print(_net.cloud_visibility())
+            return 0
+        if cmd == "backups":
+            _print(_net.backup_visibility(
+                dests=pos or None))
+            return 0
+        if cmd == "intent":
+            text = " ".join(pos)
+            if not text:
+                print("usage: dayo-files intent "
+                      "\"<text>\"", file=sys.stderr)
+                return 2
+            result = engine.handle_intent(text)
+            _print(result)
+            return 1 if result.get("intent") \
+                == "unknown" else 0
+        if cmd == "explain":
+            text = " ".join(pos)
+            local = engine.explain_fs_error(text)
+            _print({**local,
+                    "ai": engine.explain_with_ai(
+                        "filesystem error",
+                        {"error": text})})
+            return 0
+        if cmd == "history":
+            _print(_audit.read(50))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

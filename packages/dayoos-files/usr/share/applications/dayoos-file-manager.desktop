@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo File Manager
+Comment=Browse files with Dayo (XDG places, trash, previews, archives); Dolphin remains the system file manager
+Exec=dayo-file-manager
+Icon=dayoos-file-manager
+Terminal=false
+Categories=System;FileTools;Utility;
+MimeType=inode/directory;
+X-Dayo-Phase=26

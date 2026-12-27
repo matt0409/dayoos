@@ -284,3 +284,25 @@ Dayo Network Center implemented + 65 tests (661/661 total). Honest limits:
   Firewall changes remain Security Center's executor
   (pkexec) — live kernel applies NOT TESTED here.
 - **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+
+## Phase 26 update (Advanced File Management, Storage & Data Center)
+
+Dayo File Manager & Storage Center implemented + 35 tests
+(696/696 total). Honest limits:
+
+- Sandbox lacks udisksctl/parted/mkfs/fsck/smartctl/nvme/7z/
+  zstd/KDE: live mount/eject, format/fsck execution, SMART/
+  NVMe readings, 7z archives and GUI rendering are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (guard/parser/fake-runner
+  tested; format/fsck are administrator-executed plans by
+  design). Real filesystem operations, live + indexed search,
+  statvfs/lsblk reporting, previews and archive safety are
+  proven in temp dirs.
+- Dolphin remains the shipped KDE file manager; Dayo Files
+  complements it and shares the freedesktop Trash — no
+  competing mount/index/backup service was introduced.
+  Indexing is opt-in and metadata-only.
+- Network locations store no credentials by construction;
+  cloud/backup status is read from Phase 21/6 engines only.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).

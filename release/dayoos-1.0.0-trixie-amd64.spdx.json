@@ -5,7 +5,7 @@
   "name": "dayoos-1.0.0-trixie-amd64",
   "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-trixie-amd64-a64cd059-9533-53dd-9d6f-359b677ebe12",
   "creationInfo": {
-    "created": "2026-12-27T13:09:45Z",
+    "created": "2026-12-27T13:17:40Z",
     "creators": [
       "Tool: dayoos-make-sbom (tools/make_sbom.py)",
       "Organization: DAYO OS Project"
@@ -504,6 +504,26 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:deb/debian/dayoos-devices@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-files",
+      "name": "dayoos-files",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-files@?arch=amd64&distro=trixie"
         }
       ],
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
@@ -2430,6 +2450,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-devices"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-files"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

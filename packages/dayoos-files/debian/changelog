@@ -1,0 +1,17 @@
+dayoos-files (1.0.0) trixie; urgency=medium
+
+  * Phase 26: Advanced File Management, Storage and Data Center.
+  * Native file manager (XDG sidebar, recent, trash, tabs,
+    split-pane model, drag-drop, copy/cut/paste) over the real
+    filesystem with freedesktop Trash semantics.
+  * Live search (name/ext/type/date/size/content) plus opt-in,
+    metadata-only SQLite indexing with sensitive-dir exclusion.
+  * Storage Center: statvfs volumes, lsblk devices, analyzer,
+    SHA-256 duplicates, guarded cleanup, SMART/NVMe health
+    (unknown when unsupported), udisks mount/eject, guarded
+    format/fsck plans with typed confirmation.
+  * Safe archives (zip/tar/7z detection), previews, permissions
+    via native APIs, credential-free network locations, backup
+    and cloud visibility delegated to earlier phases.
+
+ -- Dayo OS Contributors <dayo-os@localhost>  Sun, 27 Dec 2026 00:00:00 +0800

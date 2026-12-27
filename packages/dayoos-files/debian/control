@@ -1,0 +1,21 @@
+Source: dayoos-files
+Section: utils
+Priority: optional
+Maintainer: Dayo OS Contributors <dayo-os@localhost>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.0
+
+Package: dayoos-files
+Architecture: all
+Depends: ${misc:Depends}, python3, python3:any, udisks2, parted, dosfstools, e2fsprogs, btrfs-progs, smartmontools, unzip, 7zip
+Description: Dayo OS Advanced File Management, Storage and Data Center (Phase 26)
+ Dayo File Manager and Storage Center over the real
+ filesystem: XDG places, recent files, freedesktop Trash,
+ safe previews, live search with opt-in metadata indexing,
+ real volumes/devices via statvfs/lsblk, storage analyzer
+ with SHA-256 duplicate detection, guarded cleanup preview,
+ safe archives, disk mount/eject via udisks with guarded
+ format/fsck plans, SMART health when supported, saved
+ network locations (credential-free), and Phase 6/19 backup
+ + Phase 21 cloud visibility. Dolphin remains the shipped
+ KDE file manager; Dayo complements it and shares its Trash.
