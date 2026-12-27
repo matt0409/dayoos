@@ -1,0 +1,7 @@
+dayoos-security (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Security Center (Phase 14): nftables firewall,
+    ClamAV scan/quarantine, Flatpak permissions, privacy controls,
+    account/integrity reporting, security logs and assessment.
+
+ -- DAYO OS Project <dayoos@example.com>  Sat, 27 Dec 2026 00:00:00 +0000

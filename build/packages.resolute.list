@@ -20,6 +20,14 @@ dayoos-devices
 dayoos-installer
 dayoos-updates
 dayoos-performance
+dayoos-security
+nftables
+clamav
+clamav-freshclam
+cryptsetup
+mokutil
+apparmor
+pulseaudio-utils
 power-profiles-daemon
 mesa-utils
 

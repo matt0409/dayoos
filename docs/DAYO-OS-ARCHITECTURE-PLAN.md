@@ -216,6 +216,18 @@ Sandbox baseline + honest limits in
 `docs/DAYO-OS-PHASE13-PERFORMANCE-AUDIT.md`; report:
 `docs/DAYO-OS-PHASE13-PERFORMANCE-REPORT.md`.
 
+**Phase 14 (user numbering) — Advanced Security, Firewall & Privacy Center.**
+Native `packages/dayoos-security`: nftables firewall (single
+manager, recorded rollback, lockout acknowledgement), ClamAV
+on-demand scan + quarantine (no real-time claims), Flatpak
+permission inventory/enforceable network revoke, hash-free
+account reporting, LUKS detection/guidance, Secure Boot/module
+signing/repo-trust integrity, listening-port/DNS visibility,
+redacted logs, Phase 11 security-update reuse, transparent
+assessment with no numeric score, deduped notifications, Phase 6
+security-config backup. ISO defaults via hook 98. Report:
+`docs/DAYO-OS-PHASE14-SECURITY-REPORT.md`.
+
 **Phase 10 — Linux Runtime.** DEB install via existing tools, Flatpak
 (Flathub remote + portals), AppImage support libraries (`libfuse`), runtime
 health view. *(Mostly package/config work on the shipped desktop.)*

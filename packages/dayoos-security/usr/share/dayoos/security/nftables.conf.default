@@ -1,0 +1,26 @@
+#!/usr/sbin/nft -f
+# Dayo OS default firewall ruleset (installed by hook 98; managed
+# afterwards by the Dayo Security Center). Sensible desktop
+# defaults: inbound closed except loopback and replies to your own
+# connections; outbound open. Add explicit allow rules (e.g. SSH on
+# port 22 from your LAN) in Security Center -> Firewall instead of
+# editing this file by hand, so changes stay recorded/reversible.
+flush ruleset
+
+table inet dayo_filter {
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iif "lo" accept
+        ct state established,related accept
+    }
+
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+    }
+
+    chain output {
+        type filter hook output priority 0; policy accept;
+        oif "lo" accept
+        ct state established,related accept
+    }
+}
