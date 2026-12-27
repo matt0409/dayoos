@@ -422,6 +422,66 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .preset-crystal { background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(53,216,255,.55) 52%,rgba(163,75,255,.45)); }
 .preset-retro-wave { background:linear-gradient(135deg,#2d1b4e,#a34bff 48%,#ff71ce 78%,#35d8ff); }
 
+/* Phase 3 — calendar popover, badges, search groups, dock variants, mission groups */
+.tray-btn { position:relative; }
+.tray-badge {
+  position:absolute; top:-3px; right:-3px; min-width:16px; height:16px; padding:0 4px; border-radius:999px;
+  background:var(--accent); color:#fff; font-size:10px; font-weight:700; line-height:16px; text-align:center;
+  box-shadow:0 2px 6px rgba(5,9,27,.35); display:none;
+}
+.tray-badge.show { display:block; }
+.notif-head-actions { display:inline-flex; gap:4px; align-items:center; }
+.notif-head-actions button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.ng-item.unread { border-left:3px solid var(--accent); cursor:pointer; }
+.ng-item.read { opacity:.72; }
+#calendar-pop { right:8px; bottom:calc(var(--tb-h) + 8px); width:330px; max-width:calc(100vw - 16px); padding:14px; }
+[data-taskbar-pos="left"] #calendar-pop { right:auto; left:calc(var(--tb-h) + 8px); bottom:8px; }
+[data-taskbar-pos="right"] #calendar-pop { bottom:8px; }
+.cal-pop-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; font-weight:600; font-size:14px; }
+.cal-pop-head button { width:32px; height:32px; border-radius:8px; font-size:18px; line-height:1; }
+.cal-pop-head button:hover { background:var(--hover); }
+.cal-pop-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; font-size:12px; }
+.cal-pop-grid .cal-dow { color:var(--text-dim); font-weight:600; padding:4px 0; }
+.cal-pop-grid .cal-cell { padding:7px 0; border-radius:8px; border:none; background:none; color:inherit; font:inherit; }
+.cal-pop-grid .cal-cell:hover { background:var(--hover); }
+.cal-pop-grid .cal-cell.other { opacity:.35; }
+.cal-pop-grid .cal-cell.today { background:var(--accent); color:#fff; font-weight:700; }
+.cal-pop-grid .cal-cell.has-events { box-shadow:inset 0 -3px 0 var(--accent-2); }
+.cal-pop-foot { display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:12px; color:var(--text-dim); }
+.cal-pop-foot button { color:var(--accent); font-weight:600; padding:4px 8px; border-radius:6px; }
+.cal-pop-foot button:hover { background:var(--hover); }
+.search-group { grid-column:1/-1; margin-bottom:6px; }
+.search-group-title { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-dim); margin:8px 2px 4px; }
+.search-item {
+  display:flex; align-items:center; gap:11px; width:100%; padding:7px 10px; border-radius:10px; text-align:left;
+  transition:background var(--motion-fast) var(--ease-out);
+}
+.search-item:hover, .search-item:focus-visible { background:var(--hover); }
+.search-item .si-ic { width:30px; height:30px; flex:none; }
+.search-item .si-ic svg { width:100%; height:100%; }
+.search-item .si-name { font-size:13px; font-weight:500; }
+.search-item .si-sub { font-size:11px; color:var(--text-dim); }
+.search-clear { font-size:11px; color:var(--accent); font-weight:600; }
+.set-group .shortcut-row { display:flex; align-items:center; gap:12px; padding:9px 2px; border-bottom:1px solid var(--border); }
+.shortcut-row:last-child { border-bottom:none; }
+.shortcut-row .sc-keys { flex:none; font-family:ui-monospace, "SF Mono", Menlo, monospace; font-size:12px; background:var(--input-bg); border:1px solid var(--border); border-radius:7px; padding:3px 8px; }
+.shortcut-row .sc-desc { flex:1; font-size:13px; }
+.shortcut-row select { background:var(--input-bg); border:1px solid var(--border); border-radius:8px; padding:6px 8px; color:var(--text); font-size:12px; }
+.mc-group { width:min(1180px, 100%); }
+.mc-group > h3 { font-size:13px; font-weight:600; color:rgba(255,255,255,.82); margin:4px 4px 10px; letter-spacing:.02em; }
+.mc-group > h3 span { color:rgba(255,255,255,.5); font-weight:500; }
+.mc-card:focus-visible { outline:2px solid var(--accent-2); outline-offset:3px; }
+.window.closing { animation:winOut .16s ease forwards !important; }
+@keyframes winOut { to { opacity:0; transform:scale(.96) translateY(6px); } }
+body.dock-align-left.dock-pos-bottom #dock { left:12px; right:auto; transform:none; }
+body.dock-align-right.dock-pos-bottom #dock { left:auto; right:12px; transform:none; }
+body.dock-pos-left.dock-align-left #dock, body.dock-pos-right.dock-align-left #dock { justify-content:flex-start; }
+body.dock-pos-left.dock-align-right #dock, body.dock-pos-right.dock-align-right #dock { justify-content:flex-end; }
+body.dock-spacing-compact #dock { gap:2px; }
+body.dock-spacing-airy #dock { gap:9px; }
+body.dock-material-solid #dock { background:var(--window-bg); }
+body.dock-material-minimal #dock { background:transparent; border-color:transparent; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; }
+
 /* Theme presets — token mappings only; components above consume tokens. */
 :root[data-preset="midnight-glass"] {
   --text:#f4f7ff; --text-dim:#a8b3c7; --text-faint:#74839f;
@@ -613,8 +673,14 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   </div>
 
   <div id="notif-panel" class="panel hidden">
-    <div class="notif-head">Notifications<button id="notif-clear">Clear all</button></div>
+    <div class="notif-head">Notifications<span class="notif-head-actions"><button id="notif-dnd" aria-pressed="false">Do Not Disturb</button><button id="notif-app-settings">App settings</button><button id="notif-clear">Clear all</button></span></div>
     <div id="notif-list"></div>
+  </div>
+
+  <div id="calendar-pop" class="panel hidden" aria-label="Calendar">
+    <div class="cal-pop-head"><button id="cal-pop-prev" aria-label="Previous month">‹</button><div id="cal-pop-title"></div><button id="cal-pop-next" aria-label="Next month">›</button></div>
+    <div id="cal-pop-grid" class="cal-pop-grid"></div>
+    <div class="cal-pop-foot"><button id="cal-pop-today">Today</button><span id="cal-pop-hint">Events open in Calendar</span></div>
   </div>
 
   <div id="context-menu" class="hidden"></div>

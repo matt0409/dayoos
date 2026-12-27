@@ -127,6 +127,13 @@ function expSync() {
   document.body.classList.toggle('dock-size-compact', settings.dockSize === 'compact');
   document.body.classList.toggle('dock-size-large', settings.dockSize === 'large');
   document.body.classList.toggle('dock-size-standard', !settings.dockSize || settings.dockSize === 'standard');
+  document.body.classList.toggle('dock-align-left', settings.dockAlign === 'left');
+  document.body.classList.toggle('dock-align-right', settings.dockAlign === 'right');
+  document.body.classList.toggle('dock-align-center', !settings.dockAlign || settings.dockAlign === 'center');
+  document.body.classList.toggle('dock-spacing-compact', settings.dockSpacing === 'compact');
+  document.body.classList.toggle('dock-spacing-airy', settings.dockSpacing === 'airy');
+  document.body.classList.toggle('dock-material-solid', settings.dockMaterial === 'solid');
+  document.body.classList.toggle('dock-material-minimal', settings.dockMaterial === 'minimal');
 }
 const _applyExp = applySettings;
 applySettings = function () { _applyExp(); expSync(); };
@@ -314,6 +321,7 @@ function toggleWidgets(force) {
 const expandedNotif = new Set();
 renderNotifs = function () {
   saveNotifications();
+  syncNotifDnd();
   const list = $('#notif-list');
   if (!notifications.length) { list.innerHTML = '<div class="notif-empty">No notifications</div>'; return; }
   const groups = new Map();
@@ -326,7 +334,7 @@ renderNotifs = function () {
       <header class="ng-head">
         <button class="ng-title" data-open-app="${esc(id)}" aria-label="Open ${esc(name)}">${appIcon(id)}<span>${esc(name)}</span><span class="ng-count">${items.length}</span></button>
         <button class="ng-clear" data-clear-group="${esc(id)}">Clear</button></header>
-      ${shown.map(n => `<div class="notif-item ng-item"><div><div class="n-title">${esc(n.title)}</div><div class="n-body">${esc(n.body)}</div>
+      ${shown.map(n => `<div class="notif-item ng-item ${n.read ? 'read' : 'unread'}" data-nid="${esc(n.id)}" title="Click to mark as read"><div><div class="n-title">${esc(n.title)}</div><div class="n-body">${esc(n.body)}</div>
         <div class="n-time">${new Date(n.time).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })}</div></div></div>`).join('')}
       ${items.length > 2 ? `<button class="ng-more" data-more="${esc(id)}">${open ? 'Show less' : 'Show ' + (items.length - 2) + ' more'}</button>` : ''}
     </section>`;
@@ -336,6 +344,10 @@ renderNotifs = function () {
     const id = b.dataset.clearGroup;
     notifications = notifications.filter(n => (n.appId || 'system') !== id);
     renderNotifs();
+  });
+  list.querySelectorAll('.ng-item').forEach(el => el.onclick = () => {
+    const n = notifications.find(x => x.id === el.dataset.nid);
+    if (n && !n.read) { n.read = true; saveNotifications(); renderNotifs(); }
   });
   list.querySelectorAll('[data-more]').forEach(b => b.onclick = () => {
     const id = b.dataset.more;
@@ -400,32 +412,51 @@ function mcPreview(w) {
   return stage;
 }
 renderMission = function () {
-  const wins = [...WM.wins.values()];
-  missionEl.innerHTML = `<div class="mc-title">${wins.length ? 'Open windows' : 'No open windows'}</div>
-    <div class="mc-grid">${wins.map(w => `<div class="mc-card ${w.id === WM.active ? 'active' : ''}" data-w="${w.id}" tabindex="0">
+  const wins = [...WM.wins.values()].filter(w => !w.closing);
+  const byDesk = new Map();
+  wins.forEach(w => {
+    const d = typeof deskOf === 'function' ? deskOf(w) : 0;
+    if (!byDesk.has(d)) byDesk.set(d, []);
+    byDesk.get(d).push(w);
+  });
+  const cardHtml = w => `<div class="mc-card ${w.id === WM.active ? 'active' : ''}" data-w="${w.id}" tabindex="0" aria-label="${esc(w.title)}${w.minimized ? ', minimized' : ''}">
       <button class="mc-close" data-close="${w.id}" aria-label="Close ${esc(w.title)}">${I.x}</button>
       <div class="mc-thumb" data-thumb="${w.id}"></div>
-      <div class="mc-name">${esc(w.title)}${w.minimized ? ' · minimized' : ''}${deskOf(w) !== curDesk ? ' · ' + esc(desks[deskOf(w)].name) : ''}</div></div>`).join('')}</div>`;
+      <div class="mc-name">${esc(w.title)}${w.minimized ? ' · minimized' : ''}</div></div>`;
+  missionEl.innerHTML = `<div class="mc-title">${wins.length ? 'Open windows' : 'No open windows'}</div>` +
+    (wins.length ? [...byDesk.entries()].sort((a, b) => a[0] - b[0]).map(([d, ws]) =>
+      `<section class="mc-group" aria-label="${esc(desks[d] ? desks[d].name : 'Desktop ' + (d + 1))}"><h3>${esc(desks[d] ? desks[d].name : 'Desktop ' + (d + 1))} <span>· ${ws.length} window${ws.length === 1 ? '' : 's'}</span></h3><div class="mc-grid">${ws.map(cardHtml).join('')}</div></section>`).join('')
+      : '<div class="mc-grid"></div>');
   wins.forEach(w => {
     const holder = missionEl.querySelector(`[data-thumb="${w.id}"]`);
     if (!holder) return;
     if (w.minimized) { holder.innerHTML = appIcon(w.appId); }
     else holder.appendChild(mcPreview(w));
   });
-  missionEl.querySelectorAll('.mc-card').forEach(card => {
+  const cards = [...missionEl.querySelectorAll('.mc-card')];
+  cards.forEach(card => {
     card.onclick = e => {
       if (e.target.closest('[data-close]')) return;
       const w = WM.wins.get(card.dataset.w);
-      if (w && deskOf(w) !== curDesk) switchDesk(deskOf(w));
+      if (w && typeof deskOf === 'function' && deskOf(w) !== curDesk) switchDesk(deskOf(w));
       WM.focus(card.dataset.w); closeMission();
     };
-    card.onkeydown = e => { if (e.key === 'Enter') card.click(); };
+    card.onkeydown = e => {
+      const idx = cards.indexOf(card);
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); cards[(idx + 1) % cards.length]?.focus(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); cards[(idx - 1 + cards.length) % cards.length]?.focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); cards[0]?.focus(); }
+      else if (e.key === 'End') { e.preventDefault(); cards[cards.length - 1]?.focus(); }
+    };
   });
   missionEl.querySelectorAll('[data-close]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     WM.close(b.dataset.close);
     setTimeout(() => { if (WM.wins.size) renderMission(); else closeMission(); }, 170);
   });
+  const activeCard = missionEl.querySelector('.mc-card.active') || cards[0];
+  if (activeCard) setTimeout(() => activeCard.focus({ preventScroll: true }), 30);
 };
 
 // ---------- Control Center tiles ----------
@@ -450,8 +481,8 @@ renderQuickSettings = function () {
 // ---------- Keyboard ----------
 document.addEventListener('keydown', e => {
   if ($('#desktop').classList.contains('hidden')) return;
-  if (e.key === 'F4') { e.preventDefault(); lpEl.classList.contains('open') ? closeLaunchpad() : openLaunchpad(); return; }
-  if (e.ctrlKey && e.altKey && (e.key === 'w' || e.key === 'W')) { e.preventDefault(); toggleWidgets(); return; }
+  if (settings.shortcutsEnabled !== 'off' && matchesCombo(e, settings.launchpadKey || 'f4')) { e.preventDefault(); lpEl.classList.contains('open') ? closeLaunchpad() : openLaunchpad(); return; }
+  if (settings.shortcutsEnabled !== 'off' && matchesCombo(e, settings.widgetsKey || 'ctrl+alt+w')) { e.preventDefault(); toggleWidgets(); return; }
   if (e.key === 'Escape') {
     if (lpEl.classList.contains('open')) { e.preventDefault(); if (lpFolderOpen) closeFolderPop(); else closeLaunchpad(); return; }
     if (!widgetsEl.classList.contains('hidden')) { toggleWidgets(false); return; }

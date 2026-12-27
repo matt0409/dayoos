@@ -422,6 +422,66 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .preset-crystal { background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(53,216,255,.55) 52%,rgba(163,75,255,.45)); }
 .preset-retro-wave { background:linear-gradient(135deg,#2d1b4e,#a34bff 48%,#ff71ce 78%,#35d8ff); }
 
+/* Phase 3 — calendar popover, badges, search groups, dock variants, mission groups */
+.tray-btn { position:relative; }
+.tray-badge {
+  position:absolute; top:-3px; right:-3px; min-width:16px; height:16px; padding:0 4px; border-radius:999px;
+  background:var(--accent); color:#fff; font-size:10px; font-weight:700; line-height:16px; text-align:center;
+  box-shadow:0 2px 6px rgba(5,9,27,.35); display:none;
+}
+.tray-badge.show { display:block; }
+.notif-head-actions { display:inline-flex; gap:4px; align-items:center; }
+.notif-head-actions button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.ng-item.unread { border-left:3px solid var(--accent); cursor:pointer; }
+.ng-item.read { opacity:.72; }
+#calendar-pop { right:8px; bottom:calc(var(--tb-h) + 8px); width:330px; max-width:calc(100vw - 16px); padding:14px; }
+[data-taskbar-pos="left"] #calendar-pop { right:auto; left:calc(var(--tb-h) + 8px); bottom:8px; }
+[data-taskbar-pos="right"] #calendar-pop { bottom:8px; }
+.cal-pop-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; font-weight:600; font-size:14px; }
+.cal-pop-head button { width:32px; height:32px; border-radius:8px; font-size:18px; line-height:1; }
+.cal-pop-head button:hover { background:var(--hover); }
+.cal-pop-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; font-size:12px; }
+.cal-pop-grid .cal-dow { color:var(--text-dim); font-weight:600; padding:4px 0; }
+.cal-pop-grid .cal-cell { padding:7px 0; border-radius:8px; border:none; background:none; color:inherit; font:inherit; }
+.cal-pop-grid .cal-cell:hover { background:var(--hover); }
+.cal-pop-grid .cal-cell.other { opacity:.35; }
+.cal-pop-grid .cal-cell.today { background:var(--accent); color:#fff; font-weight:700; }
+.cal-pop-grid .cal-cell.has-events { box-shadow:inset 0 -3px 0 var(--accent-2); }
+.cal-pop-foot { display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:12px; color:var(--text-dim); }
+.cal-pop-foot button { color:var(--accent); font-weight:600; padding:4px 8px; border-radius:6px; }
+.cal-pop-foot button:hover { background:var(--hover); }
+.search-group { grid-column:1/-1; margin-bottom:6px; }
+.search-group-title { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-dim); margin:8px 2px 4px; }
+.search-item {
+  display:flex; align-items:center; gap:11px; width:100%; padding:7px 10px; border-radius:10px; text-align:left;
+  transition:background var(--motion-fast) var(--ease-out);
+}
+.search-item:hover, .search-item:focus-visible { background:var(--hover); }
+.search-item .si-ic { width:30px; height:30px; flex:none; }
+.search-item .si-ic svg { width:100%; height:100%; }
+.search-item .si-name { font-size:13px; font-weight:500; }
+.search-item .si-sub { font-size:11px; color:var(--text-dim); }
+.search-clear { font-size:11px; color:var(--accent); font-weight:600; }
+.set-group .shortcut-row { display:flex; align-items:center; gap:12px; padding:9px 2px; border-bottom:1px solid var(--border); }
+.shortcut-row:last-child { border-bottom:none; }
+.shortcut-row .sc-keys { flex:none; font-family:ui-monospace, "SF Mono", Menlo, monospace; font-size:12px; background:var(--input-bg); border:1px solid var(--border); border-radius:7px; padding:3px 8px; }
+.shortcut-row .sc-desc { flex:1; font-size:13px; }
+.shortcut-row select { background:var(--input-bg); border:1px solid var(--border); border-radius:8px; padding:6px 8px; color:var(--text); font-size:12px; }
+.mc-group { width:min(1180px, 100%); }
+.mc-group > h3 { font-size:13px; font-weight:600; color:rgba(255,255,255,.82); margin:4px 4px 10px; letter-spacing:.02em; }
+.mc-group > h3 span { color:rgba(255,255,255,.5); font-weight:500; }
+.mc-card:focus-visible { outline:2px solid var(--accent-2); outline-offset:3px; }
+.window.closing { animation:winOut .16s ease forwards !important; }
+@keyframes winOut { to { opacity:0; transform:scale(.96) translateY(6px); } }
+body.dock-align-left.dock-pos-bottom #dock { left:12px; right:auto; transform:none; }
+body.dock-align-right.dock-pos-bottom #dock { left:auto; right:12px; transform:none; }
+body.dock-pos-left.dock-align-left #dock, body.dock-pos-right.dock-align-left #dock { justify-content:flex-start; }
+body.dock-pos-left.dock-align-right #dock, body.dock-pos-right.dock-align-right #dock { justify-content:flex-end; }
+body.dock-spacing-compact #dock { gap:2px; }
+body.dock-spacing-airy #dock { gap:9px; }
+body.dock-material-solid #dock { background:var(--window-bg); }
+body.dock-material-minimal #dock { background:transparent; border-color:transparent; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; }
+
 /* Theme presets — token mappings only; components above consume tokens. */
 :root[data-preset="midnight-glass"] {
   --text:#f4f7ff; --text-dim:#a8b3c7; --text-faint:#74839f;
@@ -613,8 +673,14 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   </div>
 
   <div id="notif-panel" class="panel hidden">
-    <div class="notif-head">Notifications<button id="notif-clear">Clear all</button></div>
+    <div class="notif-head">Notifications<span class="notif-head-actions"><button id="notif-dnd" aria-pressed="false">Do Not Disturb</button><button id="notif-app-settings">App settings</button><button id="notif-clear">Clear all</button></span></div>
     <div id="notif-list"></div>
+  </div>
+
+  <div id="calendar-pop" class="panel hidden" aria-label="Calendar">
+    <div class="cal-pop-head"><button id="cal-pop-prev" aria-label="Previous month">‹</button><div id="cal-pop-title"></div><button id="cal-pop-next" aria-label="Next month">›</button></div>
+    <div id="cal-pop-grid" class="cal-pop-grid"></div>
+    <div class="cal-pop-foot"><button id="cal-pop-today">Today</button><span id="cal-pop-hint">Events open in Calendar</span></div>
   </div>
 
   <div id="context-menu" class="hidden"></div>
@@ -938,6 +1004,7 @@ function saveJSON(k, v) { store.set(k, JSON.stringify(v)); }
 // ---------- Icons ----------
 const I = {
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  keyboard:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></svg>',
   wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>',
   wifiOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 9a15 15 0 0 1 6-3.4M21.5 9a15 15 0 0 0-6.4-3.2M5.5 12.5a10 10 0 0 1 3.2-2M18.5 12.5a10 10 0 0 0-3.4-2"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/><path d="M3 3l18 18"/></svg>',
   bluetooth:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8l10 8-5 4V4l5 4L7 16"/></svg>',
@@ -1249,22 +1316,49 @@ const AudioBus = {
 let notifications = (loadJSON('dayo_notifications', []) || [])
   .filter(n => n && typeof n.title === 'string' && typeof n.body === 'string')
   .slice(0, 30);
-function saveNotifications() { saveJSON('dayo_notifications', notifications.slice(0, 30)); }
+function saveNotifications() { saveJSON('dayo_notifications', notifications.slice(0, 30)); updateTrayBadge(); }
+function updateTrayBadge() {
+  const badge = $('#tray-badge');
+  if (!badge) return;
+  const unread = notifications.filter(n => !n.read).length;
+  badge.textContent = unread > 9 ? '9+' : String(unread);
+  badge.classList.toggle('show', unread > 0);
+}
+function syncNotifDnd() {
+  const btn = $('#notif-dnd');
+  if (btn) { btn.textContent = settings.focus ? 'Do Not Disturb on' : 'Do Not Disturb'; btn.setAttribute('aria-pressed', settings.focus ? 'true' : 'false'); }
+}
 function notify(title, body, appId) {
   const n = { id: uid(), title, body, appId: appId || 'settings', time: Date.now() };
   notifications.unshift(n);
   notifications = notifications.slice(0, 30);
   saveNotifications();
   renderNotifs();
+  // Focus assist doubles as Do Not Disturb: history is kept, the toast is not shown.
+  if (settings.focus) return;
   const toast = document.createElement('div');
   toast.className = 'toast';
   toast.innerHTML = `<span class="t-ic">${appIcon(n.appId)}</span><div><div class="t-title">${esc(title)}</div><div class="t-body">${esc(body)}</div></div>`;
   toast.onclick = () => { openApp(n.appId); dismiss(); };
   $('#toasts').appendChild(toast);
+  if (settings.notifSound === true || settings.notifSound === 'on' || settings.notifSound === 'true') {
+    try {
+      const ctx = AudioBus.ensure();
+      if (ctx) {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+        osc.connect(gain); gain.connect(AudioBus.gain); osc.start(); osc.stop(ctx.currentTime + 0.2);
+      }
+    } catch (e) { /* sound is optional */ }
+  }
   const dismiss = () => { toast.classList.add('out'); setTimeout(() => toast.remove(), 320); };
   setTimeout(dismiss, 5200);
 }
 function renderNotifs() {
+  syncNotifDnd();
   const list = $('#notif-list');
   if (!notifications.length) { list.innerHTML = '<div class="notif-empty">No notifications</div>'; return; }
   list.innerHTML = notifications.map(n => `
@@ -1318,11 +1412,21 @@ const WM = {
     const id = uid();
     const el = document.createElement('div');
     el.className = 'window'; el.dataset.id = id;
-    const w = Math.min(opts.width || app.width, innerWidth - 24);
-    const h = Math.min(opts.height || app.height, innerHeight - 70);
+    let w = Math.min(opts.width || app.width, innerWidth - 24);
+    let h = Math.min(opts.height || app.height, innerHeight - 70);
     const off = (this.cascade++ % 7) * 30;
-    let x = clamp((innerWidth - w) / 2 + off - 50, 6, innerWidth - w - 6);
-    let y = clamp((innerHeight - h) / 2 + off - 50, 6, innerHeight - h - 6);
+    let x = clamp((innerWidth - w) / 2 + off - 50, 6, Math.max(6, innerWidth - w - 6));
+    let y = clamp((innerHeight - h) / 2 + off - 50, 6, Math.max(6, innerHeight - h - 6));
+    // Restore the last free-floating geometry for this app, clamped to the visible desktop.
+    if (opts.x == null && opts.y == null && !opts.width && !opts.height) {
+      const saved = (loadJSON('dayo_wingeom', {}) || {})[appId];
+      if (saved && isFinite(saved.w) && isFinite(saved.h)) {
+        w = clamp(saved.w, Math.min(300, innerWidth - 12), innerWidth - 12);
+        h = clamp(saved.h, Math.min(190, innerHeight - 60), innerHeight - 60);
+        x = clamp(saved.x || 6, 6, Math.max(6, innerWidth - w - 6));
+        y = clamp(saved.y || 6, 6, Math.max(6, innerHeight - h - 6));
+      }
+    }
     if (opts.x != null) x = opts.x; if (opts.y != null) y = opts.y;
     el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${++this.z};`;
     el.innerHTML = `
@@ -1386,8 +1490,17 @@ const WM = {
   close(id) {
     const win = this.wins.get(id); if (!win) return;
     if (win.data.onClose) win.data.onClose();
-    win.el.remove();
+    // Remember free-floating geometry per app (not maximized/snapped states).
+    if (!win.maximized && !win.snapped) {
+      const geom = loadJSON('dayo_wingeom', {}) || {};
+      geom[win.appId] = { x: win.el.offsetLeft, y: win.el.offsetTop, w: win.el.offsetWidth, h: win.el.offsetHeight };
+      saveJSON('dayo_wingeom', geom);
+    }
     this.wins.delete(id);
+    const instant = typeof motionReduced === 'function' && motionReduced();
+    win.closing = true;
+    if (instant) win.el.remove();
+    else { win.el.classList.add('closing'); setTimeout(() => win.el.remove(), 170); }
     if (this.active === id) {
       const rest = [...this.wins.values()].filter(w => !w.minimized);
       this.active = rest.length ? rest[rest.length-1].id : null;
@@ -1434,6 +1547,7 @@ const WM = {
     const x0 = settings.taskbarPos === 'left' ? tbH : 0;
     if (side === 'left') el.style.cssText = `left:${x0}px;top:0;width:${availW/2}px;height:${availH}px;z-index:${el.style.zIndex};`;
     if (side === 'right') el.style.cssText = `left:${x0 + availW/2}px;top:0;width:${availW/2}px;height:${availH}px;z-index:${el.style.zIndex};`;
+    if (side === 'bottom') el.style.cssText = `left:${x0}px;top:${availH/2}px;width:${availW}px;height:${availH/2}px;z-index:${el.style.zIndex};`;
     if (side === 'top') { this.toggleMax(id); return; }
     el.classList.remove('maximized');
     win.snapped = side;
@@ -1463,7 +1577,9 @@ const WM = {
       }
       if (!dragging) return;
       let nx = rect.x + dx, ny = rect.y + dy;
-      ny = Math.max(0, ny);
+      // Keep at least part of the title bar reachable on every edge.
+      nx = clamp(nx, -(rect.w - 90), innerWidth - 70);
+      ny = clamp(ny, 0, innerHeight - 56);
       el.style.left = nx + 'px'; el.style.top = ny + 'px';
       // snap detection
       snapSide = null;
@@ -1474,11 +1590,13 @@ const WM = {
       if (ev.clientY <= 2) snapSide = 'top';
       else if (ev.clientX <= x0 + 2) snapSide = 'left';
       else if (ev.clientX >= x0 + availW - 2) snapSide = 'right';
+      else if (ev.clientY >= innerHeight - (settings.taskbarPos === 'bottom' ? tbH : 0) - 2) snapSide = 'bottom';
       if (snapSide) {
         preview.classList.remove('hidden');
         if (snapSide === 'top') preview.style.cssText = `left:${x0}px;top:0;width:${availW}px;height:${availH}px;`;
         if (snapSide === 'left') preview.style.cssText = `left:${x0}px;top:0;width:${availW/2}px;height:${availH}px;`;
         if (snapSide === 'right') preview.style.cssText = `left:${x0 + availW/2}px;top:0;width:${availW/2}px;height:${availH}px;`;
+        if (snapSide === 'bottom') preview.style.cssText = `left:${x0}px;top:${availH/2}px;width:${availW}px;height:${availH/2}px;`;
       } else preview.classList.add('hidden');
     };
     const onUp = () => {
@@ -1537,10 +1655,16 @@ const WM = {
         const w = this.wins.get(winId);
         if (w.minimized || this.active !== winId) this.focus(winId); else this.minimize(winId);
       } else {
-        const w = running.get(b.dataset.app);
-        if (!w) openApp(b.dataset.app);
-        else if (w.minimized || this.active !== w.id) this.focus(w.id);
-        else this.minimize(w.id);
+        // Pinned apps group their windows: click focuses the app, and clicking
+        // while one of its windows is active cycles to the next window.
+        const appWins = [...this.wins.values()].filter(x => x.appId === b.dataset.app);
+        if (!appWins.length) openApp(b.dataset.app);
+        else {
+          const curIdx = appWins.findIndex(x => x.id === this.active && !x.minimized);
+          if (curIdx >= 0 && appWins.length > 1) this.focus(appWins[(curIdx + 1) % appWins.length].id);
+          else if (curIdx >= 0) this.minimize(appWins[curIdx].id);
+          else this.focus((appWins.filter(x => !x.minimized).pop() || appWins[appWins.length - 1]).id);
+        }
       }
     });
   },
@@ -1549,55 +1673,147 @@ const WM = {
 };
 
 // ---------- Panels ----------
-const panels = ['start-menu','quick-settings','notif-panel'];
+const panels = ['start-menu','quick-settings','notif-panel','calendar-pop'];
 function closePanels(except) { panels.forEach(p => { if (p !== except) $('#' + p).classList.add('hidden'); }); $('#start-power-menu').classList.add('hidden'); hideContextMenu(); }
 function togglePanel(id) {
   const el = $('#' + id);
   const willShow = el.classList.contains('hidden');
   closePanels(id);
   el.classList.toggle('hidden', !willShow);
-  if (willShow && id === 'start-menu') { renderStartMenu(); setTimeout(() => $('#start-search').focus(), 30); }
+  if (willShow && id === 'start-menu') { startAllApps = false; const ab = $('#start-all'); if (ab) ab.textContent = 'All apps ›'; renderStartMenu(); setTimeout(() => $('#start-search').focus(), 30); }
   if (willShow && id === 'quick-settings') renderQuickSettings();
   if (willShow && id === 'notif-panel') renderNotifs();
+  if (willShow && id === 'calendar-pop') renderCalendarPop();
 }
 document.addEventListener('mousedown', e => {
   if (!e.target.closest('#start-menu,#start-btn,#start-power-menu,[data-start],[data-mb="start"]')) $('#start-menu').classList.add('hidden');
   if (!e.target.closest('#quick-settings,#tray-icons,#clock-btn,[data-mb="qs"]')) $('#quick-settings').classList.add('hidden');
   if (!e.target.closest('#notif-panel,#clock-btn,[data-mb="notif"]')) $('#notif-panel').classList.add('hidden');
+  if (!e.target.closest('#calendar-pop,#clock-btn')) $('#calendar-pop').classList.add('hidden');
   if (!e.target.closest('#context-menu')) hideContextMenu();
   if (!e.target.closest('#start-power-menu,#start-power')) $('#start-power-menu').classList.add('hidden');
 });
 
 // ---------- Start menu ----------
+const APP_INFO = {
+  files:{ d:'Organize folders and files', c:'Productivity' }, write:{ d:'Write and edit documents', c:'Productivity' },
+  tables:{ d:'Spreadsheets and CSV files', c:'Productivity' }, slides:{ d:'Build presentations', c:'Productivity' },
+  notes:{ d:'Quick notes', c:'Productivity' }, mail:{ d:'Local mail demo', c:'Productivity' },
+  calendar:{ d:'Events and schedule', c:'Productivity' }, music:{ d:'Built-in synth music player', c:'Media' },
+  photos:{ d:'Pictures library', c:'Media' }, paint:{ d:'Draw on a canvas', c:'Media' },
+  browser:{ d:'Dayo internal web pages', c:'Web' }, store:{ d:'Featured Dayo apps', c:'Web' },
+  appcenter:{ d:'Web apps and packages', c:'Web' }, calculator:{ d:'Calculator', c:'Utilities' },
+  clock:{ d:'Clock, timer and stopwatch', c:'Utilities' }, terminal:{ d:'Simulated Dayo shell', c:'System' },
+  settings:{ d:'Personalization and system settings', c:'System' }, security:{ d:'Account, sessions and permissions', c:'System' },
+  runtime:{ d:'Package runtimes', c:'System' }, monitor:{ d:'Performance and app health', c:'System' },
+  diagnostics:{ d:'System checks and error log', c:'System' },
+};
+const SEARCH_SETTINGS_PAGES = [
+  { name: 'Personalization', page: 'personalization', sub: 'Themes, wallpaper, dock and taskbar' },
+  { name: 'System settings', page: 'system', sub: 'About, storage and reset' },
+  { name: 'Apps settings', page: 'apps', sub: 'Installed applications' },
+  { name: 'Backup & Recovery settings', page: 'backup', sub: 'Backups and restore' },
+  { name: 'Updates settings', page: 'updates', sub: 'Signed Dayo OS updates' },
+  { name: 'Keyboard shortcuts', page: 'shortcuts', sub: 'View and customize shortcuts' },
+];
+let startAllApps = false;
+function rememberSearch(q) {
+  const text = String(q || '').trim().slice(0, 40);
+  if (!text) return;
+  const list = (loadJSON('dayo_searches', []) || []).filter(s => s.toLowerCase() !== text.toLowerCase());
+  list.unshift(text);
+  saveJSON('dayo_searches', list.slice(0, 8));
+}
+function searchVirtualFiles(q, out, path = []) {
+  if (out.length >= 6) return;
+  const node = fsNode(path);
+  if (!node || node.type !== 'folder') return;
+  for (const [name, child] of Object.entries(node.children || {})) {
+    if (out.length >= 6) return;
+    if (!path.length && name === 'Recycle Bin') continue;
+    if (name.toLowerCase().includes(q)) out.push({ name, path: [...path, name], type: child.type, ext: child.ext || '' });
+    if (child.type === 'folder') searchVirtualFiles(q, out, [...path, name]);
+  }
+}
+function fileSearchIcon(f) {
+  if (f.type === 'folder') return 'files';
+  if (f.ext === 'csv') return 'tables';
+  if (f.ext === 'slides') return 'slides';
+  if (['svg','png','jpg','jpeg','gif','webp'].includes(f.ext)) return 'photos';
+  return 'write';
+}
 function renderStartMenu() {
   const q = ($('#start-search').value || '').toLowerCase().trim();
   const grid = $('#start-pinned');
   const title = $('#start-section-title');
   const recTitle = $('#start-rec-title');
   const rec = $('#start-recommended');
+  const closeStart = () => $('#start-menu').classList.add('hidden');
   if (q) {
-    title.textContent = 'Apps';
+    title.textContent = 'Search';
     recTitle.style.display = 'none'; rec.style.display = 'none';
-    const matches = Object.values(APPS).filter(a => a.name.toLowerCase().includes(q));
-    grid.innerHTML = matches.length ? matches.map(a =>
-      `<button class="start-item" data-app="${a.id}"><span class="si-ic">${appIcon(a.id)}</span><span class="si-name">${esc(a.name)}</span></button>`).join('')
-      : '<div class="notif-empty" style="grid-column:1/-1">No apps found</div>';
-  } else {
-    title.textContent = 'Pinned';
-    recTitle.style.display = ''; rec.style.display = '';
-    grid.innerHTML = PINNED.filter(id => APPS[id]).map(id =>
-      `<button class="start-item" data-app="${id}"><span class="si-ic">${appIcon(id)}</span><span class="si-name">${esc(APPS[id].name)}</span></button>`).join('');
-    rec.innerHTML = recentFiles.length ? recentFiles.map((r, i) =>
-      `<button class="rec-item" data-i="${i}"><span class="rec-ic">${appIcon(r.appId)}</span><div><div class="rec-name">${esc(r.name)}</div><div class="rec-sub">${esc(APPS[r.appId]?.name || '')} · ${new Date(r.time).toLocaleDateString()}</div></div></button>`).join('')
-      : `<button class="rec-item" data-app="write"><span class="rec-ic">${appIcon('write')}</span><div><div class="rec-name">Welcome to Dayo OS.txt</div><div class="rec-sub">Write · Documents</div></div></button>`;
-    rec.querySelectorAll('.rec-item').forEach(b => b.onclick = () => {
-      const i = b.dataset.i;
-      if (i != null && recentFiles[+i]) { const r = recentFiles[+i]; openApp(r.appId, r.opts); }
-      else openApp('write', { file: { path: ['Documents','Welcome to Dayo OS.txt'] } });
-      $('#start-menu').classList.add('hidden');
+    const groups = [];
+    const apps = Object.values(APPS)
+      .filter(a => { const info = APP_INFO[a.id] || {}; return (a.name + ' ' + (info.d || '') + ' ' + (info.c || '') + ' ' + a.id).toLowerCase().includes(q); })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (apps.length) groups.push({ title: 'Apps', items: apps.map(a => ({ icon: a.id, name: a.name, sub: (APP_INFO[a.id] || {}).d || '', act: () => openApp(a.id) })) });
+    const files = [];
+    searchVirtualFiles(q, files);
+    if (files.length) groups.push({ title: 'Files', items: files.map(f => ({ icon: fileSearchIcon(f), name: f.name, sub: f.path.slice(0, -1).join(' / ') || 'Home', act: () => { if (f.type === 'folder') openApp('files', { path: f.path }); else openFileAt(f.path); } })) });
+    const notes = (loadJSON('dayo_notes', []) || []).filter(n => ((n.title || '') + ' ' + (n.body || '')).toLowerCase().includes(q)).slice(0, 4);
+    if (notes.length) groups.push({ title: 'Notes', items: notes.map(n => ({ icon: 'notes', name: n.title || 'Untitled note', sub: 'Note · ' + new Date(n.updated || Date.now()).toLocaleDateString(), act: () => openApp('notes') })) });
+    const pages = SEARCH_SETTINGS_PAGES.filter(p => (p.name + ' ' + p.sub).toLowerCase().includes(q));
+    if (pages.length) groups.push({ title: 'Settings', items: pages.map(p => ({ icon: 'settings', name: p.name, sub: p.sub, act: () => openApp('settings', { page: p.page }) })) });
+    const shortcuts = DESKTOP_ICONS.filter(d => d.label.toLowerCase().includes(q));
+    if (shortcuts.length) groups.push({ title: 'Desktop shortcuts', items: shortcuts.map(d => ({ icon: d.icon, name: d.label, sub: 'Desktop shortcut', act: () => d.action() })) });
+    const recent = recentFiles.filter(r => r.name.toLowerCase().includes(q)).slice(0, 4);
+    if (recent.length) groups.push({ title: 'Recent', items: recent.map(r => ({ icon: r.appId, name: r.name, sub: APPS[r.appId]?.name || '', act: () => openApp(r.appId, r.opts) })) });
+    grid.innerHTML = groups.length
+      ? groups.map((g, gi) => `<div class="search-group"><div class="search-group-title">${esc(g.title)}</div>${g.items.map((it, ii) => `<button class="search-item" data-g="${gi}" data-i="${ii}"><span class="si-ic">${appIcon(it.icon)}</span><span><div class="si-name">${esc(it.name)}</div>${it.sub ? `<div class="si-sub">${esc(it.sub)}</div>` : ''}</span></button>`).join('')}</div>`).join('')
+      : `<div class="notif-empty" style="grid-column:1/-1">No results for “${esc(q)}”</div>`;
+    grid.querySelectorAll('.search-item').forEach(b => b.onclick = () => {
+      rememberSearch(q);
+      const it = groups[+b.dataset.g]?.items[+b.dataset.i];
+      closeStart();
+      if (it) it.act();
     });
+    return;
   }
-  grid.querySelectorAll('.start-item').forEach(b => b.onclick = () => { openApp(b.dataset.app); $('#start-menu').classList.add('hidden'); });
+  if (startAllApps) {
+    title.textContent = 'All apps';
+    recTitle.style.display = 'none'; rec.style.display = 'none';
+    const byCat = new Map();
+    Object.values(APPS).sort((a, b) => a.name.localeCompare(b.name)).forEach(a => {
+      const cat = (APP_INFO[a.id] || {}).c || 'Apps';
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(a);
+    });
+    grid.innerHTML = [...byCat.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cat, list]) =>
+      `<div class="search-group"><div class="search-group-title">${esc(cat)}</div>${list.map(a => `<button class="search-item" data-app="${a.id}"><span class="si-ic">${appIcon(a.id)}</span><span><div class="si-name">${esc(a.name)}</div><div class="si-sub">${esc((APP_INFO[a.id] || {}).d || '')}</div></span></button>`).join('')}</div>`).join('');
+    grid.querySelectorAll('.search-item').forEach(b => b.onclick = () => { openApp(b.dataset.app); closeStart(); });
+    return;
+  }
+  title.textContent = 'Pinned';
+  recTitle.style.display = ''; rec.style.display = '';
+  const searches = loadJSON('dayo_searches', []) || [];
+  const recentSearchHtml = searches.length
+    ? `<div class="search-group"><div class="search-group-title">Recent searches <button class="search-clear" data-clear-searches>Clear</button></div>${searches.map(s => `<button class="search-item" data-search="${esc(s)}"><span class="si-ic">${I.search}</span><span class="si-name">${esc(s)}</span></button>`).join('')}</div>`
+    : '';
+  grid.innerHTML = recentSearchHtml + PINNED.filter(id => APPS[id]).map(id =>
+    `<button class="start-item" data-app="${id}"><span class="si-ic">${appIcon(id)}</span><span class="si-name">${esc(APPS[id].name)}</span></button>`).join('');
+  grid.querySelectorAll('[data-search]').forEach(b => b.onclick = () => { $('#start-search').value = b.dataset.search; renderStartMenu(); $('#start-search').focus(); });
+  const clearBtn = grid.querySelector('[data-clear-searches]');
+  if (clearBtn) clearBtn.onclick = e => { e.stopPropagation(); saveJSON('dayo_searches', []); renderStartMenu(); };
+  rec.innerHTML = recentFiles.length ? recentFiles.map((r, i) =>
+    `<button class="rec-item" data-i="${i}"><span class="rec-ic">${appIcon(r.appId)}</span><div><div class="rec-name">${esc(r.name)}</div><div class="rec-sub">${esc(APPS[r.appId]?.name || '')} · ${new Date(r.time).toLocaleDateString()}</div></div></button>`).join('')
+    : `<button class="rec-item" data-app="write"><span class="rec-ic">${appIcon('write')}</span><div><div class="rec-name">Welcome to Dayo OS.txt</div><div class="rec-sub">Write · Documents</div></div></button>`;
+  rec.querySelectorAll('.rec-item').forEach(b => b.onclick = () => {
+    const i = b.dataset.i;
+    if (i != null && recentFiles[+i]) { const r = recentFiles[+i]; openApp(r.appId, r.opts); }
+    else openApp('write', { file: { path: ['Documents','Welcome to Dayo OS.txt'] } });
+    closeStart();
+  });
+  grid.querySelectorAll('.start-item').forEach(b => b.onclick = () => { openApp(b.dataset.app); closeStart(); });
 }
 
 // ---------- Quick settings ----------
@@ -1635,12 +1851,13 @@ function renderTray() {
     <button class="tray-btn ${settings.wifi ? '' : 'off'}" title="Wi-Fi">${settings.wifi ? I.wifi : I.wifiOff}</button>
     <button class="tray-btn ${settings.bluetooth ? '' : 'off'}" title="Bluetooth">${I.bluetooth}</button>
     <button class="tray-btn ${settings.volume === 0 ? 'off' : ''}" title="Volume">${settings.volume === 0 ? I.volumeX : I.volume}</button>
-    <button class="tray-btn" title="Notifications">${I.bell}</button>`;
+    <button class="tray-btn" title="Notifications" aria-label="Notifications">${I.bell}<span class="tray-badge" id="tray-badge"></span></button>`;
   const [wifiBtn, btBtn, volBtn, bellBtn] = el.querySelectorAll('.tray-btn');
   wifiBtn.onclick = e => { e.stopPropagation(); settings.wifi = !settings.wifi; applySettings(); renderTray(); notify('Wi-Fi', settings.wifi ? 'Connected to DayoNet' : 'Wi-Fi turned off', 'settings'); };
   btBtn.onclick = e => { e.stopPropagation(); settings.bluetooth = !settings.bluetooth; applySettings(); renderTray(); };
   volBtn.onclick = e => { e.stopPropagation(); togglePanel('quick-settings'); };
   bellBtn.onclick = e => { e.stopPropagation(); togglePanel('notif-panel'); };
+  updateTrayBadge();
 }
 let _batteryBound = false;
 function updateBatteryStatus() {
@@ -1687,7 +1904,10 @@ function renderDesktopIcons() {
     const pos = iconPos[ic.id] || { x: 12, y: 12 + i * 104 };
     el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
     el.innerHTML = `<span class="dicon-ic">${appIcon(ic.icon)}</span><span class="dicon-label">${esc(ic.label)}</span>`;
-    el.addEventListener('click', () => { $$('.dicon').forEach(d => d.classList.remove('selected')); el.classList.add('selected'); });
+    el.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey) el.classList.toggle('selected');
+      else { $$('.dicon').forEach(d => d.classList.remove('selected')); el.classList.add('selected'); }
+    });
     el.addEventListener('dblclick', () => ic.action());
     el.addEventListener('contextmenu', e => {
       e.preventDefault(); e.stopPropagation();
@@ -1698,21 +1918,26 @@ function renderDesktopIcons() {
         { label:'About Dayo OS', icon:I.about, action:() => openApp('settings', { page:'system' }) },
       ]);
     });
-    // drag
+    // drag (moves the whole selection together when several icons are selected)
     el.addEventListener('mousedown', e => {
       if (e.button !== 0) return;
-      const sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop;
+      const group = el.classList.contains('selected') && $$('.dicon.selected').length ? $$('.dicon.selected') : [el];
+      const starts = group.map(g => ({ el: g, id: g.dataset.id, x: g.offsetLeft, y: g.offsetTop }));
+      const sx = e.clientX, sy = e.clientY;
       let moved = false;
       const onMove = ev => {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 4) moved = true;
         if (!moved) return;
-        el.style.left = clamp(ox + ev.clientX - sx, 0, innerWidth - 92) + 'px';
-        el.style.top = clamp(oy + ev.clientY - sy, 0, innerHeight - 130) + 'px';
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        starts.forEach(s => {
+          s.el.style.left = clamp(s.x + dx, 0, innerWidth - 92) + 'px';
+          s.el.style.top = clamp(s.y + dy, 0, innerHeight - 130) + 'px';
+        });
       };
       const onUp = () => {
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
-        if (moved) { iconPos[ic.id] = { x: el.offsetLeft, y: el.offsetTop }; saveJSON('dayo_iconpos', iconPos); }
+        if (moved) { starts.forEach(s => { iconPos[s.id] = { x: s.el.offsetLeft, y: s.el.offsetTop }; }); saveJSON('dayo_iconpos', iconPos); }
       };
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
@@ -1735,32 +1960,115 @@ $('#desktop').addEventListener('mousedown', e => {
   if (e.target === $('#wallpaper') || e.target === $('#icons')) $$('.dicon').forEach(d => d.classList.remove('selected'));
 });
 
+// ---------- Calendar popover ----------
+let calPopCursor = null;
+function renderCalendarPop() {
+  if (!calPopCursor) calPopCursor = new Date();
+  calPopCursor.setDate(1);
+  const y = calPopCursor.getFullYear(), m = calPopCursor.getMonth();
+  $('#cal-pop-title').textContent = calPopCursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const events = loadJSON('dayo_calendar', {}) || {};
+  const keyOf = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const today = new Date();
+  const first = new Date(y, m, 1).getDay();
+  const days = new Date(y, m + 1, 0).getDate();
+  const prevDays = new Date(y, m, 0).getDate();
+  let html = ['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => `<span class="cal-dow">${d}</span>`).join('');
+  for (let i = 0; i < 42; i++) {
+    let dayNum, yy = y, mm = m, other = false;
+    if (i < first) { dayNum = prevDays - first + i + 1; mm = m - 1; other = true; }
+    else if (i >= first + days) { dayNum = i - first - days + 1; mm = m + 1; other = true; }
+    else dayNum = i - first + 1;
+    const dt = new Date(yy, mm, dayNum);
+    const k = keyOf(dt);
+    const has = (events[k] || []).length > 0;
+    html += `<button class="cal-cell ${other ? 'other' : ''} ${dt.toDateString() === today.toDateString() ? 'today' : ''} ${has ? 'has-events' : ''}" data-k="${k}" aria-label="${esc(dt.toDateString())}${has ? ', has events' : ''}">${dt.getDate()}</button>`;
+  }
+  const grid = $('#cal-pop-grid');
+  grid.innerHTML = html;
+  grid.querySelectorAll('.cal-cell').forEach(c => c.onclick = () => { closePanels(); openApp('calendar'); });
+}
+$('#cal-pop-prev').onclick = () => { if (!calPopCursor) calPopCursor = new Date(); calPopCursor.setMonth(calPopCursor.getMonth() - 1); renderCalendarPop(); };
+$('#cal-pop-next').onclick = () => { if (!calPopCursor) calPopCursor = new Date(); calPopCursor.setMonth(calPopCursor.getMonth() + 1); renderCalendarPop(); };
+$('#cal-pop-today').onclick = () => { calPopCursor = new Date(); renderCalendarPop(); };
+
 // ---------- Keyboard shortcuts ----------
 let altTab = { active:false, index:0, wins:[] };
+let showDesktopSaved = null;
+function toggleShowDesktop() {
+  if (showDesktopSaved) {
+    const ids = showDesktopSaved;
+    showDesktopSaved = null;
+    ids.forEach(id => { const w = WM.wins.get(id); if (w && w.minimized) WM.focus(id); });
+  } else {
+    showDesktopSaved = [...WM.wins.values()].filter(w => !w.minimized && !w.closing).map(w => w.id);
+    WM.minimizeAll();
+  }
+  WM.renderTaskbar();
+}
+function matchesCombo(e, combo) {
+  if (!combo) return false;
+  const parts = String(combo).toLowerCase().split('+').map(s => s.trim()).filter(Boolean);
+  const keyPart = parts[parts.length - 1];
+  const mod = { ctrl: false, alt: false, shift: false, meta: false };
+  parts.slice(0, -1).forEach(p => { if (p in mod) mod[p] = true; });
+  return (!!e.ctrlKey === mod.ctrl) && (!!e.altKey === mod.alt) && (!!e.shiftKey === mod.shift) && (!!e.metaKey === mod.meta)
+    && e.key.toLowerCase() === keyPart;
+}
 document.addEventListener('keydown', e => {
   if (e.key === 'Meta') { e.preventDefault(); togglePanel('start-menu'); return; }
   if (e.ctrlKey && e.key === 'Escape') { e.preventDefault(); togglePanel('start-menu'); return; }
-  if (e.key === 'Escape') { closePanels(); return; }
+  if (e.key === 'Escape') {
+    if (altTab.active) { altTab.active = false; $('#alt-tab').classList.add('hidden'); return; }
+    closePanels(); return;
+  }
+  if (settings.shortcutsEnabled === 'off') return;
+  if (e.altKey && (e.key === 'F4' || e.key === 'f')) {
+    e.preventDefault();
+    const w = WM.active ? WM.wins.get(WM.active) : null;
+    if (w) WM.close(w.id);
+    return;
+  }
   if (e.altKey && e.key === 'Tab') {
     e.preventDefault();
-    const wins = [...WM.wins.values()].filter(w => !w.minimized);
+    let wins = [...WM.wins.values()].filter(w => !w.closing);
+    if (typeof deskOf === 'function' && typeof curDesk === 'number') wins = wins.filter(w => deskOf(w) === curDesk);
+    wins.sort((a, b) => (+b.el.style.zIndex || 0) - (+a.el.style.zIndex || 0));
     if (!wins.length) return;
-    if (!altTab.active) { altTab.active = true; altTab.wins = wins; altTab.index = 0; }
-    else altTab.index = (altTab.index + 1) % wins.length;
+    if (!altTab.active) {
+      altTab.active = true; altTab.wins = wins;
+      altTab.index = wins.length > 1 ? (e.shiftKey ? wins.length - 1 : 1) : 0;
+    } else {
+      altTab.wins = wins;
+      altTab.index = (altTab.index + (e.shiftKey ? -1 : 1) + wins.length) % wins.length;
+    }
     const ov = $('#alt-tab');
-    ov.innerHTML = altTab.wins.map((w, i) => `<div class="alt-item ${i === altTab.index ? 'sel' : ''}"><span class="alt-ic">${appIcon(w.appId)}</span><span class="alt-name">${esc(w.title)}</span></div>`).join('');
+    ov.innerHTML = altTab.wins.map((w, i) => `<div class="alt-item ${i === altTab.index ? 'sel' : ''}"><span class="alt-ic">${appIcon(w.appId)}</span><span class="alt-name">${esc(w.title)}${w.minimized ? ' · minimized' : ''}</span></div>`).join('');
     ov.classList.remove('hidden');
     return;
   }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); WM.minimizeAll(); }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'm') { e.preventDefault(); WM.minimizeAll(); }
+  if (e.ctrlKey && e.shiftKey && e.key === 'Tab') {
+    const wins = [...WM.wins.values()].filter(w => !w.closing && !w.minimized);
+    if (wins.length > 1) {
+      e.preventDefault();
+      const idx = wins.findIndex(w => w.id === WM.active);
+      const next = wins[(idx - 1 + wins.length) % wins.length];
+      if (next) WM.focus(next.id);
+    }
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); toggleShowDesktop(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'm') { e.preventDefault(); toggleShowDesktop(); }
 });
 document.addEventListener('keyup', e => {
   if (e.key === 'Alt' && altTab.active) {
     altTab.active = false;
     $('#alt-tab').classList.add('hidden');
     const w = altTab.wins[altTab.index];
-    if (w) WM.focus(w.id);
+    if (w && WM.wins.has(w.id)) {
+      if (typeof switchDesk === 'function' && typeof deskOf === 'function' && deskOf(w) !== curDesk) switchDesk(deskOf(w));
+      WM.focus(w.id);
+    }
   }
 });
 
@@ -1823,13 +2131,28 @@ $('#login-power-btn').onclick = () => shutdownOS();
 $('#power-on-btn').onclick = () => bootSequence();
 $('#start-btn').innerHTML = logoSvg();
 $('#start-btn').onclick = e => { e.stopPropagation(); togglePanel('start-menu'); };
-$('#clock-btn').onclick = e => { e.stopPropagation(); togglePanel('notif-panel'); };
+$('#clock-btn').onclick = e => { e.stopPropagation(); togglePanel('calendar-pop'); };
 $('#start-search').addEventListener('input', renderStartMenu);
-$('#start-all').onclick = () => { $('#start-search').value = ''; renderStartMenu(); $('#start-search').focus(); };
+$('#start-search').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const items = $$('#start-menu .start-item, #start-menu .search-item, #start-menu .rec-item').filter(el => el.offsetParent !== null);
+    if (!items.length) return;
+    e.preventDefault();
+    const idx = items.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown' ? items[(idx + 1) % items.length] : items[(idx - 1 + items.length) % items.length];
+    next.focus();
+  } else if (e.key === 'Enter') {
+    const first = $('#start-menu .search-item, #start-menu .start-item, #start-menu .rec-item');
+    if (first) { e.preventDefault(); first.click(); }
+  }
+});
+$('#start-all').onclick = () => { startAllApps = !startAllApps; $('#start-all').textContent = startAllApps ? '‹ Back' : 'All apps ›'; $('#start-search').value = ''; renderStartMenu(); $('#start-search').focus(); };
 $('#start-power').onclick = e => { e.stopPropagation(); $('#start-power-menu').classList.toggle('hidden'); };
 $('#start-power-menu').querySelectorAll('button').forEach(b => b.onclick = () => doPower(b.dataset.power));
 $('#start-user').onclick = () => { openApp('settings', { page:'system' }); $('#start-menu').classList.add('hidden'); };
-$('#notif-clear').onclick = () => { notifications = []; renderNotifs(); };
+$('#notif-clear').onclick = () => { notifications = []; saveNotifications(); renderNotifs(); };
+$('#notif-dnd').onclick = () => { settings.focus = !settings.focus; applySettings(); syncNotifDnd(); notify('Notifications', settings.focus ? 'Do Not Disturb is on. New notifications will be saved silently.' : 'Do Not Disturb is off.', 'settings'); };
+$('#notif-app-settings').onclick = () => { closePanels(); if (APPS.security) openApp('security', { page: 'permissions' }); else openApp('settings'); };
 
 /* ================================================================
    Dayo OS — apps part 1: Files, Write, Tables, Slides, Notes.
@@ -2803,6 +3126,7 @@ registerApp('settings', {
           <button class="files-side-item" data-p="apps">${I.grid}<span>Apps</span></button>
           <button class="files-side-item" data-p="backup">${BK_ICON}<span>Backup &amp; Recovery</span></button>
           <button class="files-side-item" data-p="updates">${UPD_ICON}<span>Updates</span></button>
+          <button class="files-side-item" data-p="shortcuts">${I.keyboard}<span>Keyboard</span></button>
         </div>
         <div class="settings-page"></div>
       </div>`;
@@ -2813,6 +3137,7 @@ registerApp('settings', {
       else if (D.page === 'system') renderSystem();
       else if (D.page === 'backup') BK_RENDER(pageEl);
       else if (D.page === 'updates') UPD_RENDER(pageEl);
+      else if (D.page === 'shortcuts') renderShortcuts();
       else renderApps();
     }
     function renderPersonalization() {
@@ -2842,6 +3167,9 @@ registerApp('settings', {
           <div class="seg" data-s="dockMag" style="margin-top:8px"><button data-v="off" class="${settings.dockMag === 'on' ? '' : 'active'}">No zoom</button><button data-v="on" class="${settings.dockMag === 'on' ? 'active' : ''}">Zoom on hover</button></div>
           <div class="seg" data-s="dockPos" style="margin-top:8px"><button data-v="bottom" class="${(settings.dockPos || 'bottom') === 'bottom' ? 'active' : ''}">Dock bottom</button><button data-v="left" class="${settings.dockPos === 'left' ? 'active' : ''}">Dock left</button><button data-v="right" class="${settings.dockPos === 'right' ? 'active' : ''}">Dock right</button></div>
           <div class="seg" data-s="dockSize" style="margin-top:8px"><button data-v="compact" class="${settings.dockSize === 'compact' ? 'active' : ''}">Dock compact</button><button data-v="standard" class="${!settings.dockSize || settings.dockSize === 'standard' ? 'active' : ''}">Dock standard</button><button data-v="large" class="${settings.dockSize === 'large' ? 'active' : ''}">Dock large</button></div>
+          <div class="seg" data-s="dockAlign" style="margin-top:8px"><button data-v="left" class="${settings.dockAlign === 'left' ? 'active' : ''}">Dock align left/start</button><button data-v="center" class="${!settings.dockAlign || settings.dockAlign === 'center' ? 'active' : ''}">Dock centered</button><button data-v="right" class="${settings.dockAlign === 'right' ? 'active' : ''}">Dock align right/end</button></div>
+          <div class="seg" data-s="dockSpacing" style="margin-top:8px"><button data-v="compact" class="${settings.dockSpacing === 'compact' ? 'active' : ''}">Dock spacing tight</button><button data-v="standard" class="${!settings.dockSpacing || settings.dockSpacing === 'standard' ? 'active' : ''}">Dock spacing standard</button><button data-v="airy" class="${settings.dockSpacing === 'airy' ? 'active' : ''}">Dock spacing airy</button></div>
+          <div class="seg" data-s="dockMaterial" style="margin-top:8px"><button data-v="glass" class="${!settings.dockMaterial || settings.dockMaterial === 'glass' ? 'active' : ''}">Glass dock</button><button data-v="solid" class="${settings.dockMaterial === 'solid' ? 'active' : ''}">Solid dock</button><button data-v="minimal" class="${settings.dockMaterial === 'minimal' ? 'active' : ''}">Minimal dock</button></div>
           <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">Auto-hide shows the dock (macOS look) or taskbar (WildOS look) at the screen edge. Zoom enlarges dock icons under the pointer. Dock position applies to the floating dock.</div></div>
         <div class="set-group"><h3>Motion</h3>
           <div class="seg" data-s="motion">
@@ -2849,6 +3177,12 @@ registerApp('settings', {
             <button data-v="full" class="${settings.motion === 'full' ? 'active' : ''}">Full</button>
             <button data-v="reduced" class="${settings.motion === 'reduced' ? 'active' : ''}">Reduced</button>
           </div></div>
+        <div class="set-group"><h3>Notification sound</h3>
+          <div class="seg" data-s="notifSound">
+            <button data-v="off" class="${!(settings.notifSound === true || settings.notifSound === 'on') ? 'active' : ''}">Off</button>
+            <button data-v="on" class="${settings.notifSound === true || settings.notifSound === 'on' ? 'active' : ''}">On</button>
+          </div>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">A short chime when a notification toast appears. Do Not Disturb (Focus assist) silences toasts and sound.</div></div>
         <div class="set-group"><h3>Custom wallpaper</h3>
           <button class="btn-ghost" data-wp-upload>Upload image…</button>
           <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">Stored on this device only. Maximum 8 MB.</div></div>
@@ -2880,6 +3214,61 @@ registerApp('settings', {
       });
       pageEl.querySelectorAll('.swatch').forEach(s => s.onclick = () => { settings.accent = s.dataset.a; applySettings(); render(); });
       pageEl.querySelectorAll('.wp-card').forEach(c => c.onclick = () => { settings.wallpaper = c.dataset.w; applySettings(); render(); });
+    }
+    function renderShortcuts() {
+      const enabled = settings.shortcutsEnabled !== 'off';
+      const lpKey = settings.launchpadKey || 'f4';
+      const wgKey = settings.widgetsKey || 'ctrl+alt+w';
+      const lpCombos = { 'f4': 'F4', 'ctrl+alt+space': 'Ctrl+Alt+Space', 'ctrl+alt+l': 'Ctrl+Alt+L' };
+      const wgCombos = { 'ctrl+alt+w': 'Ctrl+Alt+W', 'ctrl+alt+g': 'Ctrl+Alt+G', 'ctrl+alt+space': 'Ctrl+Alt+Space' };
+      const conflict = lpKey === wgKey;
+      pageEl.innerHTML = `
+        <h2>Keyboard shortcuts</h2><div class="sp-sub">View, search and customize Dayo OS shortcuts. Start and Escape always work so you can never get stuck.</div>
+        <div class="set-group"><h3>Shortcuts</h3>
+          <div class="seg"><button data-v="on" class="${enabled ? 'active' : ''}">Enabled</button><button data-v="off" class="${!enabled ? 'active' : ''}">Disabled</button></div>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">When disabled, window-switching and snapping shortcuts stop working. Some combinations are reserved by your browser or operating system and may not reach Dayo OS.</div></div>
+        <div class="set-group"><h3>Customize</h3>
+          <div class="shortcut-row"><span class="sc-desc">Launchpad</span><select id="sc-lp" aria-label="Launchpad shortcut">${Object.entries(lpCombos).map(([v, label]) => `<option value="${v}" ${v === lpKey ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+          <div class="shortcut-row"><span class="sc-desc">Widgets panel</span><select id="sc-wg" aria-label="Widgets shortcut">${Object.entries(wgCombos).map(([v, label]) => `<option value="${v}" ${v === wgKey ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+          ${conflict ? '<div style="font-size:12px;color:#b45309;margin:6px 2px;">These two shortcuts are currently the same key combination, so one of the panels will win. Choose different combinations.</div>' : ''}
+          <button class="btn-ghost" data-a="sc-reset" style="margin-top:10px;">Reset defaults</button></div>
+        <div class="set-group"><h3>All shortcuts</h3>
+          <input id="sc-search" class="field" type="search" placeholder="Search shortcuts" aria-label="Search shortcuts" style="width:100%;margin-bottom:8px;">
+          <div id="sc-list"></div></div>`;
+      const rows = [
+        { k: lpCombos[lpKey] || 'F4', d: 'Open or close Launchpad' },
+        { k: wgCombos[wgKey] || 'Ctrl+Alt+W', d: 'Show or hide the Widgets panel' },
+        { k: 'Alt+Tab', d: 'Switch between open windows (keep Alt held; Shift+Tab goes backward)' },
+        { k: 'Alt+F4', d: 'Close the active window (your browser may intercept this)' },
+        { k: 'Ctrl+Shift+Tab', d: 'Cycle backward through open windows' },
+        { k: 'Win / Ctrl+Esc', d: 'Open Start and global search' },
+        { k: 'Win/Ctrl+D', d: 'Show desktop, or restore windows' },
+        { k: 'Ctrl+Alt+←/→', d: 'Switch workspace' },
+        { k: 'Ctrl+Alt+1–4', d: 'Snap active window to a screen corner' },
+        { k: 'Ctrl+Shift+←/→', d: 'Snap active window to the left or right half' },
+        { k: 'Ctrl+Shift+↑/↓', d: 'Maximize active window, or restore it' },
+        { k: 'Ctrl+Shift+F', d: 'Toggle browser full screen' },
+        { k: 'Esc', d: 'Close menus, Launchpad, widgets and Mission Control' },
+        { k: 'Double-click title bar', d: 'Maximize or restore a window' },
+      ];
+      const listEl = pageEl.querySelector('#sc-list');
+      const searchEl = pageEl.querySelector('#sc-search');
+      const draw = () => {
+        const q = (searchEl.value || '').toLowerCase();
+        const hits = rows.filter(r => (r.k + ' ' + r.d).toLowerCase().includes(q));
+        listEl.innerHTML = hits.length
+          ? hits.map(r => `<div class="shortcut-row"><span class="sc-keys">${esc(r.k)}</span><span class="sc-desc">${esc(r.d)}</span></div>`).join('')
+          : '<div style="font-size:13px;color:var(--text-dim);padding:8px 2px;">No matching shortcuts</div>';
+      };
+      searchEl.addEventListener('input', draw);
+      draw();
+      pageEl.querySelectorAll('.seg button').forEach(b => b.onclick = () => { settings.shortcutsEnabled = b.dataset.v; applySettings(); render(); });
+      pageEl.querySelector('#sc-lp').onchange = e => { settings.launchpadKey = e.target.value; applySettings(); render(); };
+      pageEl.querySelector('#sc-wg').onchange = e => { settings.widgetsKey = e.target.value; applySettings(); render(); };
+      pageEl.querySelector('[data-a="sc-reset"]').onclick = () => {
+        delete settings.launchpadKey; delete settings.widgetsKey; settings.shortcutsEnabled = 'on';
+        applySettings(); render();
+      };
     }
     function renderSystem() {
       const used = fsSize(FS);
@@ -4489,6 +4878,17 @@ function applyDesks() {
   renderDeskButton();
   WM.renderTaskbar();
 }
+function applyDeskWallpaper(i) {
+  const desk = desks[i];
+  const wp = $('#wallpaper');
+  if (!desk || !wp) return;
+  if (desk.wallpaper && settings.wallpaper !== 'custom') {
+    wp.className = 'wallpaper-' + desk.wallpaper;
+    wp.style.backgroundImage = '';
+    wp.style.backgroundSize = '';
+    wp.style.backgroundPosition = '';
+  } else applySettings();
+}
 function switchDesk(i, dir) {
   if (i < 0 || i >= desks.length || i === curDesk) return;
   const d = dir || (i > curDesk ? 1 : -1);
@@ -4497,6 +4897,7 @@ function switchDesk(i, dir) {
   layer.style.setProperty('--dir', (d * 28) + 'px');
   layer.classList.remove('desk-switch'); void layer.offsetWidth; layer.classList.add('desk-switch');
   applyDesks();
+  applyDeskWallpaper(i);
   pickActive();
 }
 function moveWinToDesk(id, i) {
@@ -4507,9 +4908,13 @@ function moveWinToDesk(id, i) {
   notify('Desktops', `Moved "${w.title}" to ${desks[i].name}`, 'settings');
 }
 function newDesk() {
-  desks.push({ name: 'Desktop ' + (desks.length + 1) });
-  saveDesks();
-  switchDesk(desks.length - 1, 1);
+  const suggestions = ['Work', 'Personal', 'Gaming', 'Development', 'Entertainment'];
+  const suggestion = suggestions.find(s => !desks.some(d => d.name === s)) || 'Desktop ' + (desks.length + 1);
+  modalDialog({ title: 'New workspace', label: 'Workspace name', value: suggestion, okText: 'Create', onOk: v => {
+    desks.push({ name: v.slice(0, 24) || suggestion });
+    saveDesks();
+    switchDesk(desks.length - 1, 1);
+  }});
 }
 function renameDesk() {
   modalDialog({ title: 'Rename desktop', label: 'Name', value: desks[curDesk].name, okText: 'Rename', onOk: v => {
@@ -4534,6 +4939,15 @@ function openDeskMenu(x, y) {
   const items = desks.map((d, i) => ({ label: d.name, icon: i === curDesk ? I.check : I.monitor, action: () => switchDesk(i) }));
   items.push({ sep: true }, { label: 'New desktop', icon: I.plus, action: newDesk });
   items.push({ label: 'Rename current desktop', icon: I.edit, action: renameDesk });
+  items.push({ label: 'Set workspace wallpaper (next)', icon: I.palette, action: () => {
+    const ids = WALLPAPERS.map(w => w.id);
+    const cur = desks[curDesk].wallpaper || settings.wallpaper;
+    const next = ids[(ids.indexOf(cur) + 1) % ids.length];
+    desks[curDesk].wallpaper = next;
+    saveDesks();
+    applyDeskWallpaper(curDesk);
+    notify('Desktops', `Workspace wallpaper set to ${WALLPAPERS.find(w => w.id === next)?.name || next}`, 'settings');
+  }});
   if (desks.length > 1) items.push({ label: 'Delete current desktop', icon: I.trash, danger: true, action: () => deleteDesk(curDesk) });
   showContextMenu(x, y, items);
 }
@@ -4605,6 +5019,10 @@ document.addEventListener('contextmenu', e => {
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Refresh', icon: I.refresh, action: renderDesktopIcons },
       { label: 'New folder', icon: I.folder, action: () => { const n = fsNode(['Desktop']); let name = 'New folder', i = 2; while (n.children[name]) name = `New folder (${i++})`; n.children[name] = { type: 'folder', children: {} }; fsSave(); notify('Desktop', `Created "${name}"`, 'files'); } },
+      { label: 'Create shortcut', icon: I.plus, action: () => showContextMenu(e.clientX, e.clientY, [
+        { head: 'Create shortcut' },
+        ...Object.values(APPS).sort((a, b) => a.name.localeCompare(b.name)).map(a => ({ label: a.name, icon: appIcon(a.id), action: () => createDesktopShortcut(a.id) })),
+      ]) },
       { label: 'Arrange icons', icon: I.grid, action: arrangeIcons },
       { sep: true },
       { label: 'Personalize', icon: I.palette, action: () => openApp('settings', { page: 'personalization' }) },
@@ -4614,6 +5032,18 @@ document.addEventListener('contextmenu', e => {
 }, true);
 
 function arrangeIcons() { iconPos = {}; saveJSON('dayo_iconpos', iconPos); renderDesktopIcons(); }
+function createDesktopShortcut(appId) {
+  const app = APPS[appId];
+  if (!app) return;
+  if (DESKTOP_ICONS.some(d => d.id === 'sc-' + appId)) {
+    notify('Desktop', `A shortcut for ${app.name} is already on the desktop`, 'settings');
+    return;
+  }
+  DESKTOP_ICONS.push({ id: 'sc-' + appId, label: app.name, icon: appId, action: () => openApp(appId) });
+  saveShortcuts();
+  renderDesktopIcons();
+  notify('Desktop', `Shortcut created for ${app.name}`, 'settings');
+}
 function removeDesktopIcon(def) {
   const i = DESKTOP_ICONS.indexOf(def); if (i < 0) return;
   DESKTOP_ICONS.splice(i, 1);
@@ -4634,12 +5064,12 @@ let dockDrag = null, suppressDockClick = false;
 dockEl.addEventListener('pointerdown', e => {
   const b = e.target.closest('[data-app]');
   if (!b || e.button !== 0) return;
-  dockDrag = { id: b.dataset.app, x: e.clientX, moved: false };
+  dockDrag = { id: b.dataset.app, x: e.clientX, y: e.clientY, moved: false };
 });
 document.addEventListener('pointermove', e => {
   if (!dockDrag) return;
   if (!dockDrag.moved) {
-    if (Math.abs(e.clientX - dockDrag.x) < 8 || !PINNED.includes(dockDrag.id)) return;
+    if (Math.hypot(e.clientX - dockDrag.x, e.clientY - dockDrag.y) < 8 || !PINNED.includes(dockDrag.id)) return;
     dockDrag.moved = true;
   }
   const over = document.elementFromPoint(e.clientX, e.clientY);
@@ -4659,6 +5089,29 @@ document.addEventListener('pointerup', () => {
 dockEl.addEventListener('click', e => {
   if (suppressDockClick) { e.stopImmediatePropagation(); e.preventDefault(); suppressDockClick = false; }
 }, true);
+
+// ---------- Keep windows reachable after viewport changes ----------
+function clampWindowsToViewport() {
+  WM.wins.forEach(w => {
+    if (w.closing || w.maximized || w.snapped) return;
+    const el = w.el;
+    const minW = Math.min(300, Math.max(240, innerWidth - 16));
+    const minH = Math.min(190, Math.max(160, innerHeight - 90));
+    const width = clamp(el.offsetWidth || 760, minW, Math.max(minW, innerWidth - 12));
+    const height = clamp(el.offsetHeight || 520, minH, Math.max(minH, innerHeight - 56));
+    const x = clamp(el.offsetLeft || 6, 6, Math.max(6, innerWidth - width - 6));
+    const y = clamp(el.offsetTop || 6, 6, Math.max(6, innerHeight - height - 6));
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = width + 'px';
+    el.style.height = height + 'px';
+  });
+}
+let _clampTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_clampTimer);
+  _clampTimer = setTimeout(clampWindowsToViewport, 60);
+});
 
 // ---------- Full screen ----------
 function toggleFullscreen() {
@@ -4689,6 +5142,7 @@ document.addEventListener('keydown', e => {
   if ($('#desktop').classList.contains('hidden')) return;
   const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
   const activeW = WM.active ? WM.wins.get(WM.active) : null;
+  if (settings.shortcutsEnabled === 'off') return;
   if (e.ctrlKey && e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault(); switchDesk(curDesk + (e.key === 'ArrowRight' ? 1 : -1)); return;
   }
@@ -4700,7 +5154,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { e.preventDefault(); WM.snap(activeW.id, 'left'); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); WM.snap(activeW.id, 'right'); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); if (!activeW.maximized) WM.toggleMax(activeW.id); }
-  else if (e.key === 'ArrowDown') { e.preventDefault(); if (activeW.maximized || activeW.snapped) WM.toggleMax(activeW.id); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); if (activeW.maximized || activeW.snapped) WM.toggleMax(activeW.id); else WM.snap(activeW.id, 'bottom'); }
 });
 
 // ---------- Settings search ----------
@@ -4717,7 +5171,9 @@ function enhanceSettings(win) {
     { t:'Light or dark theme', s:'Theme', page:'personalization' },
     { t:'Wallpaper', s:'Choose a wallpaper or upload your own', page:'personalization' },
     { t:'Look', s:'macOS or WildOS style', page:'personalization' },
-    { t:'Dock and taskbar', s:'Navigation, position and size', page:'personalization' },
+    { t:'Dock and taskbar', s:'Navigation, position, size, alignment and spacing', page:'personalization' },
+    { t:'Visual presets', s:'Midnight Glass, Cyber Neon, Crystal and more', page:'personalization' },
+    { t:'Keyboard shortcuts', s:'View, search and customize shortcuts', page:'shortcuts' },
     { t:'Motion', s:'System, full or reduced animation', page:'personalization' },
     { t:'Display', s:'Screen and layout', page:'system' },
     { t:'Storage', s:'Space used on this device', page:'system' },
@@ -4873,6 +5329,13 @@ function expSync() {
   document.body.classList.toggle('dock-size-compact', settings.dockSize === 'compact');
   document.body.classList.toggle('dock-size-large', settings.dockSize === 'large');
   document.body.classList.toggle('dock-size-standard', !settings.dockSize || settings.dockSize === 'standard');
+  document.body.classList.toggle('dock-align-left', settings.dockAlign === 'left');
+  document.body.classList.toggle('dock-align-right', settings.dockAlign === 'right');
+  document.body.classList.toggle('dock-align-center', !settings.dockAlign || settings.dockAlign === 'center');
+  document.body.classList.toggle('dock-spacing-compact', settings.dockSpacing === 'compact');
+  document.body.classList.toggle('dock-spacing-airy', settings.dockSpacing === 'airy');
+  document.body.classList.toggle('dock-material-solid', settings.dockMaterial === 'solid');
+  document.body.classList.toggle('dock-material-minimal', settings.dockMaterial === 'minimal');
 }
 const _applyExp = applySettings;
 applySettings = function () { _applyExp(); expSync(); };
@@ -5060,6 +5523,7 @@ function toggleWidgets(force) {
 const expandedNotif = new Set();
 renderNotifs = function () {
   saveNotifications();
+  syncNotifDnd();
   const list = $('#notif-list');
   if (!notifications.length) { list.innerHTML = '<div class="notif-empty">No notifications</div>'; return; }
   const groups = new Map();
@@ -5072,7 +5536,7 @@ renderNotifs = function () {
       <header class="ng-head">
         <button class="ng-title" data-open-app="${esc(id)}" aria-label="Open ${esc(name)}">${appIcon(id)}<span>${esc(name)}</span><span class="ng-count">${items.length}</span></button>
         <button class="ng-clear" data-clear-group="${esc(id)}">Clear</button></header>
-      ${shown.map(n => `<div class="notif-item ng-item"><div><div class="n-title">${esc(n.title)}</div><div class="n-body">${esc(n.body)}</div>
+      ${shown.map(n => `<div class="notif-item ng-item ${n.read ? 'read' : 'unread'}" data-nid="${esc(n.id)}" title="Click to mark as read"><div><div class="n-title">${esc(n.title)}</div><div class="n-body">${esc(n.body)}</div>
         <div class="n-time">${new Date(n.time).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })}</div></div></div>`).join('')}
       ${items.length > 2 ? `<button class="ng-more" data-more="${esc(id)}">${open ? 'Show less' : 'Show ' + (items.length - 2) + ' more'}</button>` : ''}
     </section>`;
@@ -5082,6 +5546,10 @@ renderNotifs = function () {
     const id = b.dataset.clearGroup;
     notifications = notifications.filter(n => (n.appId || 'system') !== id);
     renderNotifs();
+  });
+  list.querySelectorAll('.ng-item').forEach(el => el.onclick = () => {
+    const n = notifications.find(x => x.id === el.dataset.nid);
+    if (n && !n.read) { n.read = true; saveNotifications(); renderNotifs(); }
   });
   list.querySelectorAll('[data-more]').forEach(b => b.onclick = () => {
     const id = b.dataset.more;
@@ -5146,32 +5614,51 @@ function mcPreview(w) {
   return stage;
 }
 renderMission = function () {
-  const wins = [...WM.wins.values()];
-  missionEl.innerHTML = `<div class="mc-title">${wins.length ? 'Open windows' : 'No open windows'}</div>
-    <div class="mc-grid">${wins.map(w => `<div class="mc-card ${w.id === WM.active ? 'active' : ''}" data-w="${w.id}" tabindex="0">
+  const wins = [...WM.wins.values()].filter(w => !w.closing);
+  const byDesk = new Map();
+  wins.forEach(w => {
+    const d = typeof deskOf === 'function' ? deskOf(w) : 0;
+    if (!byDesk.has(d)) byDesk.set(d, []);
+    byDesk.get(d).push(w);
+  });
+  const cardHtml = w => `<div class="mc-card ${w.id === WM.active ? 'active' : ''}" data-w="${w.id}" tabindex="0" aria-label="${esc(w.title)}${w.minimized ? ', minimized' : ''}">
       <button class="mc-close" data-close="${w.id}" aria-label="Close ${esc(w.title)}">${I.x}</button>
       <div class="mc-thumb" data-thumb="${w.id}"></div>
-      <div class="mc-name">${esc(w.title)}${w.minimized ? ' · minimized' : ''}${deskOf(w) !== curDesk ? ' · ' + esc(desks[deskOf(w)].name) : ''}</div></div>`).join('')}</div>`;
+      <div class="mc-name">${esc(w.title)}${w.minimized ? ' · minimized' : ''}</div></div>`;
+  missionEl.innerHTML = `<div class="mc-title">${wins.length ? 'Open windows' : 'No open windows'}</div>` +
+    (wins.length ? [...byDesk.entries()].sort((a, b) => a[0] - b[0]).map(([d, ws]) =>
+      `<section class="mc-group" aria-label="${esc(desks[d] ? desks[d].name : 'Desktop ' + (d + 1))}"><h3>${esc(desks[d] ? desks[d].name : 'Desktop ' + (d + 1))} <span>· ${ws.length} window${ws.length === 1 ? '' : 's'}</span></h3><div class="mc-grid">${ws.map(cardHtml).join('')}</div></section>`).join('')
+      : '<div class="mc-grid"></div>');
   wins.forEach(w => {
     const holder = missionEl.querySelector(`[data-thumb="${w.id}"]`);
     if (!holder) return;
     if (w.minimized) { holder.innerHTML = appIcon(w.appId); }
     else holder.appendChild(mcPreview(w));
   });
-  missionEl.querySelectorAll('.mc-card').forEach(card => {
+  const cards = [...missionEl.querySelectorAll('.mc-card')];
+  cards.forEach(card => {
     card.onclick = e => {
       if (e.target.closest('[data-close]')) return;
       const w = WM.wins.get(card.dataset.w);
-      if (w && deskOf(w) !== curDesk) switchDesk(deskOf(w));
+      if (w && typeof deskOf === 'function' && deskOf(w) !== curDesk) switchDesk(deskOf(w));
       WM.focus(card.dataset.w); closeMission();
     };
-    card.onkeydown = e => { if (e.key === 'Enter') card.click(); };
+    card.onkeydown = e => {
+      const idx = cards.indexOf(card);
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); cards[(idx + 1) % cards.length]?.focus(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); cards[(idx - 1 + cards.length) % cards.length]?.focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); cards[0]?.focus(); }
+      else if (e.key === 'End') { e.preventDefault(); cards[cards.length - 1]?.focus(); }
+    };
   });
   missionEl.querySelectorAll('[data-close]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     WM.close(b.dataset.close);
     setTimeout(() => { if (WM.wins.size) renderMission(); else closeMission(); }, 170);
   });
+  const activeCard = missionEl.querySelector('.mc-card.active') || cards[0];
+  if (activeCard) setTimeout(() => activeCard.focus({ preventScroll: true }), 30);
 };
 
 // ---------- Control Center tiles ----------
@@ -5196,8 +5683,8 @@ renderQuickSettings = function () {
 // ---------- Keyboard ----------
 document.addEventListener('keydown', e => {
   if ($('#desktop').classList.contains('hidden')) return;
-  if (e.key === 'F4') { e.preventDefault(); lpEl.classList.contains('open') ? closeLaunchpad() : openLaunchpad(); return; }
-  if (e.ctrlKey && e.altKey && (e.key === 'w' || e.key === 'W')) { e.preventDefault(); toggleWidgets(); return; }
+  if (settings.shortcutsEnabled !== 'off' && matchesCombo(e, settings.launchpadKey || 'f4')) { e.preventDefault(); lpEl.classList.contains('open') ? closeLaunchpad() : openLaunchpad(); return; }
+  if (settings.shortcutsEnabled !== 'off' && matchesCombo(e, settings.widgetsKey || 'ctrl+alt+w')) { e.preventDefault(); toggleWidgets(); return; }
   if (e.key === 'Escape') {
     if (lpEl.classList.contains('open')) { e.preventDefault(); if (lpFolderOpen) closeFolderPop(); else closeLaunchpad(); return; }
     if (!widgetsEl.classList.contains('hidden')) { toggleWidgets(false); return; }

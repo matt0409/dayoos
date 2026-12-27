@@ -285,6 +285,7 @@ registerApp('settings', {
           <button class="files-side-item" data-p="apps">${I.grid}<span>Apps</span></button>
           <button class="files-side-item" data-p="backup">${BK_ICON}<span>Backup &amp; Recovery</span></button>
           <button class="files-side-item" data-p="updates">${UPD_ICON}<span>Updates</span></button>
+          <button class="files-side-item" data-p="shortcuts">${I.keyboard}<span>Keyboard</span></button>
         </div>
         <div class="settings-page"></div>
       </div>`;
@@ -295,6 +296,7 @@ registerApp('settings', {
       else if (D.page === 'system') renderSystem();
       else if (D.page === 'backup') BK_RENDER(pageEl);
       else if (D.page === 'updates') UPD_RENDER(pageEl);
+      else if (D.page === 'shortcuts') renderShortcuts();
       else renderApps();
     }
     function renderPersonalization() {
@@ -324,6 +326,9 @@ registerApp('settings', {
           <div class="seg" data-s="dockMag" style="margin-top:8px"><button data-v="off" class="${settings.dockMag === 'on' ? '' : 'active'}">No zoom</button><button data-v="on" class="${settings.dockMag === 'on' ? 'active' : ''}">Zoom on hover</button></div>
           <div class="seg" data-s="dockPos" style="margin-top:8px"><button data-v="bottom" class="${(settings.dockPos || 'bottom') === 'bottom' ? 'active' : ''}">Dock bottom</button><button data-v="left" class="${settings.dockPos === 'left' ? 'active' : ''}">Dock left</button><button data-v="right" class="${settings.dockPos === 'right' ? 'active' : ''}">Dock right</button></div>
           <div class="seg" data-s="dockSize" style="margin-top:8px"><button data-v="compact" class="${settings.dockSize === 'compact' ? 'active' : ''}">Dock compact</button><button data-v="standard" class="${!settings.dockSize || settings.dockSize === 'standard' ? 'active' : ''}">Dock standard</button><button data-v="large" class="${settings.dockSize === 'large' ? 'active' : ''}">Dock large</button></div>
+          <div class="seg" data-s="dockAlign" style="margin-top:8px"><button data-v="left" class="${settings.dockAlign === 'left' ? 'active' : ''}">Dock align left/start</button><button data-v="center" class="${!settings.dockAlign || settings.dockAlign === 'center' ? 'active' : ''}">Dock centered</button><button data-v="right" class="${settings.dockAlign === 'right' ? 'active' : ''}">Dock align right/end</button></div>
+          <div class="seg" data-s="dockSpacing" style="margin-top:8px"><button data-v="compact" class="${settings.dockSpacing === 'compact' ? 'active' : ''}">Dock spacing tight</button><button data-v="standard" class="${!settings.dockSpacing || settings.dockSpacing === 'standard' ? 'active' : ''}">Dock spacing standard</button><button data-v="airy" class="${settings.dockSpacing === 'airy' ? 'active' : ''}">Dock spacing airy</button></div>
+          <div class="seg" data-s="dockMaterial" style="margin-top:8px"><button data-v="glass" class="${!settings.dockMaterial || settings.dockMaterial === 'glass' ? 'active' : ''}">Glass dock</button><button data-v="solid" class="${settings.dockMaterial === 'solid' ? 'active' : ''}">Solid dock</button><button data-v="minimal" class="${settings.dockMaterial === 'minimal' ? 'active' : ''}">Minimal dock</button></div>
           <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">Auto-hide shows the dock (macOS look) or taskbar (WildOS look) at the screen edge. Zoom enlarges dock icons under the pointer. Dock position applies to the floating dock.</div></div>
         <div class="set-group"><h3>Motion</h3>
           <div class="seg" data-s="motion">
@@ -331,6 +336,12 @@ registerApp('settings', {
             <button data-v="full" class="${settings.motion === 'full' ? 'active' : ''}">Full</button>
             <button data-v="reduced" class="${settings.motion === 'reduced' ? 'active' : ''}">Reduced</button>
           </div></div>
+        <div class="set-group"><h3>Notification sound</h3>
+          <div class="seg" data-s="notifSound">
+            <button data-v="off" class="${!(settings.notifSound === true || settings.notifSound === 'on') ? 'active' : ''}">Off</button>
+            <button data-v="on" class="${settings.notifSound === true || settings.notifSound === 'on' ? 'active' : ''}">On</button>
+          </div>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">A short chime when a notification toast appears. Do Not Disturb (Focus assist) silences toasts and sound.</div></div>
         <div class="set-group"><h3>Custom wallpaper</h3>
           <button class="btn-ghost" data-wp-upload>Upload image…</button>
           <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">Stored on this device only. Maximum 8 MB.</div></div>
@@ -362,6 +373,61 @@ registerApp('settings', {
       });
       pageEl.querySelectorAll('.swatch').forEach(s => s.onclick = () => { settings.accent = s.dataset.a; applySettings(); render(); });
       pageEl.querySelectorAll('.wp-card').forEach(c => c.onclick = () => { settings.wallpaper = c.dataset.w; applySettings(); render(); });
+    }
+    function renderShortcuts() {
+      const enabled = settings.shortcutsEnabled !== 'off';
+      const lpKey = settings.launchpadKey || 'f4';
+      const wgKey = settings.widgetsKey || 'ctrl+alt+w';
+      const lpCombos = { 'f4': 'F4', 'ctrl+alt+space': 'Ctrl+Alt+Space', 'ctrl+alt+l': 'Ctrl+Alt+L' };
+      const wgCombos = { 'ctrl+alt+w': 'Ctrl+Alt+W', 'ctrl+alt+g': 'Ctrl+Alt+G', 'ctrl+alt+space': 'Ctrl+Alt+Space' };
+      const conflict = lpKey === wgKey;
+      pageEl.innerHTML = `
+        <h2>Keyboard shortcuts</h2><div class="sp-sub">View, search and customize Dayo OS shortcuts. Start and Escape always work so you can never get stuck.</div>
+        <div class="set-group"><h3>Shortcuts</h3>
+          <div class="seg"><button data-v="on" class="${enabled ? 'active' : ''}">Enabled</button><button data-v="off" class="${!enabled ? 'active' : ''}">Disabled</button></div>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">When disabled, window-switching and snapping shortcuts stop working. Some combinations are reserved by your browser or operating system and may not reach Dayo OS.</div></div>
+        <div class="set-group"><h3>Customize</h3>
+          <div class="shortcut-row"><span class="sc-desc">Launchpad</span><select id="sc-lp" aria-label="Launchpad shortcut">${Object.entries(lpCombos).map(([v, label]) => `<option value="${v}" ${v === lpKey ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+          <div class="shortcut-row"><span class="sc-desc">Widgets panel</span><select id="sc-wg" aria-label="Widgets shortcut">${Object.entries(wgCombos).map(([v, label]) => `<option value="${v}" ${v === wgKey ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+          ${conflict ? '<div style="font-size:12px;color:#b45309;margin:6px 2px;">These two shortcuts are currently the same key combination, so one of the panels will win. Choose different combinations.</div>' : ''}
+          <button class="btn-ghost" data-a="sc-reset" style="margin-top:10px;">Reset defaults</button></div>
+        <div class="set-group"><h3>All shortcuts</h3>
+          <input id="sc-search" class="field" type="search" placeholder="Search shortcuts" aria-label="Search shortcuts" style="width:100%;margin-bottom:8px;">
+          <div id="sc-list"></div></div>`;
+      const rows = [
+        { k: lpCombos[lpKey] || 'F4', d: 'Open or close Launchpad' },
+        { k: wgCombos[wgKey] || 'Ctrl+Alt+W', d: 'Show or hide the Widgets panel' },
+        { k: 'Alt+Tab', d: 'Switch between open windows (keep Alt held; Shift+Tab goes backward)' },
+        { k: 'Alt+F4', d: 'Close the active window (your browser may intercept this)' },
+        { k: 'Ctrl+Shift+Tab', d: 'Cycle backward through open windows' },
+        { k: 'Win / Ctrl+Esc', d: 'Open Start and global search' },
+        { k: 'Win/Ctrl+D', d: 'Show desktop, or restore windows' },
+        { k: 'Ctrl+Alt+←/→', d: 'Switch workspace' },
+        { k: 'Ctrl+Alt+1–4', d: 'Snap active window to a screen corner' },
+        { k: 'Ctrl+Shift+←/→', d: 'Snap active window to the left or right half' },
+        { k: 'Ctrl+Shift+↑/↓', d: 'Maximize active window, or restore it' },
+        { k: 'Ctrl+Shift+F', d: 'Toggle browser full screen' },
+        { k: 'Esc', d: 'Close menus, Launchpad, widgets and Mission Control' },
+        { k: 'Double-click title bar', d: 'Maximize or restore a window' },
+      ];
+      const listEl = pageEl.querySelector('#sc-list');
+      const searchEl = pageEl.querySelector('#sc-search');
+      const draw = () => {
+        const q = (searchEl.value || '').toLowerCase();
+        const hits = rows.filter(r => (r.k + ' ' + r.d).toLowerCase().includes(q));
+        listEl.innerHTML = hits.length
+          ? hits.map(r => `<div class="shortcut-row"><span class="sc-keys">${esc(r.k)}</span><span class="sc-desc">${esc(r.d)}</span></div>`).join('')
+          : '<div style="font-size:13px;color:var(--text-dim);padding:8px 2px;">No matching shortcuts</div>';
+      };
+      searchEl.addEventListener('input', draw);
+      draw();
+      pageEl.querySelectorAll('.seg button').forEach(b => b.onclick = () => { settings.shortcutsEnabled = b.dataset.v; applySettings(); render(); });
+      pageEl.querySelector('#sc-lp').onchange = e => { settings.launchpadKey = e.target.value; applySettings(); render(); };
+      pageEl.querySelector('#sc-wg').onchange = e => { settings.widgetsKey = e.target.value; applySettings(); render(); };
+      pageEl.querySelector('[data-a="sc-reset"]').onclick = () => {
+        delete settings.launchpadKey; delete settings.widgetsKey; settings.shortcutsEnabled = 'on';
+        applySettings(); render();
+      };
     }
     function renderSystem() {
       const used = fsSize(FS);

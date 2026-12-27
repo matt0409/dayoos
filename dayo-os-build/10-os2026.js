@@ -42,6 +42,17 @@ function applyDesks() {
   renderDeskButton();
   WM.renderTaskbar();
 }
+function applyDeskWallpaper(i) {
+  const desk = desks[i];
+  const wp = $('#wallpaper');
+  if (!desk || !wp) return;
+  if (desk.wallpaper && settings.wallpaper !== 'custom') {
+    wp.className = 'wallpaper-' + desk.wallpaper;
+    wp.style.backgroundImage = '';
+    wp.style.backgroundSize = '';
+    wp.style.backgroundPosition = '';
+  } else applySettings();
+}
 function switchDesk(i, dir) {
   if (i < 0 || i >= desks.length || i === curDesk) return;
   const d = dir || (i > curDesk ? 1 : -1);
@@ -50,6 +61,7 @@ function switchDesk(i, dir) {
   layer.style.setProperty('--dir', (d * 28) + 'px');
   layer.classList.remove('desk-switch'); void layer.offsetWidth; layer.classList.add('desk-switch');
   applyDesks();
+  applyDeskWallpaper(i);
   pickActive();
 }
 function moveWinToDesk(id, i) {
@@ -60,9 +72,13 @@ function moveWinToDesk(id, i) {
   notify('Desktops', `Moved "${w.title}" to ${desks[i].name}`, 'settings');
 }
 function newDesk() {
-  desks.push({ name: 'Desktop ' + (desks.length + 1) });
-  saveDesks();
-  switchDesk(desks.length - 1, 1);
+  const suggestions = ['Work', 'Personal', 'Gaming', 'Development', 'Entertainment'];
+  const suggestion = suggestions.find(s => !desks.some(d => d.name === s)) || 'Desktop ' + (desks.length + 1);
+  modalDialog({ title: 'New workspace', label: 'Workspace name', value: suggestion, okText: 'Create', onOk: v => {
+    desks.push({ name: v.slice(0, 24) || suggestion });
+    saveDesks();
+    switchDesk(desks.length - 1, 1);
+  }});
 }
 function renameDesk() {
   modalDialog({ title: 'Rename desktop', label: 'Name', value: desks[curDesk].name, okText: 'Rename', onOk: v => {
@@ -87,6 +103,15 @@ function openDeskMenu(x, y) {
   const items = desks.map((d, i) => ({ label: d.name, icon: i === curDesk ? I.check : I.monitor, action: () => switchDesk(i) }));
   items.push({ sep: true }, { label: 'New desktop', icon: I.plus, action: newDesk });
   items.push({ label: 'Rename current desktop', icon: I.edit, action: renameDesk });
+  items.push({ label: 'Set workspace wallpaper (next)', icon: I.palette, action: () => {
+    const ids = WALLPAPERS.map(w => w.id);
+    const cur = desks[curDesk].wallpaper || settings.wallpaper;
+    const next = ids[(ids.indexOf(cur) + 1) % ids.length];
+    desks[curDesk].wallpaper = next;
+    saveDesks();
+    applyDeskWallpaper(curDesk);
+    notify('Desktops', `Workspace wallpaper set to ${WALLPAPERS.find(w => w.id === next)?.name || next}`, 'settings');
+  }});
   if (desks.length > 1) items.push({ label: 'Delete current desktop', icon: I.trash, danger: true, action: () => deleteDesk(curDesk) });
   showContextMenu(x, y, items);
 }
@@ -158,6 +183,10 @@ document.addEventListener('contextmenu', e => {
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Refresh', icon: I.refresh, action: renderDesktopIcons },
       { label: 'New folder', icon: I.folder, action: () => { const n = fsNode(['Desktop']); let name = 'New folder', i = 2; while (n.children[name]) name = `New folder (${i++})`; n.children[name] = { type: 'folder', children: {} }; fsSave(); notify('Desktop', `Created "${name}"`, 'files'); } },
+      { label: 'Create shortcut', icon: I.plus, action: () => showContextMenu(e.clientX, e.clientY, [
+        { head: 'Create shortcut' },
+        ...Object.values(APPS).sort((a, b) => a.name.localeCompare(b.name)).map(a => ({ label: a.name, icon: appIcon(a.id), action: () => createDesktopShortcut(a.id) })),
+      ]) },
       { label: 'Arrange icons', icon: I.grid, action: arrangeIcons },
       { sep: true },
       { label: 'Personalize', icon: I.palette, action: () => openApp('settings', { page: 'personalization' }) },
@@ -167,6 +196,18 @@ document.addEventListener('contextmenu', e => {
 }, true);
 
 function arrangeIcons() { iconPos = {}; saveJSON('dayo_iconpos', iconPos); renderDesktopIcons(); }
+function createDesktopShortcut(appId) {
+  const app = APPS[appId];
+  if (!app) return;
+  if (DESKTOP_ICONS.some(d => d.id === 'sc-' + appId)) {
+    notify('Desktop', `A shortcut for ${app.name} is already on the desktop`, 'settings');
+    return;
+  }
+  DESKTOP_ICONS.push({ id: 'sc-' + appId, label: app.name, icon: appId, action: () => openApp(appId) });
+  saveShortcuts();
+  renderDesktopIcons();
+  notify('Desktop', `Shortcut created for ${app.name}`, 'settings');
+}
 function removeDesktopIcon(def) {
   const i = DESKTOP_ICONS.indexOf(def); if (i < 0) return;
   DESKTOP_ICONS.splice(i, 1);
@@ -187,12 +228,12 @@ let dockDrag = null, suppressDockClick = false;
 dockEl.addEventListener('pointerdown', e => {
   const b = e.target.closest('[data-app]');
   if (!b || e.button !== 0) return;
-  dockDrag = { id: b.dataset.app, x: e.clientX, moved: false };
+  dockDrag = { id: b.dataset.app, x: e.clientX, y: e.clientY, moved: false };
 });
 document.addEventListener('pointermove', e => {
   if (!dockDrag) return;
   if (!dockDrag.moved) {
-    if (Math.abs(e.clientX - dockDrag.x) < 8 || !PINNED.includes(dockDrag.id)) return;
+    if (Math.hypot(e.clientX - dockDrag.x, e.clientY - dockDrag.y) < 8 || !PINNED.includes(dockDrag.id)) return;
     dockDrag.moved = true;
   }
   const over = document.elementFromPoint(e.clientX, e.clientY);
@@ -212,6 +253,29 @@ document.addEventListener('pointerup', () => {
 dockEl.addEventListener('click', e => {
   if (suppressDockClick) { e.stopImmediatePropagation(); e.preventDefault(); suppressDockClick = false; }
 }, true);
+
+// ---------- Keep windows reachable after viewport changes ----------
+function clampWindowsToViewport() {
+  WM.wins.forEach(w => {
+    if (w.closing || w.maximized || w.snapped) return;
+    const el = w.el;
+    const minW = Math.min(300, Math.max(240, innerWidth - 16));
+    const minH = Math.min(190, Math.max(160, innerHeight - 90));
+    const width = clamp(el.offsetWidth || 760, minW, Math.max(minW, innerWidth - 12));
+    const height = clamp(el.offsetHeight || 520, minH, Math.max(minH, innerHeight - 56));
+    const x = clamp(el.offsetLeft || 6, 6, Math.max(6, innerWidth - width - 6));
+    const y = clamp(el.offsetTop || 6, 6, Math.max(6, innerHeight - height - 6));
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = width + 'px';
+    el.style.height = height + 'px';
+  });
+}
+let _clampTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_clampTimer);
+  _clampTimer = setTimeout(clampWindowsToViewport, 60);
+});
 
 // ---------- Full screen ----------
 function toggleFullscreen() {
@@ -242,6 +306,7 @@ document.addEventListener('keydown', e => {
   if ($('#desktop').classList.contains('hidden')) return;
   const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
   const activeW = WM.active ? WM.wins.get(WM.active) : null;
+  if (settings.shortcutsEnabled === 'off') return;
   if (e.ctrlKey && e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault(); switchDesk(curDesk + (e.key === 'ArrowRight' ? 1 : -1)); return;
   }
@@ -253,7 +318,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { e.preventDefault(); WM.snap(activeW.id, 'left'); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); WM.snap(activeW.id, 'right'); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); if (!activeW.maximized) WM.toggleMax(activeW.id); }
-  else if (e.key === 'ArrowDown') { e.preventDefault(); if (activeW.maximized || activeW.snapped) WM.toggleMax(activeW.id); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); if (activeW.maximized || activeW.snapped) WM.toggleMax(activeW.id); else WM.snap(activeW.id, 'bottom'); }
 });
 
 // ---------- Settings search ----------
@@ -270,7 +335,9 @@ function enhanceSettings(win) {
     { t:'Light or dark theme', s:'Theme', page:'personalization' },
     { t:'Wallpaper', s:'Choose a wallpaper or upload your own', page:'personalization' },
     { t:'Look', s:'macOS or WildOS style', page:'personalization' },
-    { t:'Dock and taskbar', s:'Navigation, position and size', page:'personalization' },
+    { t:'Dock and taskbar', s:'Navigation, position, size, alignment and spacing', page:'personalization' },
+    { t:'Visual presets', s:'Midnight Glass, Cyber Neon, Crystal and more', page:'personalization' },
+    { t:'Keyboard shortcuts', s:'View, search and customize shortcuts', page:'shortcuts' },
     { t:'Motion', s:'System, full or reduced animation', page:'personalization' },
     { t:'Display', s:'Screen and layout', page:'system' },
     { t:'Storage', s:'Space used on this device', page:'system' },

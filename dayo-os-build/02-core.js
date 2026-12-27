@@ -30,6 +30,7 @@ function saveJSON(k, v) { store.set(k, JSON.stringify(v)); }
 // ---------- Icons ----------
 const I = {
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  keyboard:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></svg>',
   wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>',
   wifiOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 9a15 15 0 0 1 6-3.4M21.5 9a15 15 0 0 0-6.4-3.2M5.5 12.5a10 10 0 0 1 3.2-2M18.5 12.5a10 10 0 0 0-3.4-2"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/><path d="M3 3l18 18"/></svg>',
   bluetooth:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8l10 8-5 4V4l5 4L7 16"/></svg>',
@@ -341,22 +342,49 @@ const AudioBus = {
 let notifications = (loadJSON('dayo_notifications', []) || [])
   .filter(n => n && typeof n.title === 'string' && typeof n.body === 'string')
   .slice(0, 30);
-function saveNotifications() { saveJSON('dayo_notifications', notifications.slice(0, 30)); }
+function saveNotifications() { saveJSON('dayo_notifications', notifications.slice(0, 30)); updateTrayBadge(); }
+function updateTrayBadge() {
+  const badge = $('#tray-badge');
+  if (!badge) return;
+  const unread = notifications.filter(n => !n.read).length;
+  badge.textContent = unread > 9 ? '9+' : String(unread);
+  badge.classList.toggle('show', unread > 0);
+}
+function syncNotifDnd() {
+  const btn = $('#notif-dnd');
+  if (btn) { btn.textContent = settings.focus ? 'Do Not Disturb on' : 'Do Not Disturb'; btn.setAttribute('aria-pressed', settings.focus ? 'true' : 'false'); }
+}
 function notify(title, body, appId) {
   const n = { id: uid(), title, body, appId: appId || 'settings', time: Date.now() };
   notifications.unshift(n);
   notifications = notifications.slice(0, 30);
   saveNotifications();
   renderNotifs();
+  // Focus assist doubles as Do Not Disturb: history is kept, the toast is not shown.
+  if (settings.focus) return;
   const toast = document.createElement('div');
   toast.className = 'toast';
   toast.innerHTML = `<span class="t-ic">${appIcon(n.appId)}</span><div><div class="t-title">${esc(title)}</div><div class="t-body">${esc(body)}</div></div>`;
   toast.onclick = () => { openApp(n.appId); dismiss(); };
   $('#toasts').appendChild(toast);
+  if (settings.notifSound === true || settings.notifSound === 'on' || settings.notifSound === 'true') {
+    try {
+      const ctx = AudioBus.ensure();
+      if (ctx) {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+        osc.connect(gain); gain.connect(AudioBus.gain); osc.start(); osc.stop(ctx.currentTime + 0.2);
+      }
+    } catch (e) { /* sound is optional */ }
+  }
   const dismiss = () => { toast.classList.add('out'); setTimeout(() => toast.remove(), 320); };
   setTimeout(dismiss, 5200);
 }
 function renderNotifs() {
+  syncNotifDnd();
   const list = $('#notif-list');
   if (!notifications.length) { list.innerHTML = '<div class="notif-empty">No notifications</div>'; return; }
   list.innerHTML = notifications.map(n => `
@@ -410,11 +438,21 @@ const WM = {
     const id = uid();
     const el = document.createElement('div');
     el.className = 'window'; el.dataset.id = id;
-    const w = Math.min(opts.width || app.width, innerWidth - 24);
-    const h = Math.min(opts.height || app.height, innerHeight - 70);
+    let w = Math.min(opts.width || app.width, innerWidth - 24);
+    let h = Math.min(opts.height || app.height, innerHeight - 70);
     const off = (this.cascade++ % 7) * 30;
-    let x = clamp((innerWidth - w) / 2 + off - 50, 6, innerWidth - w - 6);
-    let y = clamp((innerHeight - h) / 2 + off - 50, 6, innerHeight - h - 6);
+    let x = clamp((innerWidth - w) / 2 + off - 50, 6, Math.max(6, innerWidth - w - 6));
+    let y = clamp((innerHeight - h) / 2 + off - 50, 6, Math.max(6, innerHeight - h - 6));
+    // Restore the last free-floating geometry for this app, clamped to the visible desktop.
+    if (opts.x == null && opts.y == null && !opts.width && !opts.height) {
+      const saved = (loadJSON('dayo_wingeom', {}) || {})[appId];
+      if (saved && isFinite(saved.w) && isFinite(saved.h)) {
+        w = clamp(saved.w, Math.min(300, innerWidth - 12), innerWidth - 12);
+        h = clamp(saved.h, Math.min(190, innerHeight - 60), innerHeight - 60);
+        x = clamp(saved.x || 6, 6, Math.max(6, innerWidth - w - 6));
+        y = clamp(saved.y || 6, 6, Math.max(6, innerHeight - h - 6));
+      }
+    }
     if (opts.x != null) x = opts.x; if (opts.y != null) y = opts.y;
     el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${++this.z};`;
     el.innerHTML = `
@@ -478,8 +516,17 @@ const WM = {
   close(id) {
     const win = this.wins.get(id); if (!win) return;
     if (win.data.onClose) win.data.onClose();
-    win.el.remove();
+    // Remember free-floating geometry per app (not maximized/snapped states).
+    if (!win.maximized && !win.snapped) {
+      const geom = loadJSON('dayo_wingeom', {}) || {};
+      geom[win.appId] = { x: win.el.offsetLeft, y: win.el.offsetTop, w: win.el.offsetWidth, h: win.el.offsetHeight };
+      saveJSON('dayo_wingeom', geom);
+    }
     this.wins.delete(id);
+    const instant = typeof motionReduced === 'function' && motionReduced();
+    win.closing = true;
+    if (instant) win.el.remove();
+    else { win.el.classList.add('closing'); setTimeout(() => win.el.remove(), 170); }
     if (this.active === id) {
       const rest = [...this.wins.values()].filter(w => !w.minimized);
       this.active = rest.length ? rest[rest.length-1].id : null;
@@ -526,6 +573,7 @@ const WM = {
     const x0 = settings.taskbarPos === 'left' ? tbH : 0;
     if (side === 'left') el.style.cssText = `left:${x0}px;top:0;width:${availW/2}px;height:${availH}px;z-index:${el.style.zIndex};`;
     if (side === 'right') el.style.cssText = `left:${x0 + availW/2}px;top:0;width:${availW/2}px;height:${availH}px;z-index:${el.style.zIndex};`;
+    if (side === 'bottom') el.style.cssText = `left:${x0}px;top:${availH/2}px;width:${availW}px;height:${availH/2}px;z-index:${el.style.zIndex};`;
     if (side === 'top') { this.toggleMax(id); return; }
     el.classList.remove('maximized');
     win.snapped = side;
@@ -555,7 +603,9 @@ const WM = {
       }
       if (!dragging) return;
       let nx = rect.x + dx, ny = rect.y + dy;
-      ny = Math.max(0, ny);
+      // Keep at least part of the title bar reachable on every edge.
+      nx = clamp(nx, -(rect.w - 90), innerWidth - 70);
+      ny = clamp(ny, 0, innerHeight - 56);
       el.style.left = nx + 'px'; el.style.top = ny + 'px';
       // snap detection
       snapSide = null;
@@ -566,11 +616,13 @@ const WM = {
       if (ev.clientY <= 2) snapSide = 'top';
       else if (ev.clientX <= x0 + 2) snapSide = 'left';
       else if (ev.clientX >= x0 + availW - 2) snapSide = 'right';
+      else if (ev.clientY >= innerHeight - (settings.taskbarPos === 'bottom' ? tbH : 0) - 2) snapSide = 'bottom';
       if (snapSide) {
         preview.classList.remove('hidden');
         if (snapSide === 'top') preview.style.cssText = `left:${x0}px;top:0;width:${availW}px;height:${availH}px;`;
         if (snapSide === 'left') preview.style.cssText = `left:${x0}px;top:0;width:${availW/2}px;height:${availH}px;`;
         if (snapSide === 'right') preview.style.cssText = `left:${x0 + availW/2}px;top:0;width:${availW/2}px;height:${availH}px;`;
+        if (snapSide === 'bottom') preview.style.cssText = `left:${x0}px;top:${availH/2}px;width:${availW}px;height:${availH/2}px;`;
       } else preview.classList.add('hidden');
     };
     const onUp = () => {
@@ -629,10 +681,16 @@ const WM = {
         const w = this.wins.get(winId);
         if (w.minimized || this.active !== winId) this.focus(winId); else this.minimize(winId);
       } else {
-        const w = running.get(b.dataset.app);
-        if (!w) openApp(b.dataset.app);
-        else if (w.minimized || this.active !== w.id) this.focus(w.id);
-        else this.minimize(w.id);
+        // Pinned apps group their windows: click focuses the app, and clicking
+        // while one of its windows is active cycles to the next window.
+        const appWins = [...this.wins.values()].filter(x => x.appId === b.dataset.app);
+        if (!appWins.length) openApp(b.dataset.app);
+        else {
+          const curIdx = appWins.findIndex(x => x.id === this.active && !x.minimized);
+          if (curIdx >= 0 && appWins.length > 1) this.focus(appWins[(curIdx + 1) % appWins.length].id);
+          else if (curIdx >= 0) this.minimize(appWins[curIdx].id);
+          else this.focus((appWins.filter(x => !x.minimized).pop() || appWins[appWins.length - 1]).id);
+        }
       }
     });
   },
@@ -641,55 +699,147 @@ const WM = {
 };
 
 // ---------- Panels ----------
-const panels = ['start-menu','quick-settings','notif-panel'];
+const panels = ['start-menu','quick-settings','notif-panel','calendar-pop'];
 function closePanels(except) { panels.forEach(p => { if (p !== except) $('#' + p).classList.add('hidden'); }); $('#start-power-menu').classList.add('hidden'); hideContextMenu(); }
 function togglePanel(id) {
   const el = $('#' + id);
   const willShow = el.classList.contains('hidden');
   closePanels(id);
   el.classList.toggle('hidden', !willShow);
-  if (willShow && id === 'start-menu') { renderStartMenu(); setTimeout(() => $('#start-search').focus(), 30); }
+  if (willShow && id === 'start-menu') { startAllApps = false; const ab = $('#start-all'); if (ab) ab.textContent = 'All apps ›'; renderStartMenu(); setTimeout(() => $('#start-search').focus(), 30); }
   if (willShow && id === 'quick-settings') renderQuickSettings();
   if (willShow && id === 'notif-panel') renderNotifs();
+  if (willShow && id === 'calendar-pop') renderCalendarPop();
 }
 document.addEventListener('mousedown', e => {
   if (!e.target.closest('#start-menu,#start-btn,#start-power-menu,[data-start],[data-mb="start"]')) $('#start-menu').classList.add('hidden');
   if (!e.target.closest('#quick-settings,#tray-icons,#clock-btn,[data-mb="qs"]')) $('#quick-settings').classList.add('hidden');
   if (!e.target.closest('#notif-panel,#clock-btn,[data-mb="notif"]')) $('#notif-panel').classList.add('hidden');
+  if (!e.target.closest('#calendar-pop,#clock-btn')) $('#calendar-pop').classList.add('hidden');
   if (!e.target.closest('#context-menu')) hideContextMenu();
   if (!e.target.closest('#start-power-menu,#start-power')) $('#start-power-menu').classList.add('hidden');
 });
 
 // ---------- Start menu ----------
+const APP_INFO = {
+  files:{ d:'Organize folders and files', c:'Productivity' }, write:{ d:'Write and edit documents', c:'Productivity' },
+  tables:{ d:'Spreadsheets and CSV files', c:'Productivity' }, slides:{ d:'Build presentations', c:'Productivity' },
+  notes:{ d:'Quick notes', c:'Productivity' }, mail:{ d:'Local mail demo', c:'Productivity' },
+  calendar:{ d:'Events and schedule', c:'Productivity' }, music:{ d:'Built-in synth music player', c:'Media' },
+  photos:{ d:'Pictures library', c:'Media' }, paint:{ d:'Draw on a canvas', c:'Media' },
+  browser:{ d:'Dayo internal web pages', c:'Web' }, store:{ d:'Featured Dayo apps', c:'Web' },
+  appcenter:{ d:'Web apps and packages', c:'Web' }, calculator:{ d:'Calculator', c:'Utilities' },
+  clock:{ d:'Clock, timer and stopwatch', c:'Utilities' }, terminal:{ d:'Simulated Dayo shell', c:'System' },
+  settings:{ d:'Personalization and system settings', c:'System' }, security:{ d:'Account, sessions and permissions', c:'System' },
+  runtime:{ d:'Package runtimes', c:'System' }, monitor:{ d:'Performance and app health', c:'System' },
+  diagnostics:{ d:'System checks and error log', c:'System' },
+};
+const SEARCH_SETTINGS_PAGES = [
+  { name: 'Personalization', page: 'personalization', sub: 'Themes, wallpaper, dock and taskbar' },
+  { name: 'System settings', page: 'system', sub: 'About, storage and reset' },
+  { name: 'Apps settings', page: 'apps', sub: 'Installed applications' },
+  { name: 'Backup & Recovery settings', page: 'backup', sub: 'Backups and restore' },
+  { name: 'Updates settings', page: 'updates', sub: 'Signed Dayo OS updates' },
+  { name: 'Keyboard shortcuts', page: 'shortcuts', sub: 'View and customize shortcuts' },
+];
+let startAllApps = false;
+function rememberSearch(q) {
+  const text = String(q || '').trim().slice(0, 40);
+  if (!text) return;
+  const list = (loadJSON('dayo_searches', []) || []).filter(s => s.toLowerCase() !== text.toLowerCase());
+  list.unshift(text);
+  saveJSON('dayo_searches', list.slice(0, 8));
+}
+function searchVirtualFiles(q, out, path = []) {
+  if (out.length >= 6) return;
+  const node = fsNode(path);
+  if (!node || node.type !== 'folder') return;
+  for (const [name, child] of Object.entries(node.children || {})) {
+    if (out.length >= 6) return;
+    if (!path.length && name === 'Recycle Bin') continue;
+    if (name.toLowerCase().includes(q)) out.push({ name, path: [...path, name], type: child.type, ext: child.ext || '' });
+    if (child.type === 'folder') searchVirtualFiles(q, out, [...path, name]);
+  }
+}
+function fileSearchIcon(f) {
+  if (f.type === 'folder') return 'files';
+  if (f.ext === 'csv') return 'tables';
+  if (f.ext === 'slides') return 'slides';
+  if (['svg','png','jpg','jpeg','gif','webp'].includes(f.ext)) return 'photos';
+  return 'write';
+}
 function renderStartMenu() {
   const q = ($('#start-search').value || '').toLowerCase().trim();
   const grid = $('#start-pinned');
   const title = $('#start-section-title');
   const recTitle = $('#start-rec-title');
   const rec = $('#start-recommended');
+  const closeStart = () => $('#start-menu').classList.add('hidden');
   if (q) {
-    title.textContent = 'Apps';
+    title.textContent = 'Search';
     recTitle.style.display = 'none'; rec.style.display = 'none';
-    const matches = Object.values(APPS).filter(a => a.name.toLowerCase().includes(q));
-    grid.innerHTML = matches.length ? matches.map(a =>
-      `<button class="start-item" data-app="${a.id}"><span class="si-ic">${appIcon(a.id)}</span><span class="si-name">${esc(a.name)}</span></button>`).join('')
-      : '<div class="notif-empty" style="grid-column:1/-1">No apps found</div>';
-  } else {
-    title.textContent = 'Pinned';
-    recTitle.style.display = ''; rec.style.display = '';
-    grid.innerHTML = PINNED.filter(id => APPS[id]).map(id =>
-      `<button class="start-item" data-app="${id}"><span class="si-ic">${appIcon(id)}</span><span class="si-name">${esc(APPS[id].name)}</span></button>`).join('');
-    rec.innerHTML = recentFiles.length ? recentFiles.map((r, i) =>
-      `<button class="rec-item" data-i="${i}"><span class="rec-ic">${appIcon(r.appId)}</span><div><div class="rec-name">${esc(r.name)}</div><div class="rec-sub">${esc(APPS[r.appId]?.name || '')} · ${new Date(r.time).toLocaleDateString()}</div></div></button>`).join('')
-      : `<button class="rec-item" data-app="write"><span class="rec-ic">${appIcon('write')}</span><div><div class="rec-name">Welcome to Dayo OS.txt</div><div class="rec-sub">Write · Documents</div></div></button>`;
-    rec.querySelectorAll('.rec-item').forEach(b => b.onclick = () => {
-      const i = b.dataset.i;
-      if (i != null && recentFiles[+i]) { const r = recentFiles[+i]; openApp(r.appId, r.opts); }
-      else openApp('write', { file: { path: ['Documents','Welcome to Dayo OS.txt'] } });
-      $('#start-menu').classList.add('hidden');
+    const groups = [];
+    const apps = Object.values(APPS)
+      .filter(a => { const info = APP_INFO[a.id] || {}; return (a.name + ' ' + (info.d || '') + ' ' + (info.c || '') + ' ' + a.id).toLowerCase().includes(q); })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (apps.length) groups.push({ title: 'Apps', items: apps.map(a => ({ icon: a.id, name: a.name, sub: (APP_INFO[a.id] || {}).d || '', act: () => openApp(a.id) })) });
+    const files = [];
+    searchVirtualFiles(q, files);
+    if (files.length) groups.push({ title: 'Files', items: files.map(f => ({ icon: fileSearchIcon(f), name: f.name, sub: f.path.slice(0, -1).join(' / ') || 'Home', act: () => { if (f.type === 'folder') openApp('files', { path: f.path }); else openFileAt(f.path); } })) });
+    const notes = (loadJSON('dayo_notes', []) || []).filter(n => ((n.title || '') + ' ' + (n.body || '')).toLowerCase().includes(q)).slice(0, 4);
+    if (notes.length) groups.push({ title: 'Notes', items: notes.map(n => ({ icon: 'notes', name: n.title || 'Untitled note', sub: 'Note · ' + new Date(n.updated || Date.now()).toLocaleDateString(), act: () => openApp('notes') })) });
+    const pages = SEARCH_SETTINGS_PAGES.filter(p => (p.name + ' ' + p.sub).toLowerCase().includes(q));
+    if (pages.length) groups.push({ title: 'Settings', items: pages.map(p => ({ icon: 'settings', name: p.name, sub: p.sub, act: () => openApp('settings', { page: p.page }) })) });
+    const shortcuts = DESKTOP_ICONS.filter(d => d.label.toLowerCase().includes(q));
+    if (shortcuts.length) groups.push({ title: 'Desktop shortcuts', items: shortcuts.map(d => ({ icon: d.icon, name: d.label, sub: 'Desktop shortcut', act: () => d.action() })) });
+    const recent = recentFiles.filter(r => r.name.toLowerCase().includes(q)).slice(0, 4);
+    if (recent.length) groups.push({ title: 'Recent', items: recent.map(r => ({ icon: r.appId, name: r.name, sub: APPS[r.appId]?.name || '', act: () => openApp(r.appId, r.opts) })) });
+    grid.innerHTML = groups.length
+      ? groups.map((g, gi) => `<div class="search-group"><div class="search-group-title">${esc(g.title)}</div>${g.items.map((it, ii) => `<button class="search-item" data-g="${gi}" data-i="${ii}"><span class="si-ic">${appIcon(it.icon)}</span><span><div class="si-name">${esc(it.name)}</div>${it.sub ? `<div class="si-sub">${esc(it.sub)}</div>` : ''}</span></button>`).join('')}</div>`).join('')
+      : `<div class="notif-empty" style="grid-column:1/-1">No results for “${esc(q)}”</div>`;
+    grid.querySelectorAll('.search-item').forEach(b => b.onclick = () => {
+      rememberSearch(q);
+      const it = groups[+b.dataset.g]?.items[+b.dataset.i];
+      closeStart();
+      if (it) it.act();
     });
+    return;
   }
-  grid.querySelectorAll('.start-item').forEach(b => b.onclick = () => { openApp(b.dataset.app); $('#start-menu').classList.add('hidden'); });
+  if (startAllApps) {
+    title.textContent = 'All apps';
+    recTitle.style.display = 'none'; rec.style.display = 'none';
+    const byCat = new Map();
+    Object.values(APPS).sort((a, b) => a.name.localeCompare(b.name)).forEach(a => {
+      const cat = (APP_INFO[a.id] || {}).c || 'Apps';
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(a);
+    });
+    grid.innerHTML = [...byCat.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cat, list]) =>
+      `<div class="search-group"><div class="search-group-title">${esc(cat)}</div>${list.map(a => `<button class="search-item" data-app="${a.id}"><span class="si-ic">${appIcon(a.id)}</span><span><div class="si-name">${esc(a.name)}</div><div class="si-sub">${esc((APP_INFO[a.id] || {}).d || '')}</div></span></button>`).join('')}</div>`).join('');
+    grid.querySelectorAll('.search-item').forEach(b => b.onclick = () => { openApp(b.dataset.app); closeStart(); });
+    return;
+  }
+  title.textContent = 'Pinned';
+  recTitle.style.display = ''; rec.style.display = '';
+  const searches = loadJSON('dayo_searches', []) || [];
+  const recentSearchHtml = searches.length
+    ? `<div class="search-group"><div class="search-group-title">Recent searches <button class="search-clear" data-clear-searches>Clear</button></div>${searches.map(s => `<button class="search-item" data-search="${esc(s)}"><span class="si-ic">${I.search}</span><span class="si-name">${esc(s)}</span></button>`).join('')}</div>`
+    : '';
+  grid.innerHTML = recentSearchHtml + PINNED.filter(id => APPS[id]).map(id =>
+    `<button class="start-item" data-app="${id}"><span class="si-ic">${appIcon(id)}</span><span class="si-name">${esc(APPS[id].name)}</span></button>`).join('');
+  grid.querySelectorAll('[data-search]').forEach(b => b.onclick = () => { $('#start-search').value = b.dataset.search; renderStartMenu(); $('#start-search').focus(); });
+  const clearBtn = grid.querySelector('[data-clear-searches]');
+  if (clearBtn) clearBtn.onclick = e => { e.stopPropagation(); saveJSON('dayo_searches', []); renderStartMenu(); };
+  rec.innerHTML = recentFiles.length ? recentFiles.map((r, i) =>
+    `<button class="rec-item" data-i="${i}"><span class="rec-ic">${appIcon(r.appId)}</span><div><div class="rec-name">${esc(r.name)}</div><div class="rec-sub">${esc(APPS[r.appId]?.name || '')} · ${new Date(r.time).toLocaleDateString()}</div></div></button>`).join('')
+    : `<button class="rec-item" data-app="write"><span class="rec-ic">${appIcon('write')}</span><div><div class="rec-name">Welcome to Dayo OS.txt</div><div class="rec-sub">Write · Documents</div></div></button>`;
+  rec.querySelectorAll('.rec-item').forEach(b => b.onclick = () => {
+    const i = b.dataset.i;
+    if (i != null && recentFiles[+i]) { const r = recentFiles[+i]; openApp(r.appId, r.opts); }
+    else openApp('write', { file: { path: ['Documents','Welcome to Dayo OS.txt'] } });
+    closeStart();
+  });
+  grid.querySelectorAll('.start-item').forEach(b => b.onclick = () => { openApp(b.dataset.app); closeStart(); });
 }
 
 // ---------- Quick settings ----------
@@ -727,12 +877,13 @@ function renderTray() {
     <button class="tray-btn ${settings.wifi ? '' : 'off'}" title="Wi-Fi">${settings.wifi ? I.wifi : I.wifiOff}</button>
     <button class="tray-btn ${settings.bluetooth ? '' : 'off'}" title="Bluetooth">${I.bluetooth}</button>
     <button class="tray-btn ${settings.volume === 0 ? 'off' : ''}" title="Volume">${settings.volume === 0 ? I.volumeX : I.volume}</button>
-    <button class="tray-btn" title="Notifications">${I.bell}</button>`;
+    <button class="tray-btn" title="Notifications" aria-label="Notifications">${I.bell}<span class="tray-badge" id="tray-badge"></span></button>`;
   const [wifiBtn, btBtn, volBtn, bellBtn] = el.querySelectorAll('.tray-btn');
   wifiBtn.onclick = e => { e.stopPropagation(); settings.wifi = !settings.wifi; applySettings(); renderTray(); notify('Wi-Fi', settings.wifi ? 'Connected to DayoNet' : 'Wi-Fi turned off', 'settings'); };
   btBtn.onclick = e => { e.stopPropagation(); settings.bluetooth = !settings.bluetooth; applySettings(); renderTray(); };
   volBtn.onclick = e => { e.stopPropagation(); togglePanel('quick-settings'); };
   bellBtn.onclick = e => { e.stopPropagation(); togglePanel('notif-panel'); };
+  updateTrayBadge();
 }
 let _batteryBound = false;
 function updateBatteryStatus() {
@@ -779,7 +930,10 @@ function renderDesktopIcons() {
     const pos = iconPos[ic.id] || { x: 12, y: 12 + i * 104 };
     el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
     el.innerHTML = `<span class="dicon-ic">${appIcon(ic.icon)}</span><span class="dicon-label">${esc(ic.label)}</span>`;
-    el.addEventListener('click', () => { $$('.dicon').forEach(d => d.classList.remove('selected')); el.classList.add('selected'); });
+    el.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey) el.classList.toggle('selected');
+      else { $$('.dicon').forEach(d => d.classList.remove('selected')); el.classList.add('selected'); }
+    });
     el.addEventListener('dblclick', () => ic.action());
     el.addEventListener('contextmenu', e => {
       e.preventDefault(); e.stopPropagation();
@@ -790,21 +944,26 @@ function renderDesktopIcons() {
         { label:'About Dayo OS', icon:I.about, action:() => openApp('settings', { page:'system' }) },
       ]);
     });
-    // drag
+    // drag (moves the whole selection together when several icons are selected)
     el.addEventListener('mousedown', e => {
       if (e.button !== 0) return;
-      const sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop;
+      const group = el.classList.contains('selected') && $$('.dicon.selected').length ? $$('.dicon.selected') : [el];
+      const starts = group.map(g => ({ el: g, id: g.dataset.id, x: g.offsetLeft, y: g.offsetTop }));
+      const sx = e.clientX, sy = e.clientY;
       let moved = false;
       const onMove = ev => {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 4) moved = true;
         if (!moved) return;
-        el.style.left = clamp(ox + ev.clientX - sx, 0, innerWidth - 92) + 'px';
-        el.style.top = clamp(oy + ev.clientY - sy, 0, innerHeight - 130) + 'px';
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        starts.forEach(s => {
+          s.el.style.left = clamp(s.x + dx, 0, innerWidth - 92) + 'px';
+          s.el.style.top = clamp(s.y + dy, 0, innerHeight - 130) + 'px';
+        });
       };
       const onUp = () => {
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
-        if (moved) { iconPos[ic.id] = { x: el.offsetLeft, y: el.offsetTop }; saveJSON('dayo_iconpos', iconPos); }
+        if (moved) { starts.forEach(s => { iconPos[s.id] = { x: s.el.offsetLeft, y: s.el.offsetTop }; }); saveJSON('dayo_iconpos', iconPos); }
       };
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
@@ -827,32 +986,115 @@ $('#desktop').addEventListener('mousedown', e => {
   if (e.target === $('#wallpaper') || e.target === $('#icons')) $$('.dicon').forEach(d => d.classList.remove('selected'));
 });
 
+// ---------- Calendar popover ----------
+let calPopCursor = null;
+function renderCalendarPop() {
+  if (!calPopCursor) calPopCursor = new Date();
+  calPopCursor.setDate(1);
+  const y = calPopCursor.getFullYear(), m = calPopCursor.getMonth();
+  $('#cal-pop-title').textContent = calPopCursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const events = loadJSON('dayo_calendar', {}) || {};
+  const keyOf = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const today = new Date();
+  const first = new Date(y, m, 1).getDay();
+  const days = new Date(y, m + 1, 0).getDate();
+  const prevDays = new Date(y, m, 0).getDate();
+  let html = ['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => `<span class="cal-dow">${d}</span>`).join('');
+  for (let i = 0; i < 42; i++) {
+    let dayNum, yy = y, mm = m, other = false;
+    if (i < first) { dayNum = prevDays - first + i + 1; mm = m - 1; other = true; }
+    else if (i >= first + days) { dayNum = i - first - days + 1; mm = m + 1; other = true; }
+    else dayNum = i - first + 1;
+    const dt = new Date(yy, mm, dayNum);
+    const k = keyOf(dt);
+    const has = (events[k] || []).length > 0;
+    html += `<button class="cal-cell ${other ? 'other' : ''} ${dt.toDateString() === today.toDateString() ? 'today' : ''} ${has ? 'has-events' : ''}" data-k="${k}" aria-label="${esc(dt.toDateString())}${has ? ', has events' : ''}">${dt.getDate()}</button>`;
+  }
+  const grid = $('#cal-pop-grid');
+  grid.innerHTML = html;
+  grid.querySelectorAll('.cal-cell').forEach(c => c.onclick = () => { closePanels(); openApp('calendar'); });
+}
+$('#cal-pop-prev').onclick = () => { if (!calPopCursor) calPopCursor = new Date(); calPopCursor.setMonth(calPopCursor.getMonth() - 1); renderCalendarPop(); };
+$('#cal-pop-next').onclick = () => { if (!calPopCursor) calPopCursor = new Date(); calPopCursor.setMonth(calPopCursor.getMonth() + 1); renderCalendarPop(); };
+$('#cal-pop-today').onclick = () => { calPopCursor = new Date(); renderCalendarPop(); };
+
 // ---------- Keyboard shortcuts ----------
 let altTab = { active:false, index:0, wins:[] };
+let showDesktopSaved = null;
+function toggleShowDesktop() {
+  if (showDesktopSaved) {
+    const ids = showDesktopSaved;
+    showDesktopSaved = null;
+    ids.forEach(id => { const w = WM.wins.get(id); if (w && w.minimized) WM.focus(id); });
+  } else {
+    showDesktopSaved = [...WM.wins.values()].filter(w => !w.minimized && !w.closing).map(w => w.id);
+    WM.minimizeAll();
+  }
+  WM.renderTaskbar();
+}
+function matchesCombo(e, combo) {
+  if (!combo) return false;
+  const parts = String(combo).toLowerCase().split('+').map(s => s.trim()).filter(Boolean);
+  const keyPart = parts[parts.length - 1];
+  const mod = { ctrl: false, alt: false, shift: false, meta: false };
+  parts.slice(0, -1).forEach(p => { if (p in mod) mod[p] = true; });
+  return (!!e.ctrlKey === mod.ctrl) && (!!e.altKey === mod.alt) && (!!e.shiftKey === mod.shift) && (!!e.metaKey === mod.meta)
+    && e.key.toLowerCase() === keyPart;
+}
 document.addEventListener('keydown', e => {
   if (e.key === 'Meta') { e.preventDefault(); togglePanel('start-menu'); return; }
   if (e.ctrlKey && e.key === 'Escape') { e.preventDefault(); togglePanel('start-menu'); return; }
-  if (e.key === 'Escape') { closePanels(); return; }
+  if (e.key === 'Escape') {
+    if (altTab.active) { altTab.active = false; $('#alt-tab').classList.add('hidden'); return; }
+    closePanels(); return;
+  }
+  if (settings.shortcutsEnabled === 'off') return;
+  if (e.altKey && (e.key === 'F4' || e.key === 'f')) {
+    e.preventDefault();
+    const w = WM.active ? WM.wins.get(WM.active) : null;
+    if (w) WM.close(w.id);
+    return;
+  }
   if (e.altKey && e.key === 'Tab') {
     e.preventDefault();
-    const wins = [...WM.wins.values()].filter(w => !w.minimized);
+    let wins = [...WM.wins.values()].filter(w => !w.closing);
+    if (typeof deskOf === 'function' && typeof curDesk === 'number') wins = wins.filter(w => deskOf(w) === curDesk);
+    wins.sort((a, b) => (+b.el.style.zIndex || 0) - (+a.el.style.zIndex || 0));
     if (!wins.length) return;
-    if (!altTab.active) { altTab.active = true; altTab.wins = wins; altTab.index = 0; }
-    else altTab.index = (altTab.index + 1) % wins.length;
+    if (!altTab.active) {
+      altTab.active = true; altTab.wins = wins;
+      altTab.index = wins.length > 1 ? (e.shiftKey ? wins.length - 1 : 1) : 0;
+    } else {
+      altTab.wins = wins;
+      altTab.index = (altTab.index + (e.shiftKey ? -1 : 1) + wins.length) % wins.length;
+    }
     const ov = $('#alt-tab');
-    ov.innerHTML = altTab.wins.map((w, i) => `<div class="alt-item ${i === altTab.index ? 'sel' : ''}"><span class="alt-ic">${appIcon(w.appId)}</span><span class="alt-name">${esc(w.title)}</span></div>`).join('');
+    ov.innerHTML = altTab.wins.map((w, i) => `<div class="alt-item ${i === altTab.index ? 'sel' : ''}"><span class="alt-ic">${appIcon(w.appId)}</span><span class="alt-name">${esc(w.title)}${w.minimized ? ' · minimized' : ''}</span></div>`).join('');
     ov.classList.remove('hidden');
     return;
   }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); WM.minimizeAll(); }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'm') { e.preventDefault(); WM.minimizeAll(); }
+  if (e.ctrlKey && e.shiftKey && e.key === 'Tab') {
+    const wins = [...WM.wins.values()].filter(w => !w.closing && !w.minimized);
+    if (wins.length > 1) {
+      e.preventDefault();
+      const idx = wins.findIndex(w => w.id === WM.active);
+      const next = wins[(idx - 1 + wins.length) % wins.length];
+      if (next) WM.focus(next.id);
+    }
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); toggleShowDesktop(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'm') { e.preventDefault(); toggleShowDesktop(); }
 });
 document.addEventListener('keyup', e => {
   if (e.key === 'Alt' && altTab.active) {
     altTab.active = false;
     $('#alt-tab').classList.add('hidden');
     const w = altTab.wins[altTab.index];
-    if (w) WM.focus(w.id);
+    if (w && WM.wins.has(w.id)) {
+      if (typeof switchDesk === 'function' && typeof deskOf === 'function' && deskOf(w) !== curDesk) switchDesk(deskOf(w));
+      WM.focus(w.id);
+    }
   }
 });
 
@@ -915,10 +1157,25 @@ $('#login-power-btn').onclick = () => shutdownOS();
 $('#power-on-btn').onclick = () => bootSequence();
 $('#start-btn').innerHTML = logoSvg();
 $('#start-btn').onclick = e => { e.stopPropagation(); togglePanel('start-menu'); };
-$('#clock-btn').onclick = e => { e.stopPropagation(); togglePanel('notif-panel'); };
+$('#clock-btn').onclick = e => { e.stopPropagation(); togglePanel('calendar-pop'); };
 $('#start-search').addEventListener('input', renderStartMenu);
-$('#start-all').onclick = () => { $('#start-search').value = ''; renderStartMenu(); $('#start-search').focus(); };
+$('#start-search').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const items = $$('#start-menu .start-item, #start-menu .search-item, #start-menu .rec-item').filter(el => el.offsetParent !== null);
+    if (!items.length) return;
+    e.preventDefault();
+    const idx = items.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown' ? items[(idx + 1) % items.length] : items[(idx - 1 + items.length) % items.length];
+    next.focus();
+  } else if (e.key === 'Enter') {
+    const first = $('#start-menu .search-item, #start-menu .start-item, #start-menu .rec-item');
+    if (first) { e.preventDefault(); first.click(); }
+  }
+});
+$('#start-all').onclick = () => { startAllApps = !startAllApps; $('#start-all').textContent = startAllApps ? '‹ Back' : 'All apps ›'; $('#start-search').value = ''; renderStartMenu(); $('#start-search').focus(); };
 $('#start-power').onclick = e => { e.stopPropagation(); $('#start-power-menu').classList.toggle('hidden'); };
 $('#start-power-menu').querySelectorAll('button').forEach(b => b.onclick = () => doPower(b.dataset.power));
 $('#start-user').onclick = () => { openApp('settings', { page:'system' }); $('#start-menu').classList.add('hidden'); };
-$('#notif-clear').onclick = () => { notifications = []; renderNotifs(); };
+$('#notif-clear').onclick = () => { notifications = []; saveNotifications(); renderNotifs(); };
+$('#notif-dnd').onclick = () => { settings.focus = !settings.focus; applySettings(); syncNotifDnd(); notify('Notifications', settings.focus ? 'Do Not Disturb is on. New notifications will be saved silently.' : 'Do Not Disturb is off.', 'settings'); };
+$('#notif-app-settings').onclick = () => { closePanels(); if (APPS.security) openApp('security', { page: 'permissions' }); else openApp('settings'); };
