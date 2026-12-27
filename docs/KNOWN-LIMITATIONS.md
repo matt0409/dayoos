@@ -142,3 +142,22 @@ Dayo Maintenance Center implemented + 44 tests (372/372 total). Honest limits:
   next `update-grub` on the installed system; the shipped
   repair plan targets UEFI (BIOS note in BOOT-RECOVERY.md).
 - **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 20 update (Developer Platform & SDK)
+
+Dayo SDK implemented + 37 tests (409/409 total). Honest limits:
+
+- No Qt6 headers/PyQt6 display, flatpak-builder, appimagetool
+  or cargo in the build sandbox: C++ template compilation,
+  Flatpak bundle builds, AppImage production, Rust builds
+  and Workbench/GUI rendering are **NOT TESTED** here —
+  templates/manifests are validated, DEB builds are real.
+- No submission portal/accounts/review service exists;
+  catalog listing is a documented maintainer-reviewed gate
+  (`dayo validate` clean + human review). Nothing is
+  auto-published; no signing keys are stored anywhere.
+- Camera/microphone/bluetooth/location/background are
+  declared-only permissions in SDK 1.0 (validator warns;
+  no invented sandbox flags).
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).

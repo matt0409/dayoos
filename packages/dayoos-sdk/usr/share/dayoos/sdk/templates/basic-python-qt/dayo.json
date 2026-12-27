@@ -1,0 +1,31 @@
+{
+  "app_id": "{{APP_ID}}",
+  "name": "{{APP_NAME}}",
+  "version": "1.0.0",
+  "developer": {
+    "name": "Your Name",
+    "email": "you@example.com"
+  },
+  "summary": "Basic Dayo desktop application.",
+  "description_long": "Generated from the Dayo SDK 'basic-python-qt' template. Edit src/ and this file, then run: dayo validate . && dayo build . && dayo package .",
+  "license": "MIT",
+  "categories": [
+    "Utility"
+  ],
+  "icon": "resources/icon.svg",
+  "entry_point": "src/main.py",
+  "kind": "gui",
+  "architectures": [
+    "x86_64"
+  ],
+  "min_dayos_version": "1.0.0",
+  "runtime": {
+    "python3": ">=3.11",
+    "pyqt6": true
+  },
+  "dependencies": [],
+  "permissions": [
+    "notifications"
+  ],
+  "file_associations": []
+}

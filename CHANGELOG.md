@@ -98,4 +98,11 @@ arm64 (experimental).
   crash reporting, support lifecycle facts, kernel/storage
   inventories, real systemd-user-timer scheduler, throttled
   notifications; reuses Phases 6/9/11/13/14/17 engines.
+- Developer platform & SDK (Phase 20): `dayo` CLI + `dayo_sdk` library
+  (real system-info/notification/settings/file APIs), AppStream
+  metainfo generation/validation as the canonical manifest, permission
+  model with deny-list linting mapped to Flatpak sandbox args, real
+  DEB packaging via dpkg-deb (+ Flatpak manifest / AppImage metadata),
+  12 official templates, Developer Workbench GUI, environment doctor;
+  Qt 6 framework, Python primary, C++/Rust experimental templates.
 [Unreleased]: https://github.com/matt0409/dayoos/compare/v1.0.0...HEAD

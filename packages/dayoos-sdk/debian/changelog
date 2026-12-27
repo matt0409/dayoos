@@ -1,0 +1,8 @@
+dayoos-sdk (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo SDK (Phase 20): dayo CLI, dayo_sdk library
+    (system-info/notification/settings/file APIs, AppStream
+    manifest generation+validation, permission linting,
+    DEB/Flatpak/AppImage packaging), 12 official templates,
+    Developer Workbench, environment doctor. Qt 6 framework
+    on the KDE base; toolchains detected, never bundled.

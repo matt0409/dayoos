@@ -1,0 +1,8 @@
+[package]
+name = "{{SLUG}}"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+# Add e.g. a Qt bindings crate here when your toolchain
+# and the Dayo Rust story mature; nothing is vendored.
