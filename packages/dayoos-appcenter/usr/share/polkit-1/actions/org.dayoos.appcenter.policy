@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Dayo OS Project</vendor>
+  <vendor_url>https://github.com/matt0409/dayoos</vendor_url>
+
+  <action id="org.dayoos.appcenter.manage">
+    <description>Install, remove or update system applications</description>
+    <message>Authentication is required to install, remove or update
+system packages, or to change APT/Flatpak repositories. Untrusted or
+unsigned sources will still be refused or warned about by the package
+managers themselves.</message>
+    <icon_name>dayo-app-center</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-appcenter</annotate>
+  </action>
+
+</policyconfig>

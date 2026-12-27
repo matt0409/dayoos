@@ -152,6 +152,14 @@ install/configure/update, logs and troubleshooting — each runtime isolated
 (prefixes under `~/.local/share/dayoos/compat/<runtime>/`, own config/state).
 No runtime is enabled by default until its phase verifies it.
 
+**Phase 8 (user numbering) — Universal Application Center.** ✅ Implemented
+as `dayoos-appcenter` (engine/CLI/Qt GUI) on top of `dayoos-compat`: real-
+source discovery (APT, installed entries, Flatpak), one-at-a-time
+confirmation-gated transactions with history, repository manager, and
+honest compatibility labels (Verified = ISO-listed + installed only; see
+`docs/DAYO-OS-PHASE8-APP-CENTER-REPORT.md`). ISO/VM/GUI verification
+pending a capable host.
+
 **Phase 10 — Linux Runtime.** DEB install via existing tools, Flatpak
 (Flathub remote + portals), AppImage support libraries (`libfuse`), runtime
 health view. *(Mostly package/config work on the shipped desktop.)*

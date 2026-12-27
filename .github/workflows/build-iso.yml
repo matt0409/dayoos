@@ -67,6 +67,8 @@ jobs:
         run: python3 -m unittest discover -s packages/dayoos-live/tests -v
       - name: Compatibility-engine tests (packages/dayoos-compat)
         run: python3 -m unittest discover -s packages/dayoos-compat/tests -v
+      - name: App-center tests (packages/dayoos-appcenter)
+        run: python3 -m unittest discover -s packages/dayoos-appcenter/tests -v
 
   distro-package-check:
     name: Distro package-list check (${{ matrix.suite }})

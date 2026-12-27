@@ -1,0 +1,25 @@
+Source: dayoos-appcenter
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-appcenter
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), dayoos-compat, polkitd, python3-pyqt6
+Description: Dayo Universal Application Center
+ Native application marketplace and software manager for Dayo OS.
+ Discovers applications from real, trusted sources only (APT archives,
+ installed desktop entries, Flatpak remotes such as Flathub) and manages
+ install / remove / update / repair through the system package managers
+ and the Phase 7 compatibility engine (DEB files, AppImage integration,
+ Wine installers, Waydroid APKs — every privileged or risky action needs
+ explicit confirmation and administrator authentication via polkit).
+ .
+ No ratings, download counts or "verified" badges are fabricated:
+ compatibility labels state exactly what was checked (e.g. "Verified"
+ means the package is listed in the Dayo OS ISO package lists and
+ installed). Repositories can be listed, enabled/disabled and — only
+ through the validated, confirmation-gated workflow — added or removed;
+ HTTPS and a structured one-line format are required for additions.

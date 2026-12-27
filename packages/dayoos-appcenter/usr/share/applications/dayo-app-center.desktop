@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo App Center
+GenericName=Software Center
+Comment=Discover, install, update and remove applications
+Exec=dayo-app-center
+Icon=dayo-app-center
+Terminal=false
+Categories=System;PackageManager;
+Keywords=install;remove;update;software;apps;packages;repository;flatpak;apt;
+StartupNotify=true

@@ -1,0 +1,737 @@
+#!/usr/bin/env python3
+"""Dayo Universal App Center — native Qt desktop application.
+
+Thin presentation layer over the app-center engine (and, through it, the
+Phase 7 compat engine + apt).  Catalog content comes from this machine:
+installed launcher entries, apt metadata and Flatpak remotes.  No ratings,
+download counts or badges are shown because no source provides them.
+Install/remove/update operations are confirmation-gated, run one at a
+time through the engine's transaction lock, and stream real progress.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+try:
+    from PyQt6.QtCore import QObject, QThread, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
+        QLineEdit, QListWidget, QMainWindow, QMessageBox, QProgressBar,
+        QPushButton, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
+        QVBoxLayout, QWidget,
+    )
+except ImportError as exc:
+    sys.stderr.write(
+        "Dayo Universal App Center needs PyQt6 (python3-pyqt6).\n"
+        f"Import error: {exc}\nUse the 'dayo-appcenter' CLI instead.\n")
+    raise SystemExit(1)
+
+from dayo_appcenter import engine as ac  # noqa: E402
+from dayo_compat import engine as compat  # noqa: E402
+
+STYLE = """
+QMainWindow { background: #05091B; }
+QWidget { color: #E8F1FF; font-size: 13px; }
+QTabWidget::pane { border: 1px solid #1D2D5F; background: #07102B; }
+QTabBar::tab { background: #0A1738; color: #BFD4FF; padding: 9px 15px; }
+QTabBar::tab:selected { background: #087BFF; color: white; }
+QPushButton { background: #12265C; border: 1px solid #2456C8; border-radius: 9px;
+              padding: 7px 14px; }
+QPushButton:hover { background: #1A3A8F; }
+QPushButton.primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+    stop:0 #087BFF, stop:1 #A34BFF); color: white; font-weight: bold; }
+QLineEdit, QComboBox, QListWidget, QTableWidget, QTextEdit {
+    background: #0A1738; border: 1px solid #1D2D5F; border-radius: 8px; padding: 6px; }
+QProgressBar { border: 1px solid #2456C8; border-radius: 8px; height: 18px;
+               background: #0A1738; text-align: center; }
+QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+    stop:0 #35D8FF, stop:1 #A34BFF); border-radius: 6px; }
+QLabel.title { font-size: 20px; font-weight: bold; }
+QLabel.section { font-size: 15px; font-weight: bold; color: #35D8FF; }
+QLabel.muted { color: #8FA8D8; }
+QHeaderView::section { background: #0A1738; color: #BFD4FF; padding: 5px; }
+"""
+
+
+class Worker(QObject):
+    progress = pyqtSignal(str)
+    finished = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+        self.cancel = threading.Event()
+
+    def run(self):
+        def on_event(event):
+            line = event.get("line") if isinstance(event, dict) else str(event)
+            if line:
+                self.progress.emit(str(line))
+
+        try:
+            self.finished.emit(self.fn(on_event, self.cancel))
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class DetailsDialog(QDialog):
+    def __init__(self, parent, info):
+        super().__init__(parent)
+        self.setWindowTitle(info.get("name") or info.get("id") or "Application details")
+        self.resize(620, 520)
+        lay = QVBoxLayout(self)
+        fields = [
+            ("Name", info.get("name") or info.get("id")),
+            ("Package / ID", info.get("package") or info.get("id")),
+            ("Description", info.get("description") or info.get("comment")
+             or "Not available from this source."),
+            ("Publisher / Maintainer", info.get("maintainer") or "Not available"),
+            ("Version", info.get("version") or info.get("installed_version")
+             or "Not available"),
+            ("Installed version", info.get("installed_version")),
+            ("Category", ", ".join(info.get("categories", [])) or "Not available"),
+            ("Format / source", info.get("format") or info.get("source")),
+            ("Architecture", info.get("architecture") or "Native to this system"),
+            ("Size (installed, KiB)", info.get("installed_size_kb")),
+            ("Homepage", info.get("homepage")),
+            ("Compatibility", f"{info.get('compatibility', 'Not Tested')}"
+             + (f" — {info['compatibility_detail']}"
+                if info.get("compatibility_detail") else "")),
+            ("Screenshots", "Not available from this source."),
+        ]
+        for label, value in fields:
+            if value is None:
+                value = "Not available"
+            lay.addWidget(QLabel(f"<b>{label}:</b> {value}"))
+        if info.get("depends"):
+            w = QTextEdit()
+            w.setReadOnly(True)
+            w.setPlainText("Dependencies:\n" + "\n".join(map(str, info["depends"])))
+            lay.addWidget(w, 1)
+        if info.get("flatpak_permissions"):
+            w = QTextEdit()
+            w.setReadOnly(True)
+            w.setPlainText("Flatpak permissions:\n"
+                           + info["flatpak_permissions"])
+            lay.addWidget(w, 1)
+        if info.get("warning"):
+            warn = QLabel(f"⚠ {info['warning']}")
+            warn.setWordWrap(True)
+            lay.addWidget(warn)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        lay.addWidget(close)
+
+
+class AppCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Universal App Center")
+        self.resize(1040, 720)
+        self.worker = self.thread = None
+        self.queue = []
+        self._search_results = []
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._discover_tab(), "Discover")
+        self.tabs.addTab(self._installed_tab(), "Installed")
+        self.tabs.addTab(self._updates_tab(), "Updates")
+        self.tabs.addTab(self._repos_tab(), "Repositories")
+        self.tabs.addTab(self._history_tab(), "History & Settings")
+        self.setCentralWidget(self.tabs)
+        self.refresh_all()
+
+    # ------------------------------------------------------------------ util
+    @staticmethod
+    def _row(*widgets):
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        for item in widgets:
+            lay.addWidget(item)
+        return w
+
+    def _run(self, fn, after=None, bar=None, status=None):
+        if self.worker is not None:
+            QMessageBox.warning(self, "Busy",
+                                "Another operation is running. Cancel it or "
+                                "wait for it to finish.")
+            return
+        self.worker = Worker(fn)
+        self.thread = QThread()
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.finished.connect(self.thread.quit)
+        self.worker.failed.connect(self.thread.quit)
+        self.thread.finished.connect(self._done)
+
+        def on_progress(line):
+            if bar is not None:
+                bar.setValue(50)
+            if status is not None:
+                status.setText(line[:140])
+
+        def ok(result):
+            self._after, self._result = after, result
+            if bar is not None:
+                bar.setValue(100)
+
+        def bad(msg):
+            self._after = None
+            QMessageBox.critical(self, "Operation failed", msg)
+
+        self.worker.progress.connect(on_progress)
+        self.worker.finished.connect(ok)
+        self.worker.failed.connect(bad)
+        self.thread.start()
+
+    def _done(self):
+        after, result = getattr(self, "_after", None), getattr(self, "_result", None)
+        self._after = self._result = None
+        self.worker = self.thread = None
+        self.refresh_all()
+        if after:
+            after(result)
+        self._process_queue()
+
+    def _cancel(self):
+        if self.worker is not None:
+            self.worker.cancel.set()
+
+    def _confirm(self, title, text, warning=None):
+        full = text + (f"\n\n⚠ {warning}" if warning else "")
+        return QMessageBox.question(
+            self, title, full) == QMessageBox.StandardButton.Yes
+
+    def _enqueue(self, label, fn):
+        self.queue.append((label, fn))
+        self.queue_list.addItem(f"Queued: {label}")
+        self._process_queue()
+
+    def _process_queue(self):
+        if self.worker is not None or not self.queue:
+            return
+        label, fn = self.queue.pop(0)
+        self.queue_list.clear()
+        for queued, _f in self.queue:
+            self.queue_list.addItem(f"Queued: {queued}")
+        self._run(fn)
+
+    def refresh_all(self):
+        for loader in (self._load_included, self._load_installed,
+                       self._load_updates, self._load_repos,
+                       self._load_history):
+            try:
+                loader()
+            except Exception:  # noqa: BLE001 - per-tab failures stay local
+                pass
+
+    # --------------------------------------------------------------- discover
+    def _discover_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        title = QLabel("Discover applications")
+        title.setProperty("class", "title")
+        lay.addWidget(title)
+        lay.addWidget(QLabel(
+            "Real catalog data from this system (apt archive, Flatpak "
+            "remotes, installed launcher entries). No ratings or download "
+            "counts are shown — no source provides them honestly."))
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText("Search apt packages, Flatpak, installed apps…")
+        self.search_box.returnPressed.connect(self.do_search)
+        search_btn = QPushButton("Search")
+        search_btn.setProperty("class", "primary")
+        search_btn.clicked.connect(self.do_search)
+        self.category_combo = QComboBox()
+        self.category_combo.addItem("All categories")
+        self.category_combo.currentTextChanged.connect(self._apply_category)
+        lay.addWidget(self._row(self.search_box, search_btn, self.category_combo))
+
+        sec = QLabel("Included with Dayo OS — Verified (present in the ISO package lists)")
+        sec.setProperty("class", "section")
+        lay.addWidget(sec)
+        self.included_list = QListWidget()
+        lay.addWidget(self.included_list)
+
+        sec2 = QLabel("Search results")
+        sec2.setProperty("class", "section")
+        lay.addWidget(sec2)
+        self.search_table = QTableWidget(0, 5)
+        self.search_table.setHorizontalHeaderLabels(
+            ["Application", "Format", "Compatibility", "Installed", "ID"])
+        self.search_table.itemDoubleClicked.connect(
+            lambda _i: self._show_search_details())
+        lay.addWidget(self.search_table, 1)
+
+        self.discover_bar = QProgressBar()
+        self.discover_status = QLabel("Ready. Double-click a result for details.")
+        lay.addWidget(self.discover_bar)
+        lay.addWidget(self.discover_status)
+        details = QPushButton("Application details…")
+        details.clicked.connect(self._show_search_details)
+        install = QPushButton("Install selected…")
+        install.setProperty("class", "primary")
+        install.clicked.connect(self._install_selected)
+        queue_file = QPushButton("Queue install from file (.deb/.AppImage/.exe/.apk)…")
+        queue_file.clicked.connect(self._queue_from_file)
+        cancel = QPushButton("Cancel running operation")
+        cancel.clicked.connect(self._cancel)
+        lay.addWidget(self._row(details, install, queue_file, cancel))
+
+        qsec = QLabel("Installation queue (runs one transaction at a time)")
+        qsec.setProperty("class", "section")
+        lay.addWidget(qsec)
+        self.queue_list = QListWidget()
+        lay.addWidget(self.queue_list)
+        return w
+
+    def _load_included(self):
+        self.included_list.clear()
+        for app in ac.included_apps():
+            self.included_list.addItem(
+                f"{app['name']}  ·  {app['id']}"
+                + (f"  ·  v{app['version']}" if app.get("version") else ""))
+
+    def do_search(self):
+        term = self.search_box.text().strip()
+        self.discover_bar.setValue(0)
+
+        def fn(_on_event, _cancel):
+            return ac.search_catalog(term)
+
+        def after(result):
+            self._search_results = result.get("results", [])
+            self._fill_search_table(self._search_results)
+            msg = f"{len(self._search_results)} result(s) for '{term or '(all)'}'."
+            if result.get("stale"):
+                msg += " Showing cached catalog (a live source failed)."
+            for err in result.get("errors", []):
+                msg += f" Source error: {err}"
+            self.discover_status.setText(msg)
+            cats = sorted({c for r in self._search_results
+                           for c in r.get("categories", [])})
+            current = self.category_combo.currentText()
+            self.category_combo.clear()
+            self.category_combo.addItem("All categories")
+            self.category_combo.addItems(cats)
+            if current in cats:
+                self.category_combo.setCurrentText(current)
+
+        self._run(fn, after, self.discover_bar, self.discover_status)
+
+    def _fill_search_table(self, rows):
+        self.search_table.setRowCount(len(rows))
+        for i, r in enumerate(rows):
+            for col, value in enumerate([
+                    r.get("name") or r.get("id"), r.get("format") or r.get("source"),
+                    r.get("compatibility") or "Not Tested",
+                    "yes" if r.get("installed") else "no", r.get("id")]):
+                self.search_table.setItem(i, col, QTableWidgetItem(str(value or "")))
+
+    def _apply_category(self, category):
+        if category == "All categories":
+            self._fill_search_table(self._search_results)
+        else:
+            self._fill_search_table(
+                [r for r in self._search_results
+                 if category in (r.get("categories") or [])])
+
+    def _selected_search_row(self):
+        rows = self.search_table.selectionModel().selectedRows()
+        if not rows:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select a search result first.")
+            return None
+        return self._search_results[rows[0].row()] \
+            if rows[0].row() < len(self._search_results) else None
+
+    def _details_for(self, row):
+        fmt = row.get("format") or row.get("source")
+        if fmt == ac.FLATPAK:
+            info = {"id": row["id"], "name": row.get("name"),
+                    "source": "flatpak", "format": "flatpak",
+                    "installed": row.get("installed"),
+                    "compatibility": row.get("compatibility", "Not Tested"),
+                    "flatpak_permissions": ac.flatpak_permissions(row["id"])}
+        elif fmt == ac.APT:
+            try:
+                info = ac.apt_show(row["id"])
+            except ac.AppCenterError as exc:
+                QMessageBox.critical(self, "Details unavailable", str(exc))
+                return None
+        else:
+            info = dict(row)
+        if info.get("description") is None and row.get("description"):
+            info["description"] = row["description"]
+        return info
+
+    def _show_search_details(self):
+        row = self._selected_search_row()
+        if not row:
+            return
+        info = self._details_for(row)
+        if info:
+            DetailsDialog(self, info).exec()
+
+    def _install_selected(self):
+        row = self._selected_search_row()
+        if not row:
+            return
+        fmt = row.get("format") or row.get("source")
+        ident = row["id"]
+        warning = None
+        if fmt == ac.FLATPAK:
+            warning = ("Flatpak apps run sandboxed with the permissions "
+                       "shown in Details. Review them before installing.")
+        if not self._confirm(
+                "Install application",
+                f"Install {row.get('name') or ident} ({fmt})?",
+                warning=warning):
+            return
+        if fmt == ac.APT:
+            def fn(on_event, cancel):
+                return ac.apt_install(ident, confirm=True,
+                                      progress=on_event, cancel_event=cancel)
+        elif fmt == ac.FLATPAK:
+            def fn(on_event, cancel):
+                return ac.flatpak_install(ident, confirm=True,
+                                          progress=on_event)
+        else:
+            QMessageBox.information(
+                self, "Use file install",
+                "This entry is already installed or has no install action. "
+                "Use 'Queue install from file' for local packages.")
+            return
+        self._enqueue(f"Install {ident} ({fmt})", fn)
+
+    def _queue_from_file(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select package file", "",
+            "Packages (*.deb *.AppImage *.exe *.msi *.apk);;All files (*)")
+        if not path:
+            return
+        suffix = Path(path).suffix.lower()
+        if suffix == ".deb":
+            warning = ("Installing a local DEB runs its maintainer scripts "
+                       "as root (administrator rights required).")
+            if not self._confirm("Install DEB", f"Install {Path(path).name}?",
+                                 warning=warning):
+                return
+            self._enqueue(f"Install DEB {Path(path).name}",
+                          lambda e, c: ac.install_deb_file(path, confirm=True))
+        elif suffix == ".appimage":
+            if not self._confirm("Integrate AppImage",
+                                 f"Integrate {Path(path).name} into your "
+                                 "applications? It will not be run now."):
+                return
+            self._enqueue(f"Integrate {Path(path).name}",
+                          lambda e, c: ac.integrate_appimage(path, confirm=True))
+        elif suffix in (".exe", ".msi"):
+            QMessageBox.information(
+                self, "Windows installer",
+                "Create/select a Wine prefix in the Runtime Manager first "
+                "(Dayo Universal Runtime Manager → Windows tab), then run "
+                "the installer there with its confirmation warning.")
+        elif suffix == ".apk":
+            QMessageBox.information(
+                self, "Android APK",
+                "APK installation happens through the Android runtime "
+                "(Dayo Universal Runtime Manager → Android tab) after the "
+                "trust warning. Dayo never installs APKs silently.")
+        else:
+            QMessageBox.warning(self, "Unsupported file",
+                                "That file type is not an installable "
+                                "package for the App Center.")
+
+    # --------------------------------------------------------------- installed
+    def _installed_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        self.installed_table = QTableWidget(0, 5)
+        self.installed_table.setHorizontalHeaderLabels(
+            ["Application", "ID", "Source", "Compatibility", "Desktop entry"])
+        lay.addWidget(self.installed_table, 1)
+        launch = QPushButton("Launch selected (via launcher entry)")
+        launch.clicked.connect(self._launch_selected)
+        remove = QPushButton("Uninstall selected…")
+        remove.clicked.connect(self._remove_selected)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.refresh_all)
+        lay.addWidget(self._row(launch, remove, refresh))
+        self.installed_status = QLabel("")
+        lay.addWidget(self.installed_status)
+        return w
+
+    def _load_installed(self):
+        apps = ac.installed_apps()
+        self.installed_table.setRowCount(len(apps))
+        for i, a in enumerate(apps):
+            for col, value in enumerate([
+                    a["name"], a["id"], a["source"], a["compatibility"],
+                    a.get("desktop_file", "")]):
+                self.installed_table.setItem(i, col, QTableWidgetItem(str(value)))
+        self.installed_status.setText(
+            f"{len(apps)} installed application(s) with launcher entries.")
+
+    def _selected_installed(self):
+        rows = self.installed_table.selectionModel().selectedRows()
+        if not rows:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select an installed application first.")
+            return None
+        return {
+            "row": rows[0].row(),
+            "name": self.installed_table.item(rows[0].row(), 0).text(),
+            "id": self.installed_table.item(rows[0].row(), 1).text(),
+            "source": self.installed_table.item(rows[0].row(), 2).text(),
+        }
+
+    def _launch_selected(self):
+        sel = self._selected_installed()
+        if not sel:
+            return
+        apps = {a["id"]: a for a in ac.installed_apps()}
+        app = apps.get(sel["id"])
+        if not app or not app.get("exec"):
+            QMessageBox.warning(self, "No launcher",
+                                "This entry has no Exec line to launch.")
+            return
+        QMessageBox.information(
+            self, "Launch via desktop launcher",
+            "Dayo App Center does not execute arbitrary Exec strings. "
+            "Launch applications from the Dayo/KDE application launcher, "
+            "where the entry is already registered:\n\n"
+            f"{app['name']} ({sel['id']})")
+
+    def _remove_selected(self):
+        sel = self._selected_installed()
+        if not sel:
+            return
+        if not self._confirm(
+                "Uninstall application",
+                f"Uninstall {sel['name']} ({sel['id']}, {sel['source']})?\n"
+                "Its launcher entry will be removed by the package manager."):
+            return
+        if sel["source"] == ac.FLATPAK:
+            fn = lambda e, c: ac.flatpak_remove(sel["id"], confirm=True)  # noqa: E731
+        else:
+            fn = lambda e, c: ac.apt_remove(  # noqa: E731
+                sel["id"], confirm=True, progress=e, cancel_event=c)
+        self._enqueue(f"Remove {sel['id']}", fn)
+
+    # ---------------------------------------------------------------- updates
+    def _updates_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            "Updates reported by apt and Flatpak. An item leaves this list "
+            "only after the package manager confirms success."))
+        self.updates_table = QTableWidget(0, 4)
+        self.updates_table.setHorizontalHeaderLabels(
+            ["Application", "Source", "New version", "Architecture"])
+        lay.addWidget(self.updates_table, 1)
+        upd_apt = QPushButton("Update selected apt package…")
+        upd_apt.clicked.connect(lambda: self._update_selected("apt"))
+        upd_fp = QPushButton("Update all Flatpak apps…")
+        upd_fp.clicked.connect(lambda: self._update_selected("flatpak"))
+        refresh = QPushButton("Re-check updates")
+        refresh.clicked.connect(self._load_updates)
+        lay.addWidget(self._row(upd_apt, upd_fp, refresh))
+        self.updates_status = QLabel("")
+        lay.addWidget(self.updates_status)
+        return w
+
+    def _load_updates(self):
+        data = ac.all_updates()
+        rows = []
+        for u in data["apt"]:
+            rows.append((u["name"], "apt", u.get("version"), u.get("arch")))
+        for u in data["flatpak"]:
+            rows.append((u["name"], "flatpak", u.get("version"), ""))
+        self.updates_table.setRowCount(len(rows))
+        for i, row in enumerate(rows):
+            for col, value in enumerate(row):
+                self.updates_table.setItem(i, col, QTableWidgetItem(str(value or "")))
+        msg = f"Checked {data['checked_at']}: {len(rows)} update(s)."
+        if data.get("apt_error"):
+            msg += f" apt unavailable: {data['apt_error']}"
+        self.updates_status.setText(msg)
+
+    def _update_selected(self, kind):
+        if kind == "flatpak":
+            if not self._confirm("Update Flatpak apps",
+                                 "Update all Flatpak apps and runtimes?"):
+                return
+            self._enqueue("Update Flatpak apps",
+                          lambda e, c: ac.flatpak_update(confirm=True))
+            return
+        rows = self.updates_table.selectionModel().selectedRows()
+        if not rows:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select an apt update first, or use "
+                                "'Update all Flatpak apps'.")
+            return
+        name = self.updates_table.item(rows[0].row(), 0).text()
+        if not self._confirm("Update apt package",
+                             f"Upgrade {name} (administrator rights "
+                             "required)?"):
+            return
+        self._enqueue(f"Upgrade {name}",
+                      lambda e, c: ac.apt_upgrade(name, confirm=True,
+                                                   progress=e, cancel_event=c))
+
+    # ------------------------------------------------------------- repositories
+    def _repos_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            "APT repositories and Flatpak remotes on this system. Adding a "
+            "repository is a trust decision: it can provide replacement "
+            "system packages. Dayo never adds third-party repositories "
+            "automatically."))
+        self.repos_table = QTableWidget(0, 5)
+        self.repos_table.setHorizontalHeaderLabels(
+            ["URI", "Suite", "Components", "Enabled", "Signing"])
+        lay.addWidget(self.repos_table, 1)
+        self.remotes_list = QListWidget()
+        lay.addWidget(self.remotes_list)
+        enable = QPushButton("Enable selected (admin)")
+        enable.clicked.connect(lambda: self._toggle_repo(True))
+        disable = QPushButton("Disable selected (admin)")
+        disable.clicked.connect(lambda: self._toggle_repo(False))
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._load_repos)
+        lay.addWidget(self._row(enable, disable, refresh))
+        self.repo_name = QLineEdit()
+        self.repo_name.setPlaceholderText("dayo-<name> slug")
+        self.repo_uri = QLineEdit()
+        self.repo_uri.setPlaceholderText("https://… repository URI")
+        self.repo_suite = QLineEdit()
+        self.repo_suite.setPlaceholderText("suite (e.g. noble)")
+        add = QPushButton("Add repository (admin)…")
+        add.setProperty("class", "primary")
+        add.clicked.connect(self._add_repo)
+        lay.addWidget(self._row(self.repo_name, self.repo_uri,
+                                self.repo_suite, add))
+        self.repos_status = QLabel("")
+        lay.addWidget(self.repos_status)
+        return w
+
+    def _load_repos(self):
+        repos = ac.list_repositories()
+        self.repos_table.setRowCount(len(repos))
+        for i, r in enumerate(repos):
+            for col, value in enumerate([
+                    r["uri"], r.get("suite") or "", " ".join(r.get("components") or []),
+                    "yes" if r["enabled"] else "no", r["signing"]]):
+                self.repos_table.setItem(i, col, QTableWidgetItem(str(value)))
+        self.remotes_list.clear()
+        for r in ac.flatpak_remotes():
+            self.remotes_list.addItem(f"{r['name']}\t{r['url']}")
+        self._repos_cache = repos
+
+    def _toggle_repo(self, enabled):
+        rows = self.repos_table.selectionModel().selectedRows()
+        if not rows:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select a repository first.")
+            return
+        repo = self._repos_cache[rows[0].row()]
+        verb = "Enable" if enabled else "Disable"
+        if not self._confirm(f"{verb} repository",
+                             f"{verb} {repo['uri']} ({repo.get('suite')})?\n"
+                             "This edits the system apt configuration and "
+                             "needs administrator rights (pkexec)."):
+            return
+        self._run(lambda e, c: ac.set_repo_by_uri(
+            repo["uri"], repo.get("suite"), enabled, confirm=True))
+
+    def _add_repo(self):
+        name = self.repo_name.text().strip()
+        uri = self.repo_uri.text().strip()
+        suite = self.repo_suite.text().strip()
+        if not (name and uri and suite):
+            QMessageBox.warning(self, "Missing fields",
+                                "Name, URI and suite are all required.")
+            return
+        if not uri.startswith("https://"):
+            QMessageBox.warning(
+                self, "HTTPS required",
+                "Repository URIs must use https://. Plain-http repositories "
+                "are refused unless explicitly acknowledged in the CLI "
+                "(--allow-insecure).")
+            return
+        if not self._confirm(
+                "Add repository",
+                f"Add apt repository\n{name}\n{uri} {suite} main\n\n"
+                "It can provide replacement system packages. Only continue "
+                "if you trust this publisher and independently verified "
+                "its signing.",
+                warning="This is a trust decision. Dayo does not add this "
+                        "repository for you automatically anywhere else."):
+            return
+        self._run(lambda e, c: ac.add_repository(
+            name, uri, suite, ["main"], confirm=True))
+
+    # -------------------------------------------------------- history/settings
+    def _history_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel("Transaction history (every install/remove/"
+                             "update attempt, including failures and "
+                             "cancellations):"))
+        self.history_text = QTextEdit()
+        self.history_text.setReadOnly(True)
+        lay.addWidget(self.history_text, 1)
+        repair = QPushButton("Repair Flatpak installation…")
+        repair.clicked.connect(self._repair)
+        clear_cache = QPushButton("Clear catalog cache")
+        clear_cache.clicked.connect(
+            lambda: (ac.clear_cache(),
+                     QMessageBox.information(self, "Cache", "Catalog cache cleared.")))
+        refresh = QPushButton("Refresh history")
+        refresh.clicked.connect(self._load_history)
+        lay.addWidget(self._row(repair, clear_cache, refresh))
+        lay.addWidget(QLabel(
+            "Settings: search sources can be limited in the CLI "
+            "(dayo-appcenter search --sources apt,installed). "
+            "Admin operations use pkexec/polkit; the App Center never "
+            "prompts for or stores a root password."))
+        return w
+
+    def _load_history(self):
+        rows = ac.read_history()
+        lines = []
+        for r in rows:
+            lines.append(f"{r.get('at')}  {r.get('action')}  {r.get('format')}  "
+                         f"{r.get('id')}  -> {r.get('result')}"
+                         + (f"  ({r.get('detail')})" if r.get("detail") else ""))
+        self.history_text.setPlainText("\n".join(lines) or "No transactions yet.")
+
+    def _repair(self):
+        if not self._confirm("Repair Flatpak",
+                             "Run `flatpak repair`? It fixes broken "
+                             "Flatpak deployments where possible."):
+            return
+        self._run(lambda e, c: ac.flatpak_repair(confirm=True))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="dayo-app-center")
+    parser.parse_args(argv)
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLE)
+    window = AppCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
