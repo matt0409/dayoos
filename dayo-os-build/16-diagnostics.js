@@ -225,7 +225,10 @@ registerApp('diagnostics', {
       if (act === 'copy') {
         const text = report();
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(() => notify('Diagnostics', 'Report copied. It contains no file contents or passwords.', 'diagnostics'), () => notify('Diagnostics', 'The browser blocked clipboard access.', 'diagnostics'));
+          let allowed = true;
+          try { allowed = await Broker.request('diagnostics', 'clipboard', 'Diagnostics wants to copy its report (no file contents or passwords) to your clipboard.'); } catch (e) { allowed = false; }
+          if (!allowed) notify('Diagnostics', 'Clipboard access was denied by the permission settings.', 'diagnostics');
+          else navigator.clipboard.writeText(text).then(() => notify('Diagnostics', 'Report copied. It contains no file contents or passwords.', 'diagnostics'), () => notify('Diagnostics', 'The browser blocked clipboard access.', 'diagnostics'));
         } else notify('Diagnostics', 'Clipboard is not available in this browser.', 'diagnostics');
         return;
       }

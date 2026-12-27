@@ -4,6 +4,14 @@ Dayo OS Web Edition is the browser-based Dayo OS: an original desktop environmen
 
 This folder is the shipped product. The editable sources live in `../dayo-os-build/` (see Phase 2 notes in `../docs/DAYO-OS-PHASE2-REPORT.md`).
 
+## Status: FROZEN PROTOTYPE (owner-approved 2026-12-27)
+
+Per `docs/DAYO-OS-ARCHITECTURE-PLAN.md`, the Web Edition is preserved as a
+reference prototype for concepts (desktop, settings, security center,
+backup, theming) whose production implementations are native Linux/KDE
+components in the ISO. Do not add browser-only system features here; do not
+delete this track without explicit owner approval.
+
 ## Run
 
 Requirements: Node.js 18 or newer. No `npm install` is needed — the server uses only the Node standard library.

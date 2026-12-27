@@ -1,0 +1,26 @@
+[Unit]
+Description=Dayo OS Recovery Environment (console, desktop-independent)
+Documentation=file:///usr/share/doc/dayoos-backup/BACKUP.md
+# Only starts when the bootloader's "Dayo OS recovery tools" entry (or any
+# boot) passes dayoos.mode=recovery on the kernel command line. The normal
+# graphical session is deliberately kept out of the way: recovery must stay
+# usable even when the installed desktop cannot start.
+ConditionKernelCommandLine=dayoos.mode=recovery
+After=local-fs.target
+Conflicts=display-manager.service sddm.service
+RequiresMountsFor=/boot/efi
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/dayoos/dayo-recovery
+TTYPath=/dev/tty1
+TTYReset=yes
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+User=root
+Group=root
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

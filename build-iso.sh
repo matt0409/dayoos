@@ -6,6 +6,10 @@
 #   ./build-iso.sh            # build for your host architecture (amd64/arm64)
 #   ARCH=arm64 ./build-iso.sh # cross-build for ARM64
 #   ARCH=amd64 ./build-iso.sh # explicit x86_64
+#   DISTRO=ubuntu ./build-iso.sh # Ubuntu 26.04 LTS base (migration spike;
+#                                # default remains debian/trixie until the
+#                                # Phase 7 VM gate passes - see
+#                                # docs/DAYO-OS-ARCHITECTURE-PLAN.md)
 #
 # Requires Docker. The ISO lands in ./out/dayoos-<version>-<arch>.iso
 # along with SHA256SUMS.
@@ -19,13 +23,20 @@ case "$ARCH" in
     *) echo "Unsupported architecture: $ARCH (use amd64 or arm64)" >&2; exit 1 ;;
 esac
 
+DISTRO="${DISTRO:-debian}"
+case "$DISTRO" in
+    debian) BASE_IMAGE=debian:trixie ;;
+    ubuntu) BASE_IMAGE=ubuntu:26.04 ;;
+    *) echo "Unsupported DISTRO: $DISTRO (use debian or ubuntu)" >&2; exit 1 ;;
+esac
+
 if ! command -v docker >/dev/null 2>&1; then
     echo "Docker is required but not found. Install it from https://www.docker.com/" >&2
     exit 1
 fi
 
-echo "==> Building DAYO OS ISO for $ARCH (platform $PLATFORM)"
-docker build --platform "$PLATFORM" -t "dayoos-builder:$ARCH" build
+echo "==> Building DAYO OS ISO for $ARCH (platform $PLATFORM, distro $DISTRO, base $BASE_IMAGE)"
+docker build --platform "$PLATFORM" --build-arg BASE_IMAGE="$BASE_IMAGE" -t "dayoos-builder:$ARCH-$DISTRO" build
 mkdir -p out
 
 docker run --rm \
@@ -33,11 +44,12 @@ docker run --rm \
     --cap-add SYS_ADMIN \
     --security-opt apparmor=unconfined \
     -e DAYOOS_ARCH="$ARCH" \
+    -e DAYOOS_DISTRO="$DISTRO" \
     -v "$PWD":/src:ro \
     -v "$PWD/out":/out \
     -v "dayoos-work-$ARCH":/work \
     -v "dayoos-cache-$ARCH":/cache \
-    "dayoos-builder:$ARCH" bash /src/build/build.sh
+    "dayoos-builder:$ARCH-$DISTRO" bash /src/build/build.sh
 
 echo
 echo "==> Done. ISO(s) in ./out/:"

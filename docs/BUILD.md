@@ -1,5 +1,11 @@
 # Building DAYO OS
 
+> **Architecture direction:** the build currently targets Debian 13
+> (Trixie). A migration to Ubuntu LTS is planned but **not yet adopted** —
+> see [DAYO-OS-ARCHITECTURE-PLAN.md](DAYO-OS-ARCHITECTURE-PLAN.md) for the
+> inspection, migration requirements, and approval gates. Until a switch is
+> approved, everything below describes the Debian-based build.
+
 ## Requirements
 
 - [Docker](https://www.docker.com/) (with the daemon running)
@@ -14,6 +20,25 @@
 
 This builds for your host architecture and writes
 `out/dayoos-<version>-<arch>.iso` + `out/SHA256SUMS`.
+
+## Build on the Ubuntu base (migration spike)
+
+```bash
+DISTRO=ubuntu ./build-iso.sh   # Ubuntu 26.04 LTS based ISO (amd64 first)
+```
+
+Before trusting an Ubuntu list change, verify every package name inside the
+target container (see `tools/check-distro-packages.sh`):
+
+```bash
+docker run --rm -v "$PWD":/src -w /src ubuntu:26.04 \
+    bash tools/check-distro-packages.sh resolute --update
+docker run --rm -v "$PWD":/src -w /src debian:trixie \
+    bash tools/check-distro-packages.sh trixie --update
+```
+
+The default remains Debian/trixie until an Ubuntu-based ISO passes the VM
+boot gate in `docs/DAYO-OS-ARCHITECTURE-PLAN.md`.
 
 ## Build for a specific architecture
 
@@ -30,7 +55,7 @@ build-iso.sh ──► docker build build/ ──► dayoos-builder image
                      ▼
               docker run … build/build.sh
                      │
-        debootstrap trixie ──► install packages.list ──► chroot hooks
+        debootstrap trixie ──► install packages.${SUITE}.list ──► chroot hooks
                      │
         mksquashfs ──► kernel/initrd ──► make-iso.sh (hybrid ISO)
                      │
@@ -48,8 +73,9 @@ build-iso.sh ──► docker build build/ ──► dayoos-builder image
 
 | What | Where |
 |---|---|
-| Add/remove packages | `build/packages.list` |
+| Add/remove packages | `build/packages.${SUITE}.list` |
 | Boot menu entries | `build/iso/grub.cfg` |
+| Installer (Calamares) config | `packages/dayoos-live/etc/calamares/` (+ `usr/lib/dayoos/remove-liveuser.sh`) |
 | ISO layout / EFI | `build/iso/make-iso.sh` |
 | Locale / user / cleanup | `build/hooks/*.sh` |
 | Version | `VERSION` file at repo root |

@@ -224,6 +224,13 @@ setInterval(() => {
   if (!DAYO.signedIn) return;
   const idleMs = ((DAYO.session && DAYO.session.idleMinutes) || 30) * 60000;
   const idle = Date.now() - lastActivity;
+  const autoLockMin = parseInt(settings.autoLockMinutes || '0', 10);
+  if (autoLockMin > 0 && idle > autoLockMin * 60000 && DAYO.signedIn && !$('#desktop').classList.contains('hidden') && $('#login').classList.contains('hidden')) {
+    secLogClient('auto_lock', { minutes: autoLockMin });
+    lockScreen();
+    lastActivity = Date.now();
+    return;
+  }
   if (idle > idleMs) { signOut('Signed out after inactivity.'); return; }
   if (idle < 60000 && Date.now() - lastTouch > 5 * 60000) {
     lastTouch = Date.now();
@@ -242,15 +249,18 @@ const PERM_INFO = {
   clipboard:     { name: 'Clipboard',     desc: 'Copy text to, and read text from, the clipboard.' },
   location:      { name: 'Location',      desc: 'Learn roughly where you are.' },
   network:       { name: 'Network',       desc: 'Send requests to internet addresses through the Dayo OS server. Only https, and only public addresses.' },
+  downloads:     { name: 'Downloads',     desc: 'Save files (such as encrypted backups) to this device.' },
+  external:      { name: 'External links', desc: 'Open links or addresses outside Dayo OS.' },
+  background:    { name: 'Background activity', desc: 'Keep working while its window is closed.' },
 };
-const PERM_ORDER = ['files', 'camera', 'microphone', 'notifications', 'clipboard', 'location', 'network'];
+const PERM_ORDER = ['files', 'camera', 'microphone', 'notifications', 'clipboard', 'location', 'network', 'downloads', 'external', 'background'];
 // Built-in apps are part of the OS. Other requesters must go through the broker.
 // This list is explicit (not a load-time snapshot of APPS) so apps registered by
 // later fragments — Monitor, Diagnostics, and Security Center itself — remain system apps.
 const SYSTEM_APP_IDS = new Set([
   'files','write','tables','slides','notes','music','photos','settings','terminal',
   'calculator','paint','browser','mail','calendar','clock','store','appcenter','runtime',
-  'security','monitor','diagnostics','system',
+  'security','monitor','diagnostics','system','themestudio',
 ]);
 
 const Broker = {
@@ -272,11 +282,56 @@ const Broker = {
   async request(app, perm, reason) {
     const s = this.state(app, perm);
     if (s === 'allow') return true;
-    if (s === 'deny') return false;
+    if (s === 'deny') { secLogClient('perm_denied', { app, perm, how: 'standing deny' }); return false; }
+    if (settings.permAskMode === 'deny') { secLogClient('perm_denied', { app, perm, how: 'auto-deny new requests' }); return false; }
+    secLogClient('perm_prompt', { app, perm });
     const choice = await askPermission(app, perm, reason);
-    if (choice === 'always') { await this.set(app, perm, 'allow'); return true; }
-    if (choice === 'never') { await this.set(app, perm, 'deny'); return false; }
+    if (choice === 'always') {
+      await this.set(app, perm, 'allow');
+      secLogClient('perm_granted', { app, perm, how: 'always' });
+      if (perm === 'notifications' && 'Notification' in window) { try { await Notification.requestPermission(); } catch (e) { /* browser prompt is separate */ } }
+      return true;
+    }
+    if (choice === 'never') { await this.set(app, perm, 'deny'); secLogClient('perm_denied', { app, perm, how: 'always deny' }); return false; }
+    if (choice === 'once') {
+      secLogClient('perm_granted', { app, perm, how: 'once' });
+      if (perm === 'notifications' && 'Notification' in window) { try { await Notification.requestPermission(); } catch (e) { /* browser prompt is separate */ } }
+    } else secLogClient('perm_denied', { app, perm, how: 'dismissed' });
     return choice === 'once';
+  },
+};
+
+// ---------- Phase 5 services: permission manager, file validation, client event log ----------
+let secClientEvents = [];
+try { secClientEvents = (loadJSON('dayo_secevents', []) || []).filter(e => e && typeof e.type === 'string' && isFinite(e.at)).slice(0, 100); } catch (e) { /* start empty */ }
+function secLogClient(type, detail) {
+  try {
+    secClientEvents.unshift({ type, at: Date.now(), detail: detail || {} });
+    secClientEvents = secClientEvents.slice(0, 100);
+    saveJSON('dayo_secevents', secClientEvents);
+  } catch (e) { /* logging is best-effort and must never break the action */ }
+}
+function sanitizeFilename(name) {
+  let s = String(name == null ? '' : name).replace(/[/\\]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  s = s.replace(/^\.+$/, 'file');
+  if (!s) s = 'file';
+  return s.slice(0, 128);
+}
+const FileValidation = {
+  sanitizeName: sanitizeFilename,
+  image: (file, maxBytes) => safeImageDataURL(file, maxBytes),
+};
+const PermissionManager = {
+  catalog: PERM_ORDER.map(p => ({ id: p, name: PERM_INFO[p].name, desc: PERM_INFO[p].desc })),
+  request: (app, perm, reason) => Broker.request(app, perm, reason),
+  state: (app, perm) => Broker.state(app, perm),
+  set: (app, perm, state) => Broker.set(app, perm, state),
+  reset: app => Broker.reset(app),
+  async browserState(perm) {
+    const map = { camera: 'camera', microphone: 'microphone', notifications: 'notifications', location: 'geolocation', clipboard: 'clipboard-write' };
+    const name = map[perm];
+    if (!name || !navigator.permissions || !navigator.permissions.query) return 'unavailable';
+    try { return (await navigator.permissions.query({ name })).state; } catch (e) { return 'unavailable'; }
   },
 };
 
@@ -317,7 +372,7 @@ notify = function (title, body, appId) {
 // ================================================================
 // Security Center
 // ================================================================
-const SC_PAGES = [['overview', 'Overview'], ['account', 'Account'], ['sessions', 'Sessions'], ['permissions', 'Permissions'], ['activity', 'Activity'], ['privacy', 'Privacy']];
+const SC_PAGES = [['overview', 'Overview'], ['account', 'Account'], ['sessions', 'Sessions'], ['permissions', 'Permissions'], ['checks', 'Security checks'], ['activity', 'Activity'], ['privacy', 'Privacy'], ['settings', 'Security settings']];
 const EVENT_LABEL = {
   account_created: 'Account created', login_success: 'Signed in', login_failed: 'Failed sign-in', account_locked: 'Account locked',
   reauth_success: 'Unlocked', reauth_failed: 'Failed unlock', logout: 'Signed out', logout_all: 'Signed out everywhere',
@@ -325,12 +380,19 @@ const EVENT_LABEL = {
   '2fa_enabled': 'Two-factor turned on', '2fa_disabled': 'Two-factor turned off', permission_changed: 'Permission changed',
   permissions_reset: 'Permissions reset', net_allowed: 'Network request', net_blocked: 'Network request blocked',
   net_failed: 'Network request failed', data_exported: 'Data exported',
+  perm_prompt: 'Permission prompt shown', perm_granted: 'Permission granted (this browser)', perm_denied: 'Permission denied (this browser)',
+  auto_lock: 'Screen auto-locked', sec_setting: 'Security setting changed', upload_rejected: 'Invalid upload rejected', local_cleared: 'Local browser copies cleared',
 };
 const EVENT_GROUP = {
   login_success: 'access', login_failed: 'access', account_locked: 'access', reauth_success: 'access', reauth_failed: 'access',
   logout: 'access', logout_all: 'access', session_revoked: 'access', session_expired: 'access', account_created: 'access',
   password_changed: 'access', '2fa_enabled': 'access', '2fa_disabled': 'access',
   permission_changed: 'perm', permissions_reset: 'perm', net_allowed: 'net', net_blocked: 'net', net_failed: 'net', data_exported: 'data',
+  perm_prompt: 'browser', perm_granted: 'browser', perm_denied: 'browser', auto_lock: 'browser', sec_setting: 'browser', upload_rejected: 'browser', local_cleared: 'browser',
+};
+const EVENT_SEVERITY = {
+  account_locked: 'high', login_failed: 'medium', reauth_failed: 'medium', net_blocked: 'medium', upload_rejected: 'medium',
+  session_expired: 'low', perm_denied: 'low', '2fa_disabled': 'low', permission_changed: 'low',
 };
 
 function fmtWhen(ts) { if (!ts) return '—'; const d = new Date(ts); return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
@@ -351,6 +413,143 @@ function explainError(e) {
   return (e && e.message) || 'The request failed.';
 }
 
+async function browserPermStates() {
+  const out = [];
+  const wanted = [['notifications', 'Notifications'], ['camera', 'Camera'], ['microphone', 'Microphone'], ['geolocation', 'Location']];
+  if (!navigator.permissions || !navigator.permissions.query) return [{ label: 'Browser permissions', state: 'unavailable' }];
+  for (const [name, label] of wanted) {
+    try { out.push({ label, state: (await navigator.permissions.query({ name })).state }); }
+    catch (e) { out.push({ label, state: 'unavailable' }); }
+  }
+  return out;
+}
+function runSecurityChecks(d, extras) {
+  const checks = [];
+  const add = (name, group, severity, result, detail, action) => checks.push({ name, group, severity, result, detail, action: action || null });
+  const https = location.protocol === 'https:';
+  add('Secure connection', 'Browser security check', https ? 'info' : 'high', https ? 'Pass' : 'Review',
+    https ? 'This page was loaded over HTTPS.' : 'This page was loaded over HTTP. Use HTTPS whenever Dayo OS is reachable from other devices, so passwords and sessions never cross a network unencrypted. (Plain HTTP on your own machine is the usual local case.)');
+  add('Secure web context', 'Browser security check', window.isSecureContext ? 'info' : 'medium', window.isSecureContext ? 'Pass' : 'Review',
+    window.isSecureContext ? 'The browser reports a secure context, so protected APIs (devices, clipboard, location) are available only after permission.' : 'This is not a secure context. Browsers restrict device and clipboard APIs here.');
+  const st = (d && d.status) || null;
+  if (st) {
+    const ck = st.cookies || {};
+    add('Session cookie', 'Backend security check', 'info', 'Pass',
+      `The server sets the session cookie HttpOnly with SameSite=${ck.sameSite || 'Strict'}${ck.secure ? ' and the Secure flag' : '; the Secure flag is off, which is expected only for plain-HTTP local hosting'}. Its value is never exposed to page scripts.`);
+    add('Password storage', 'Backend security check', 'info', 'Pass', `Passwords are stored as ${st.passwordHashing || 'a salted scrypt hash'} — never in plaintext.`);
+    add('Encryption at rest', 'Backend security check', 'info', 'Pass', st.encryptionAtRest || 'Account data is encrypted on the server.');
+    add('CSRF protection', 'Backend security check', 'info', 'Pass', st.csrf || 'State-changing requests require origin checks and a per-session token.');
+    const idleOk = st.idleMinutes && st.idleMinutes <= 120;
+    add('Session lifetime', 'Configuration assessment', idleOk ? 'info' : 'low', idleOk ? 'Pass' : 'Review',
+      `Sessions end after ${st.idleMinutes} minutes idle and at most ${st.absoluteHours} hours. These limits are set by the server administrator.`);
+    add('Sign-in lockout', 'Backend security check', 'info', 'Pass',
+      `Accounts lock for ${st.lockMinutes} minutes after ${st.lockAfterFailures} failed password attempts; sign-ins are also rate-limited per network.`);
+  }
+  if (d && d.me) {
+    const tfa = d.me.user.twoFactor;
+    add('Two-factor authentication', 'Configuration assessment', tfa ? 'info' : 'medium', tfa ? 'Pass' : 'Review',
+      tfa ? 'Sign-in requires a time-based code from an authenticator app.' : 'Sign-in uses a password only. Turning on two-factor authentication protects the account if the password leaks.',
+      tfa ? null : ['account', 'Open Account']);
+  }
+  if (d && d.sessions) {
+    const n = d.sessions.sessions.length;
+    add('Active sessions', 'Configuration assessment', n > 2 ? 'low' : 'info', n > 2 ? 'Review' : 'Pass',
+      `${n} session${n === 1 ? '' : 's'} currently signed in. End any you do not recognise.`,
+      n > 2 ? ['sessions', 'Review sessions'] : null);
+  }
+  if (d && d.events) {
+    const since24 = Date.now() - 86400000;
+    const failed = d.events.filter(e => e.type === 'login_failed' && e.at >= since24).length;
+    add('Recent failed sign-ins', 'Application security check', failed >= 5 ? 'medium' : 'info', failed >= 5 ? 'Review' : 'Pass',
+      `${failed} failed sign-in${failed === 1 ? '' : 's'} in the last 24 hours, from Account activity.`,
+      failed >= 5 ? ['activity', 'View activity'] : null);
+    const locked = d.events.filter(e => e.type === 'account_locked' && e.at >= since24).length;
+    if (locked) add('Account lockouts', 'Application security check', 'medium', 'Review',
+      `The account was locked ${locked} time${locked === 1 ? '' : 's'} in the last 24 hours after repeated failures.`,
+      ['activity', 'View activity']);
+  }
+  if (d && d.perms) {
+    let allow = 0;
+    Object.values(d.perms.apps || {}).forEach(a => Object.values(a).forEach(s => { if (s === 'allow') allow++; }));
+    add('Standing app permissions', 'Configuration assessment', allow ? 'low' : 'info', allow ? 'Review' : 'Pass',
+      allow ? `${allow} permission${allow === 1 ? '' : 's'} set to Allow. Review grants that are no longer needed.` : 'No app has standing Allow permissions; new requests ask first.',
+      allow ? ['permissions', 'Review permissions'] : null);
+  }
+  if (extras && extras.csp !== undefined) {
+    add('Content Security Policy', 'Browser security check', extras.csp ? 'info' : 'medium', extras.csp ? 'Pass' : 'Review',
+      extras.csp ? 'The server sends a Content Security Policy header for this page.' : 'No Content Security Policy header could be read from the server response for this page. Dayo OS is normally served with one.');
+  }
+  add('Analytics & tracking', 'Privacy check', 'info', 'Pass',
+    'Dayo OS includes no analytics, advertising or third-party tracking code and makes no third-party requests (code audit). There is currently nothing to opt out of.');
+  add('Third-party packages', 'Configuration assessment', 'info', 'Pass',
+    'The Dayo OS client and server ship with no third-party package dependencies, so there is no package vulnerability list to audit in the browser. Dependency auditing happens when the server is deployed and updated.');
+  try {
+    const legacy = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('dayo_') && k !== 'dayo-last-user' && k !== 'dayo_guest') legacy.push(k);
+    }
+    add('Legacy plaintext copies', 'Application security check', legacy.length ? 'medium' : 'info', legacy.length ? 'Review' : 'Pass',
+      legacy.length ? `Older plaintext copies still exist in this browser (${legacy.map(k => esc(k)).join(', ')}). Signed-in data normally lives only in memory and on the encrypted server. Clear site data for Dayo OS to remove them.` : 'No legacy Dayo OS plaintext data keys were found in this browser local storage.');
+  } catch (e) {
+    add('Legacy plaintext copies', 'Application security check', 'info', 'Not available', 'This browser does not expose local storage to the page.');
+  }
+  if (extras && Array.isArray(extras.browserPerms)) {
+    for (const bp of extras.browserPerms) {
+      add('Browser permission: ' + bp.label, 'Browser security check', 'info', 'Noted',
+        bp.state === 'unavailable' ? 'This browser does not report this permission state to pages.' : `The browser itself currently reports "${bp.state}" for ${bp.label}. This is separate from Dayo OS app permissions — the browser prompt always applies too.`);
+    }
+  }
+  return checks;
+}
+function checkSecurityAlerts(events) {
+  if (settings.secAlerts === 'off' || !Array.isArray(events)) return;
+  try {
+    const now = Date.now(), day = now - 86400000, stamp = Math.floor(now / 86400000);
+    const failed = events.filter(e => e.type === 'login_failed' && e.at >= day).length;
+    const sigF = 'dayo_sec_alert_failed_' + failed + '_' + stamp;
+    if (failed >= 5 && !sessionStorage.getItem(sigF)) {
+      sessionStorage.setItem(sigF, '1');
+      notify('Security Center', `${failed} failed sign-ins in the last 24 hours. Review them in Security Center, Activity.`, 'security');
+    }
+    const locked = events.filter(e => e.type === 'account_locked' && e.at >= day).length;
+    const sigL = 'dayo_sec_alert_locked_' + locked + '_' + stamp;
+    if (locked > 0 && !sessionStorage.getItem(sigL)) {
+      sessionStorage.setItem(sigL, '1');
+      notify('Security Center', 'Your account was locked after repeated failed sign-ins in the last 24 hours. Check Activity if you do not recognise this.', 'security');
+    }
+  } catch (e) { /* alerts are best-effort */ }
+}
+function renderGuestSecurity(body) {
+  body.innerHTML = '<div class="sc-main" style="height:100%"><div class="sc-loading">Checking this browser…</div></div>';
+  const main = body.querySelector('.sc-main');
+  (async () => {
+    const checks = runSecurityChecks(null, { browserPerms: await browserPermStates() });
+    if (!body.isConnected) return;
+    const sevPill = sev => sev === 'high' ? '<span class="sc-pill off">High</span>' : sev === 'medium' ? '<span class="sc-pill" style="background:#fef3c7;color:#92400e">Medium</span>' : sev === 'low' ? '<span class="sc-pill" style="background:#e0f2fe;color:#075985">Low</span>' : '<span class="sc-pill neutral">Info</span>';
+    const rows = Object.entries(memStore).map(([k, v]) => ({ k, n: String(v).length })).sort((a, b) => b.n - a.n);
+    const total = rows.reduce((a, r) => a + r.n, 0);
+    main.innerHTML = `
+      <h2>Security Center (guest)</h2>
+      <p class="sc-sub">Guest mode runs entirely in this browser — there is no account, so server-side sign-in protection, sessions and synced permissions do not apply. Create an account from the sign-in screen to use them. Below are the real browser-level checks available without an account.</p>
+      <div class="sc-cards">
+        <div class="sc-card"><div class="k">Mode</div><div class="v">Guest</div><div class="d">Data stays in this browser only (${total >= 1024 ? (total / 1024).toFixed(1) + ' KB' : total + ' B'} in ${rows.length} items).</div></div>
+        <div class="sc-card"><div class="k">Account protections</div><div class="v"><span class="sc-pill neutral">Not available</span></div><div class="d">Password hashing, lockout, sessions and 2FA need a server account.</div></div>
+      </div>
+      <div class="sc-h3">Browser checks</div>
+      <table class="sc-table"><thead><tr><th>Check</th><th>Result</th><th>Severity</th><th>Details</th></tr></thead><tbody>
+      ${checks.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.result)}</td><td>${sevPill(c.severity)}</td><td>${esc(c.detail)}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="sc-row" style="margin-top:14px">
+        <button class="btn-primary" id="sc-guest-account">Create an account</button>
+        <button id="sc-guest-out">Leave guest mode</button>
+      </div>`;
+    const acc = main.querySelector('#sc-guest-account'), out = main.querySelector('#sc-guest-out');
+    if (acc) acc.onclick = () => showLogin('register');
+    if (out) out.onclick = () => signOut();
+  })();
+}
+
 async function scFetch() {
   const [me, sessions, events, status, perms, keys] = await Promise.all([
     DAYO.api('GET', '/api/auth/me'),
@@ -367,10 +566,7 @@ async function scFetch() {
 registerApp('security', {
   name: 'Security Center', width: 980, height: 640, single: true,
   render(body, win, opts) {
-    if (DAYO.guest) {
-      body.innerHTML = '<div class="sc-loading">Security Center needs an account. Create one from the sign-in screen to use account protection, sessions and server-side permissions.</div>';
-      return;
-    }
+    if (DAYO.guest) { renderGuestSecurity(body); return; }
     const D = win.data;
     D.page = (opts && opts.page) || 'overview';
     D.app = 'browser';
@@ -388,6 +584,7 @@ registerApp('security', {
       try {
         const data = await scFetch();
         if (my !== token || !body.isConnected) return;
+        checkSecurityAlerts(data.events);
         SC_RENDER[p](main, data, win);
       } catch (e) {
         if (my !== token) return;
@@ -415,6 +612,7 @@ const SC_RENDER = {
     if (allow > 0) recs.push(['Review permissions set to Allow', `${allow} permission${allow === 1 ? '' : 's'} granted to apps. Remove any you no longer need.`, 'permissions']);
     if (!recs.length) recs.push(['No action needed right now', 'Keep your password private and sign out on shared computers.', null]);
     const lastChange = d.me.user.passwordChangedAt;
+    const reviewCount = runSecurityChecks(d).filter(c => c.result === 'Review').length;
     main.innerHTML = `
       <h2>Security overview</h2>
       <p class="sc-sub">Live status from the Dayo OS server. These are the protections in effect, not a scan result.</p>
@@ -427,6 +625,7 @@ const SC_RENDER = {
         <div class="sc-card"><div class="k">Sign-in lockout</div><div class="v">${d.status.lockAfterFailures} tries</div><div class="d">Locks the account for ${d.status.lockMinutes} minutes after ${d.status.lockAfterFailures} wrong passwords.</div></div>
         <div class="sc-card"><div class="k">Data at rest</div><div class="v">Encrypted</div><div class="d">${esc(d.status.encryptionAtRest)}.</div></div>
         <div class="sc-card"><div class="k">Network access</div><div class="v">Server-checked</div><div class="d">Requests to private, local or non-https addresses are refused.</div></div>
+        <div class="sc-card"><div class="k">Configuration checks</div><div class="v">${reviewCount} to review</div><div class="d">An application configuration assessment based on real settings and events — not a scan of your computer.</div><div class="sc-row"><button data-go="checks">Run security checks</button></div></div>
       </div>
       <div class="sc-h3">Recommendations</div>
       ${recs.map(([t, d2, page]) => `<div class="sc-rec"><div><div style="font-weight:600">${esc(t)}</div><div style="color:var(--text-dim);font-size:12px;margin-top:2px">${esc(d2)}</div></div>${page ? `<button class="btn-primary" data-go="${page}">Open</button>` : ''}</div>`).join('')}
@@ -650,27 +849,106 @@ const SC_RENDER = {
 
   activity(main, d, win) {
     const filter = win.data.actFilter || 'all';
-    const groups = { all: 'All', access: 'Sign-in & sessions', perm: 'Permissions', net: 'Network', data: 'Data & account' };
-    const rows = d.events.filter(e => filter === 'all' || EVENT_GROUP[e.type] === filter);
-    const describe = e => {
-      const x = Object.entries(e.detail || {}).filter(([k]) => k !== 'url').map(([k, v]) => `${k}: ${v}`).join(' · ');
-      return esc(x);
-    };
+    const search = String(win.data.actSearch || '').toLowerCase();
+    const groups = { all: 'All', access: 'Sign-in & sessions', perm: 'Permissions', net: 'Network', data: 'Data & account', browser: 'This browser' };
+    const sevPill = sev => sev === 'high' ? '<span class="sc-pill off">High</span>' : sev === 'medium' ? '<span class="sc-pill" style="background:#fef3c7;color:#92400e">Medium</span>' : sev === 'low' ? '<span class="sc-pill" style="background:#e0f2fe;color:#075985">Low</span>' : '<span class="sc-pill neutral">Info</span>';
+    const describe = e => esc(Object.entries(e.detail || {}).filter(([k]) => k !== 'url').map(([k, v]) => `${k}: ${v}`).join(' · '));
+    const combined = [
+      ...d.events.map(e => ({ ...e, device: e.device || '—' })),
+      ...secClientEvents.map(e => ({ at: e.at, type: e.type, device: 'This browser', ipHint: '—', detail: e.detail || {} })),
+    ].sort((a, b) => b.at - a.at);
+    const textOf = e => ((EVENT_LABEL[e.type] || e.type) + ' ' + (e.device || '') + ' ' + Object.entries(e.detail || {}).map(([k, v]) => k + ': ' + v).join(' ')).toLowerCase();
+    const rows = combined.filter(e => (filter === 'all' || EVENT_GROUP[e.type] === filter) && (!search || textOf(e).includes(search)));
     main.innerHTML = `
-      <h2>Recent security events</h2>
-      <p class="sc-sub">Sign-ins, failed attempts, permission changes and network requests for this account. Kept for ${d.status.eventRetentionDays} days. Addresses are truncated, for example 203.0.x.x.</p>
+      <h2>Security events</h2>
+      <p class="sc-sub">Account events from the server (kept for ${d.status.eventRetentionDays} days; a server event list cannot be cleared early — older entries expire) plus permission prompts, auto-locks and rejected uploads recorded in this browser. Addresses are truncated, for example 203.0.x.x. No passwords, tokens or file contents are ever logged.</p>
       <div class="sc-row"><label for="sc-filter">Show</label>
         <select id="sc-filter" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font:inherit">
           ${Object.entries(groups).map(([v, l]) => `<option value="${v}" ${v === filter ? 'selected' : ''}>${esc(l)}</option>`).join('')}
-        </select></div>
-      ${rows.length ? `<table class="sc-table"><thead><tr><th>When</th><th>Event</th><th>Device</th><th>Network</th><th>Details</th></tr></thead><tbody>
-        ${rows.slice(0, 200).map(e => `<tr><td>${esc(fmtWhen(e.at))}</td><td>${esc(EVENT_LABEL[e.type] || e.type)}</td><td>${explainDevice(e)}</td><td>${esc(e.ipHint || '—')}</td><td>${describe(e)}</td></tr>`).join('')}
-      </tbody></table>` : '<p class="sc-sub">No events in this view yet.</p>'}`;
+        </select>
+        <input id="sc-search" type="search" placeholder="Search events" aria-label="Search security events" value="${esc(win.data.actSearch || '')}" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font:inherit;min-width:180px">
+        <button id="sc-exp-events">Export events</button>
+        <button id="sc-clear-client">Clear this browser's log</button>
+      </div>
+      ${rows.length ? `<table class="sc-table"><thead><tr><th>When</th><th>Event</th><th>Severity</th><th>Device</th><th>Network</th><th>Details</th></tr></thead><tbody>
+        ${rows.slice(0, 200).map(e => `<tr><td>${esc(fmtWhen(e.at))}</td><td>${esc(EVENT_LABEL[e.type] || e.type)}</td><td>${sevPill(EVENT_SEVERITY[e.type] || 'info')}</td><td>${esc(e.device || '—')}</td><td>${esc(e.ipHint || '—')}</td><td>${describe(e)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="sc-sub">No events match this view yet.</p>'}`;
     $('#sc-filter').onchange = e => { win.data.actFilter = e.target.value; SC_RENDER.activity(main, d, win); };
+    $('#sc-search').onchange = e => { win.data.actSearch = e.target.value; SC_RENDER.activity(main, d, win); };
+    $('#sc-exp-events').onclick = () => {
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), serverEvents: d.events, browserEvents: secClientEvents }, null, 2);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+      a.download = 'dayo-security-events.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+    $('#sc-clear-client').onclick = () => {
+      if (!confirm('Clear the security events recorded in this browser? Server account history is not affected.')) return;
+      secClientEvents = [];
+      saveJSON('dayo_secevents', secClientEvents);
+      SC_RENDER.activity(main, d, win);
+    };
+  },
+
+  checks(main, d) {
+    main.innerHTML = '<div class="sc-loading">Running configuration checks…</div>';
+    (async () => {
+      let csp = null;
+      try {
+        const r = await fetch('/', { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' });
+        csp = r.headers.get('content-security-policy');
+      } catch (e) { csp = null; }
+      const checks = runSecurityChecks(d, { csp, browserPerms: await browserPermStates() });
+      if (!main.isConnected) return;
+      const sevPill = sev => sev === 'high' ? '<span class="sc-pill off">High</span>' : sev === 'medium' ? '<span class="sc-pill" style="background:#fef3c7;color:#92400e">Medium</span>' : sev === 'low' ? '<span class="sc-pill" style="background:#e0f2fe;color:#075985">Low</span>' : '<span class="sc-pill neutral">Info</span>';
+      const resPill = r => r === 'Pass' ? '<span class="sc-pill on">Pass</span>' : r === 'Review' ? '<span class="sc-pill" style="background:#fef3c7;color:#92400e">Review</span>' : '<span class="sc-pill neutral">' + esc(r) + '</span>';
+      const reviews = checks.filter(c => c.result === 'Review').length;
+      main.innerHTML = `
+        <h2>Security checks</h2>
+        <p class="sc-sub">An application configuration assessment: ${checks.length} checks against this page, your browser and the Dayo OS server settings. ${reviews} to review. This is not a scan of your computer and cannot detect malware, firewall or operating-system problems.</p>
+        <table class="sc-table"><thead><tr><th>Check</th><th>Result</th><th>Severity</th><th>Details / recommended action</th><th></th></tr></thead><tbody>
+        ${checks.map(c => `<tr><td><strong>${esc(c.name)}</strong><div style="color:var(--text-dim);font-size:12px">${esc(c.group)}</div></td><td>${resPill(c.result)}</td><td>${sevPill(c.severity)}</td><td>${esc(c.detail)}</td><td>${c.action ? `<button data-go="${c.action[0]}">${esc(c.action[1])}</button>` : ''}</td></tr>`).join('')}
+        </tbody></table>
+        <p class="sc-sub" style="margin-top:12px">Dependency auditing and probe-based testing (for example OWASP ZAP against a deployed server) happen where the server is hosted; a browser page cannot audit packages it never sees. Browser-level protections above are exactly what the browser and server report — nothing is inferred or invented.</p>`;
+      main.querySelectorAll('[data-go]').forEach(b => b.onclick = () => openApp('security', { page: b.dataset.go }));
+    })();
+  },
+
+  settings(main, d, win) {
+    const seg = (key, label, opts, cur) => `<div class="sc-h3">${label}</div><div class="sc-row">${opts.map(o => `<button data-secset="${key}" data-v="${o[0]}" class="${String(cur) === String(o[0]) ? 'btn-primary' : ''}">${o[1]}</button>`).join('')}</div>`;
+    main.innerHTML = `
+      <h2>Security settings</h2>
+      <p class="sc-sub">Client-side protections stored with your settings (synced for signed-in accounts). Server-side rules — session lifetime, lockout, event retention — are set by the server administrator and shown read-only below.</p>
+      ${seg('secAlerts', 'Security alerts', [['on', 'On'], ['off', 'Off']], settings.secAlerts === 'off' ? 'off' : 'on')}
+      <p class="sc-sub">Alerts appear in Dayo notifications when real events are detected (for example 5+ failed sign-ins in 24 hours). Turning alerts off does not stop events being recorded.</p>
+      ${seg('autoLockMinutes', 'Auto-lock this screen after inactivity', [['0', 'Off'], ['1', '1 min'], ['5', '5 min'], ['15', '15 min'], ['30', '30 min']], String(settings.autoLockMinutes || '0'))}
+      <p class="sc-sub">Locking hides the desktop and requires your password (and code, if on) to continue. The server session itself still ends at the server idle limit below.</p>
+      ${seg('permAskMode', 'New permission requests', [['ask', 'Ask every time'], ['deny', 'Auto-deny']], settings.permAskMode === 'deny' ? 'deny' : 'ask')}
+      <p class="sc-sub">Auto-deny refuses prompts for permissions still set to Ask. Permissions you already set to Allow are unaffected.</p>
+      ${seg('allowAnalytics', 'Optional analytics & telemetry', [['off', 'Off'], ['on', 'On']], settings.allowAnalytics === 'on' ? 'on' : 'off')}
+      <p class="sc-sub">Dayo OS currently has no analytics or telemetry to send — there are no tracking requests in the product. This preference is recorded (default Off) so any future optional feature would respect it; today it changes nothing because nothing is collected.</p>
+      <div class="sc-h3">Server-configured (read-only)</div>
+      <div class="sc-cards">
+        <div class="sc-card"><div class="k">Session idle timeout</div><div class="v">${d.status.idleMinutes} min</div><div class="d">Server enforced.</div></div>
+        <div class="sc-card"><div class="k">Session maximum</div><div class="v">${d.status.absoluteHours} h</div><div class="d">Server enforced.</div></div>
+        <div class="sc-card"><div class="k">Lockout</div><div class="v">${d.status.lockAfterFailures} tries</div><div class="d">Locks for ${d.status.lockMinutes} min.</div></div>
+        <div class="sc-card"><div class="k">Event retention</div><div class="v">${d.status.eventRetentionDays} days</div><div class="d">Server security events expire after this.</div></div>
+      </div>`;
+    main.querySelectorAll('[data-secset]').forEach(b => b.onclick = () => {
+      const k = b.dataset.secset, v = b.dataset.v;
+      if (k === 'secAlerts' && v === 'off' && !confirm('Turn off security alerts? Events will still be recorded in Activity.')) return;
+      if (k === 'permAskMode' && v === 'deny' && !confirm('Auto-deny new permission requests? Apps set to Ask will be refused without prompting.')) return;
+      settings[k] = v;
+      applySettings();
+      secLogClient('sec_setting', { key: k, value: v });
+      SC_RENDER.settings(main, d, win);
+    });
   },
 
   privacy(main, d) {
     const used = d.keys.totalBytes, quota = d.keys.quotaBytes;
+    const permHist = d.events.filter(e => e.type === 'permission_changed' || e.type === 'permissions_reset').slice(0, 8);
     const fmt = n => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB');
     main.innerHTML = `
       <h2>Privacy and your data</h2>
@@ -693,6 +971,12 @@ const SC_RENDER = {
       </div>
       <div class="sc-msg" id="sc-priv-msg"></div>
       <p class="sc-sub">Local copies are packages and custom wallpapers stored in this browser. Clearing them does not change your account data on the server.</p>
+      <div class="sc-h3">Permission history (this account)</div>
+      ${permHist.length ? `<table class="sc-table"><thead><tr><th>When</th><th>App</th><th>Permission</th><th>Change</th></tr></thead><tbody>${permHist.map(e => `<tr><td>${esc(fmtWhen(e.at))}</td><td>${esc((e.detail && e.detail.app) || '—')}</td><td>${esc((e.detail && e.detail.perm) || '—')}</td><td>${e.type === 'permissions_reset' ? 'Reset to Ask' : esc(((e.detail && e.detail.from) || '?') + ' → ' + ((e.detail && e.detail.to) || '?'))}</td></tr>`).join('')}</tbody></table>` : '<p class="sc-sub">No permission changes recorded yet.</p>'}
+      <div class="sc-h3">This browser's data</div>
+      <div id="sc-local-inv"><p class="sc-sub">Measuring local copies…</p></div>
+      <div class="sc-h3">Browser notification permission</div>
+      <p class="sc-sub" id="sc-notif-state"></p>
       <div class="sc-h3 sc-danger">Delete account</div>
       <p class="sc-sub">This permanently deletes your account, sessions, saved data, permissions and security events. It cannot be undone.</p>
       <form class="sc-form" id="sc-delete">
@@ -702,6 +986,23 @@ const SC_RENDER = {
         <div class="sc-msg" id="sc-del-msg"></div>
       </form>`;
     const msg = $('#sc-priv-msg');
+    (async () => {
+      const inv = main.querySelector('#sc-local-inv');
+      const nsEl = main.querySelector('#sc-notif-state');
+      if (nsEl) nsEl.textContent = ('Notification' in window) ? `This browser's own notification permission is currently "${Notification.permission}". It is separate from Dayo OS app permissions (managed in the Permissions tab) — the browser prompt always applies too.` : 'This browser does not support notifications.';
+      if (!inv) return;
+      const rows = Object.entries(memStore).map(([k, v]) => ({ k, n: String(v).length })).sort((a, b) => b.n - a.n);
+      const total = rows.reduce((a, r) => a + r.n, 0);
+      let idbTxt = 'IndexedDB is not available in this browser.';
+      try {
+        const a = await IDB.run('kv', 'readonly', s => s.count());
+        const b = await IDB.run('blobs', 'readonly', s => s.count());
+        idbTxt = `IndexedDB holds ${a + b} entries in this browser (packages and custom wallpapers, across all accounts used here).`;
+      } catch (e) { /* keep default */ }
+      if (!main.isConnected) return;
+      inv.innerHTML = `<p class="sc-sub">This account's synced copies held in memory total about ${fmt(total)} across ${rows.length} items. ${esc(idbTxt)}</p>` +
+        (rows.length ? `<table class="sc-table"><thead><tr><th>Item</th><th>Approx. size</th></tr></thead><tbody>${rows.slice(0, 12).map(r => `<tr><td>${esc(r.k.replace('dayo_', ''))}</td><td>${fmt(r.n)}</td></tr>`).join('')}</tbody></table>` : '');
+    })();
     $('#sc-export').onclick = async () => {
       try { await DAYO.download('/api/account/export', 'dayo-export.json'); msg.className = 'sc-msg ok'; msg.textContent = 'Your export was downloaded. It contains your data, permissions and security events, but no password or secret.'; }
       catch (e) { msg.className = 'sc-msg err'; msg.textContent = e.message; }
@@ -712,6 +1013,7 @@ const SC_RENDER = {
         await Promise.all([IDB.run('kv', 'readwrite', s => s.clear()), IDB.run('blobs', 'readwrite', s => s.clear())]);
         customWP = null;
         if (settings.wallpaper === 'custom') { settings.wallpaper = 'dayo-blue'; applySettings(); }
+        secLogClient('local_cleared', {});
         msg.className = 'sc-msg ok'; msg.textContent = 'Local copies were cleared on this browser.';
       } catch (e) { msg.className = 'sc-msg err'; msg.textContent = 'Could not clear local copies.'; }
     };

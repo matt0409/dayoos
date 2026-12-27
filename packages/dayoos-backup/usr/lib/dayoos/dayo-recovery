@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Dayo OS Recovery Environment -- console frontend.
+
+Started by dayo-recovery.service only when the kernel command line contains
+``dayoos.mode=recovery`` (the GRUB "Dayo OS recovery tools" entry).  It runs
+on tty1 as a plain curses program: it does not depend on KDE, sddm, or any
+desktop session, so it stays usable when the normal installation cannot
+start the graphical session.  All real work is delegated to the dayo_backup
+engine and to standard system tools (lsblk/df/fsck/efibootmgr).
+"""
+
+from __future__ import annotations
+
+import curses
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+from dayo_backup import engine as eng  # noqa: E402
+
+MENU = [
+    ("1", "Start normal Dayo OS (graphical session)"),
+    ("2", "Restore from a backup"),
+    ("3", "Inspect storage devices"),
+    ("4", "Check filesystem health (read-only check)"),
+    ("5", "Repair supported UEFI boot entry"),
+    ("6", "View backup & recovery logs / status"),
+    ("7", "Restart or shut down"),
+    ("0", "Quit recovery console"),
+]
+
+
+def run_cmd(args, timeout=120):
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        return proc.returncode, (proc.stdout + proc.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return -1, str(exc)
+
+
+class Console:
+    def __init__(self, stdscr):
+        self.stdscr = stdscr
+        self.lines = []
+
+    def show(self, title, lines):
+        scr = self.stdscr
+        scr.erase()
+        h, w = scr.getmaxyx()
+        scr.addnstr(0, 0, f"== Dayo OS Recovery -- {title} ==", w - 1,
+                    curses.A_BOLD)
+        body = lines if isinstance(lines, list) else str(lines).splitlines()
+        for i, line in enumerate(body[: h - 4], 2):
+            try:
+                scr.addnstr(i, 0, line, w - 1)
+            except curses.error:
+                pass
+        scr.addnstr(h - 2, 0, "Press any key to return to the menu...", w - 1)
+        scr.refresh()
+        scr.getch()
+
+    def ask(self, prompt):
+        scr = self.stdscr
+        h, w = scr.getmaxyx()
+        curses.echo()
+        try:
+            scr.addnstr(h - 3, 0, prompt, w - 1)
+            scr.refresh()
+            # getstr on a window positioned at the prompt line
+            win = scr.derwin(1, w - 1, h - 2, 0)
+            win.addstr(0, 0, "> ")
+            win.refresh()
+            data = win.getstr(0, 2, w - 3)
+            return data.decode(errors="replace").strip()
+        finally:
+            curses.noecho()
+
+    def confirm(self, prompt):
+        ans = self.ask(prompt + " Type 'yes' to confirm, anything else cancels:")
+        return ans.lower() == "yes"
+
+    def menu(self):
+        scr = self.stdscr
+        scr.erase()
+        h, w = scr.getmaxyx()
+        scr.addnstr(0, 0, "DAYO OS RECOVERY ENVIRONMENT", w - 1, curses.A_BOLD)
+        scr.addnstr(1, 0, "Independent of the normal desktop session. "
+                          "Backup operations reuse the dayo_backup engine.", w - 1)
+        for i, (key, label) in enumerate(MENU, 3):
+            scr.addnstr(i, 2, f"[{key}] {label}", w - 3)
+        scr.addnstr(h - 2, 0, "Select an option: ", w - 1)
+        scr.refresh()
+        ch = scr.getch()
+        mapping = {ord(k): k for k, _ in MENU}
+        return mapping.get(ch, "")
+
+    # -- actions ----------------------------------------------------------- #
+    def start_normal(self):
+        rc, out = run_cmd(["systemctl", "isolate", "graphical.target"], timeout=60)
+        self.show("Start normal Dayo OS",
+                  out or f"graphical.target request sent (exit {rc}). "
+                         "If the screen stays blank, use "
+                         "'Try DAYO OS (safe graphics)' from the boot menu.")
+
+    def restore(self):
+        dest = self.ask("Backup destination directory (sets containing backups):")
+        if not dest:
+            return
+        try:
+            backups = eng.list_backups(dest)
+        except Exception as exc:  # noqa: BLE001
+            self.show("Restore", f"Error listing backups: {exc}")
+            return
+        if not backups:
+            self.show("Restore", f"No complete backups found in {dest}.")
+            return
+        lines = [f"{i}: {b['backup_id']}  {b.get('created_at')}  "
+                 f"{b.get('file_count')} files" for i, b in enumerate(backups)]
+        self.show("Available backups (press any key)", lines)
+        choice = self.ask("Backup number to restore:")
+        try:
+            backup = backups[int(choice)]
+        except (ValueError, IndexError):
+            self.show("Restore", "Invalid selection.")
+            return
+        target = self.ask("Restore target directory [default: /]:") or "/"
+        files_raw = self.ask("Files/dirs to restore (comma separated, blank = all):")
+        selection = [f.strip() for f in files_raw.split(",") if f.strip()] or None
+        # Verify first -- always, in recovery.
+        report = eng.verify_backup(backup["backup_dir"])
+        if not report["ok"]:
+            self.show("Restore aborted -- integrity check FAILED",
+                      [f"{f['path']}: {f['reason']}" for f in report["failures"][:20]])
+            return
+        rels = eng._normalize_selection(selection, backup.get("files", []))
+        conflicts = [eng.dest_rel(r, "data/") for r in rels
+                     if os.path.lexists(os.path.join(target, eng.dest_rel(r, "data/")))]
+        overwrite = False
+        if conflicts:
+            self.show("Conflicts detected",
+                      [f"{len(conflicts)} file(s) already exist at the target, "
+                       "e.g.:"] + conflicts[:10])
+            overwrite = self.confirm(
+                "Overwrite them (safety copies are made first)?")
+            if not overwrite:
+                self.show("Restore",
+                          "Skipping conflicting files instead. "
+                          "(answer was not 'yes' to overwrite)")
+                skip = True
+            else:
+                skip = False
+        else:
+            skip = False
+            if not self.confirm(
+                    f"Restore {len(rels)} file(s) into {target}?"):
+                self.show("Restore", "Aborted; nothing was changed.")
+                return
+        try:
+            result = eng.restore_backup(
+                backup["backup_dir"], target, selection=selection,
+                overwrite=overwrite, skip_conflicts=skip, verify_first=False)
+        except Exception as exc:  # noqa: BLE001
+            self.show("Restore failed", str(exc))
+            return
+        out = [f"Restored {len(result['restored'])} file(s)."]
+        if result.get("safety_dir"):
+            out.append(f"Safety copies of overwritten files: {result['safety_dir']}")
+        self.show("Restore complete", out)
+
+    def storage(self):
+        rc1, lsblk = run_cmd(["lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS"])
+        rc2, df = run_cmd(["df", "-h"])
+        self.show("Storage devices", 
+                  (lsblk.splitlines() if rc1 == 0 else [f"lsblk unavailable: {lsblk}"])
+                  + [""] + (df.splitlines() if rc2 == 0 else [f"df unavailable: {df}"]))
+
+    def fscheck(self):
+        dev = self.ask("Device to check read-only, e.g. /dev/sda2:")
+        if not dev.startswith("/dev/"):
+            self.show("Filesystem check", "Refusing: expected a /dev/... path.")
+            return
+        if not self.confirm(
+                f"Run a READ-ONLY filesystem check (fsck -n) on {dev}?"):
+            self.show("Filesystem check", "Aborted.")
+            return
+        rc, out = run_cmd(["fsck", "-n", dev], timeout=600)
+        self.show(f"fsck -n {dev} (exit {rc})", out.splitlines() or ["(no output)"])
+
+    def repair_boot(self):
+        lines = ["Supported repair: (re)create the 'Dayo OS' UEFI boot entry "
+                 "pointing at the signed shim on an existing FAT ESP. "
+                 "Nothing is changed until you confirm the exact disk and "
+                 "partition below."]
+        rc, efis = run_cmd(["efibootmgr", "-v"])
+        lines.append("")
+        lines.append("Current UEFI entries:" if rc == 0 else
+                     f"efibootmgr unavailable (exit {rc}): {efis}")
+        if rc == 0:
+            lines += efis.splitlines()
+        self.show("Repair UEFI boot entry", lines)
+        disk = self.ask("Whole-disk device for the ESP, e.g. /dev/sda:")
+        part_raw = self.ask("ESP partition number on that disk:")
+        if not disk.startswith("/dev/") or not part_raw.isdigit():
+            self.show("Repair UEFI boot entry",
+                      "Aborted: invalid disk/partition. Nothing was changed.")
+            return
+        esp = disk + part_raw if disk[-1].isdigit() else disk + "p" + part_raw
+        # Validate the ESP really looks like the Dayo/standard EFI partition.
+        rc2, blkid = run_cmd(["blkid", "-p", "-s", "TYPE", "-o", "value", esp])
+        if rc2 != 0 or blkid.strip() != "vfat":
+            self.show("Repair UEFI boot entry",
+                      f"Aborted: {esp} does not look like a FAT ESP "
+                      f"(blkid TYPE='{blkid.strip()}'). Nothing was changed.")
+            return
+        if not self.confirm(
+                f"Create/replace the 'Dayo OS' UEFI entry on {esp}?"):
+            self.show("Repair UEFI boot entry", "Aborted; nothing was changed.")
+            return
+        # Remove an existing entry with our label first, if present.
+        rc3, listing = run_cmd(["efibootmgr"])
+        if rc3 == 0:
+            for line in listing.splitlines():
+                if "Dayo OS" in line:
+                    num = line.split("*")[0].strip().lstrip("Boot")
+                    if num.isdigit():
+                        run_cmd(["efibootmgr", "-b", num, "-B"])
+        import platform
+        loader = ("\\EFI\\boot\\bootaa64.efi"
+                  if platform.machine() in ("aarch64", "arm64")
+                  else "\\EFI\\boot\\bootx64.efi")
+        rc4, out = run_cmd([
+            "efibootmgr", "--create", "--disk", disk, "--part", part_raw,
+            "--label", "Dayo OS", "--loader", loader])
+        self.show("Repair UEFI boot entry",
+                  (out.splitlines() or []) +
+                  ["" if rc4 == 0 else f"exit {rc4} -- see output above."])
+
+    def logs_status(self):
+        rc, status = run_cmd(["dayo-backup", "status", "--system"])
+        rc2, journal = run_cmd(
+            ["journalctl", "-u", "dayo-backup.service", "--no-pager", "-n", "60"])
+        lines = ["dayo-backup status:"] + (status.splitlines() or [status])
+        lines += ["", "Recent dayo-backup journal:"]
+        lines += journal.splitlines() if rc2 == 0 else [journal]
+        self.show("Logs & status", lines[-45:])
+
+    def power(self):
+        choice = self.ask("Type 'reboot', 'poweroff' or 'cancel':").lower()
+        if choice in ("reboot", "poweroff"):
+            if self.confirm(f"Really {choice} now?"):
+                run_cmd(["systemctl", choice], timeout=30)
+
+
+def main():
+    def run(scr):
+        curses.curs_set(0)
+        con = Console(scr)
+        actions = {
+            "1": con.start_normal, "2": con.restore, "3": con.storage,
+            "4": con.fscheck, "5": con.repair_boot, "6": con.logs_status,
+            "7": con.power,
+        }
+        while True:
+            choice = con.menu()
+            if choice == "0":
+                return
+            fn = actions.get(choice)
+            if fn:
+                try:
+                    fn()
+                except Exception as exc:  # noqa: BLE001 - console must survive
+                    con.show("Error", f"{type(exc).__name__}: {exc}")
+
+    # curses needs a sane TERM on the bare console.
+    os.environ.setdefault("TERM", "linux")
+    curses.wrapper(run)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

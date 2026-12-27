@@ -1,0 +1,15 @@
+---
+# Calamares branding component for Dayo OS (minimal, text-based; richer
+# artwork can be added without changing module configuration).
+componentName: dayoos
+welcomeStyleCalamares: true
+welcomeStyles: [ "Dayo OS" ]
+productName: Dayo OS
+shortProductName: Dayo OS
+version: "1.0.0"
+shortVersion: "1.0"
+versionedName: "Dayo OS 1.0"
+bootloaderEntryName: "Dayo OS"
+productUrl: https://github.com/matt0409/dayoos
+supportUrl: https://github.com/matt0409/dayoos/issues
+website: https://github.com/matt0409/dayoos

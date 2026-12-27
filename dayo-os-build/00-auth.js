@@ -154,20 +154,21 @@ window.addEventListener('beforeunload', (e) => {
 
 // ---- Safe image input: real decoding, metadata and scripts stripped by re-encoding
 async function safeImageDataURL(file, maxBytes = 8 * 1048576) {
-  if (!file) throw new Error('No file chosen.');
-  if (file.size > maxBytes) throw new Error(`Choose an image under ${Math.round(maxBytes / 1048576)} MB.`);
+  const rejectLog = reason => { try { if (typeof secLogClient === 'function') secLogClient('upload_rejected', { reason }); } catch (e) { /* logging is best-effort */ } };
+  if (!file) { rejectLog('no file chosen'); throw new Error('No file chosen.'); }
+  if (file.size > maxBytes) { rejectLog('file too large'); throw new Error(`Choose an image under ${Math.round(maxBytes / 1048576)} MB.`); }
   const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const png = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
   const jpg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
   const gif = head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46;
   const webp = head[0] === 0x52 && head[1] === 0x49 && head[8] === 0x57 && head[9] === 0x45 && head[10] === 0x42 && head[11] === 0x50;
-  if (!(png || jpg || gif || webp)) throw new Error('Only PNG, JPEG, GIF or WebP images are allowed.');
+  if (!(png || jpg || gif || webp)) { rejectLog('unsupported image type'); throw new Error('Only PNG, JPEG, GIF or WebP images are allowed.'); }
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error('That image could not be read.'));
+      i.onerror = () => { rejectLog('image could not be decoded'); reject(new Error('That image could not be read.')); };
       i.src = url;
     });
     const max = 1920;

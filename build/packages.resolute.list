@@ -1,0 +1,110 @@
+# DAYO OS — packages installed into the live image (Ubuntu 26.04 LTS "resolute").
+# CANDIDATE list for the Phase 7 migration spike: every name MUST be
+# verified with tools/check-distro-packages.sh resolute inside an
+# ubuntu:26.04 container before an ISO build is trusted.
+# One package per line; lines starting with # are comments.
+# The image is built without Recommends to keep it lean; anything a
+# package truly needs is pulled in as a Depends.
+# Ubuntu builds use build/packages.resolute.list instead (see
+# docs/DAYO-OS-ARCHITECTURE-PLAN.md); verify any list with
+# tools/check-distro-packages.sh inside the target distro.
+
+# --- Meta-packages (DAYO OS own) ---
+dayoos-base
+dayoos-desktop
+dayoos-live
+dayoos-backup
+
+# --- Kernel & boot ---
+linux-image-generic
+dracut
+grub-pc
+grub-efi-amd64
+shim-signed
+grub-efi-amd64-signed
+amd64-microcode
+intel-microcode
+
+# --- Firmware (so Wi-Fi/audio work out of the box on any device) ---
+linux-firmware
+# (Debian's firmware-misc-nonfree has no Ubuntu equivalent; linux-firmware above covers the common devices.)
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-intel-misc
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+firmware-nvidia-graphics
+firmware-sof-signed
+wireless-regdb
+fwupd
+
+# --- Desktop (KDE Plasma) ---
+plasma-desktop
+sddm
+kde-plasma-desktop
+breeze-theme
+breeze-icon-theme
+konsole
+dolphin
+kate
+firefox-esr
+ark
+okular
+gwenview
+spectacle
+kcalc
+kfind
+khelpcenter
+kdeconnect
+plasma-discover
+plasma-systemmonitor
+plasma-nm
+plasma-pa
+powerdevil
+kde-config-screenlock
+sweeper
+
+# --- Installer & live session ---
+calamares
+live-boot
+live-config
+live-tools
+squashfs-tools
+
+# --- Utilities ---
+network-manager
+network-manager-gnome
+blueman
+bluez
+alsa-utils
+pipewire
+pipewire-pulse
+wireplumber
+pavucontrol
+htop
+curl
+wget
+git
+unzip
+7zip
+rsync
+openssh-client
+sudo
+bash-completion
+locales
+tzdata
+console-setup
+keyboard-configuration
+fonts-noto-core
+fonts-noto-cjk
+fonts-dejavu-core
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+vlc
+gimp
+inkscape
+flatpak

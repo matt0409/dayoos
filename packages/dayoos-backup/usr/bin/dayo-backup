@@ -1,0 +1,735 @@
+#!/usr/bin/env python3
+"""Dayo Backup & Recovery command line.
+
+All operations go through the reusable dayo_backup engine package; this file
+only parses arguments, asks for confirmations, and prints real progress and
+results.  It is used by humans, by the Backup Manager GUI, by the systemd
+timer service (``schedule run-due``) and by the recovery environment.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_backup import engine as eng  # noqa: E402
+from dayo_backup import borg_engine as borg  # noqa: E402
+
+SYSTEM_CONFIG = "/etc/dayoos/backup.json"
+SYSTEM_STATE = "/var/lib/dayoos-backup/state.json"
+
+
+def user_config():
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return str(Path(base) / "dayoos" / "backup.json")
+
+
+def user_state():
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return str(Path(base) / "dayoos" / "backup-state.json")
+
+
+def resolve_paths(args):
+    if getattr(args, "system", False):
+        return SYSTEM_CONFIG, SYSTEM_STATE
+    return (getattr(args, "config", None) or os.environ.get("DAYO_BACKUP_CONFIG")
+            or user_config(),
+            getattr(args, "state", None) or os.environ.get("DAYO_BACKUP_STATE")
+            or user_state())
+
+
+def is_interactive():
+    return sys.stdin.isatty()
+
+
+def confirm(prompt):
+    if not is_interactive():
+        raise eng.BackupError(
+            "Confirmation required but stdin is not interactive. "
+            "Pass --yes to confirm explicitly.")
+    answer = input(f"{prompt} [y/N] ").strip().lower()
+    return answer in ("y", "yes")
+
+
+def progress_printer(event):
+    kind = event.get("type")
+    if kind == "progress":
+        pct = event.get("percent")
+        done = event.get("bytes_done")
+        current = event.get("current") or ""
+        if pct is not None and done is not None:
+            sys.stderr.write(f"\r{pct:3d}%  {done} bytes  {current[:60]:<60}")
+        elif current:
+            sys.stderr.write(f"\r{current[:100]:<100}")
+        sys.stderr.flush()
+    elif kind == "phase":
+        sys.stderr.write(f"\n{event.get('current', '')}\n")
+    elif kind == "verify":
+        sys.stderr.write(f"\rVerifying… {event.get('checked', 0)} files checked")
+        sys.stderr.flush()
+    elif kind == "restore":
+        sys.stderr.write(f"\rRestoring {event.get('done')}/{event.get('total')}: "
+                         f"{event.get('current', '')[:70]}")
+        sys.stderr.flush()
+
+
+def emit_result(args, data, human):
+    if getattr(args, "json", False):
+        print(json.dumps(data, indent=2, ensure_ascii=False, default=str))
+    else:
+        print(human)
+
+
+# --------------------------------------------------------------------------- #
+# Default source sets
+# --------------------------------------------------------------------------- #
+PERSONAL_DIRS = ["Desktop", "Documents", "Downloads", "Pictures",
+                 "Videos", "Music"]
+
+
+def default_personal_sources(home=None):
+    home = Path(home or Path.home())
+    return [str(home / d) for d in PERSONAL_DIRS if (home / d).is_dir()]
+
+
+def default_user_config_sources(home=None):
+    home = Path(home or Path.home())
+    out = []
+    for candidate in [home / ".config" / "dayoos", home / ".config" / "kdeglobals",
+                      home / ".config" / "plasmarc"]:
+        if candidate.exists():
+            out.append(str(candidate))
+    out += [str(p) for p in sorted((home / ".config").glob("plasma*")) if p.exists()]
+    return out
+
+
+SYSTEM_CONFIG_SOURCES = ["/etc/dayoos", "/etc/hostname", "/etc/hosts",
+                         "/etc/fstab", "/etc/NetworkManager/system-connections"]
+
+
+def default_system_config_sources():
+    return [p for p in SYSTEM_CONFIG_SOURCES if os.path.exists(p)]
+
+
+# --------------------------------------------------------------------------- #
+# Commands
+# --------------------------------------------------------------------------- #
+def cmd_storage(args):
+    info = eng.storage_info()
+    for extra in args.check or []:
+        info.setdefault("checked_destinations", []).append(
+            eng.destination_info(extra))
+    if args.json:
+        emit_result(args, info, "")
+        return 0
+    devices = info.get("devices")
+    if devices and isinstance(devices, dict) and "blockdevices" in devices:
+        print("Block devices (lsblk):")
+        for dev in devices["blockdevices"]:
+            mounts = ",".join(dev.get("mountpoints") or [])
+            print(f"  {dev.get('name')}  {dev.get('size')}  "
+                  f"{dev.get('type')}  {dev.get('fstype') or '-'}  {mounts}")
+    else:
+        print(f"Block devices: unavailable ({info.get('devices_error')})")
+    print("\nMounted filesystems (df):")
+    for m in info["mounts"]:
+        print(f"  {m['mountpoint']:<28} {m['filesystem']:<24} "
+              f"used {m['use_percent']}  free {m['available_kb'] // 1024} MiB")
+    if info.get("mounts_error"):
+        print(f"  (df error: {info['mounts_error']})")
+    for d in info.get("checked_destinations", []):
+        if d["exists"]:
+            print(f"\nDestination {d['path']}: free "
+                  f"{d.get('free_bytes', 0) // (1024*1024)} MiB of "
+                  f"{d.get('total_bytes', 0) // (1024*1024)} MiB, "
+                  f"{d.get('backup_count')} backup(s) using "
+                  f"{d.get('backup_bytes', 0)} bytes")
+        else:
+            print(f"\nDestination {d['path']}: DOES NOT EXIST")
+    return 0
+
+
+def cmd_status(args):
+    config_path, state_path = resolve_paths(args)
+    config = eng.load_config(config_path) if Path(config_path).exists() else {"profiles": []}
+    state = {}
+    if Path(state_path).exists():
+        try:
+            state = json.loads(Path(state_path).read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            state = {}
+    timer = {"available": False, "detail": "systemctl not found"}
+    if shutil.which("systemctl"):
+        proc = subprocess.run(["systemctl", "is-active", "dayo-backup.timer"],
+                              capture_output=True, text=True)
+        timer = {"available": True, "active": proc.stdout.strip(),
+                 "detail": proc.stderr.strip()[:200]}
+    btrfs = eng.btrfs_snapshot_status("/")
+    data = {
+        "engines": {
+            "rsync": shutil.which("rsync"),
+            "copy": "internal (always available)",
+            "borg": borg.borg_version(),
+            "btrfs_snapshots": btrfs,
+        },
+        "config_path": config_path,
+        "state_path": state_path,
+        "timer": timer,
+        "profiles": [],
+    }
+    for profile in config.get("profiles", []):
+        entry = (state.get("profiles") or {}).get(profile.get("name", ""), {})
+        nxt = eng.next_run(profile, entry.get("last_success"))
+        data["profiles"].append({
+            "name": profile.get("name"),
+            "type": profile.get("type", "personal"),
+            "destination": profile.get("destination"),
+            "frequency": profile.get("frequency", "daily"),
+            "time": profile.get("time", "02:00"),
+            "enabled": profile.get("enabled", True),
+            "last_success": entry.get("last_success"),
+            "last_status": entry.get("last_status"),
+            "next_run": nxt.isoformat() if nxt else None,
+        })
+    if args.json:
+        emit_result(args, data, "")
+        return 0
+    print("Backup engines:")
+    print(f"  rsync : {data['engines']['rsync'] or 'not installed (internal copy backend will be used)'}")
+    print(f"  borg  : {data['engines']['borg'] or 'not installed (encrypted backups unavailable)'}")
+    print(f"  btrfs snapshots: {'available' if btrfs['supported'] else 'unavailable'} "
+          f"({btrfs['reason']})")
+    print(f"  systemd timer  : {timer.get('active', timer.get('detail'))}")
+    print(f"  config         : {config_path}")
+    if not data["profiles"]:
+        print("\nNo backup profiles configured. "
+              "Create one with: dayo-backup schedule set ...")
+    for p in data["profiles"]:
+        print(f"\nProfile {p['name']} ({p['type']}, {p['frequency']} "
+              f"{p['time']}, {'enabled' if p['enabled'] else 'disabled'})")
+        print(f"  destination : {p['destination']}")
+        print(f"  last success: {p['last_success'] or 'never'}"
+              f" ({p['last_status'] or 'no runs yet'})")
+        print(f"  next run    : {p['next_run'] or 'manual'}")
+    return 0
+
+
+def cmd_create(args):
+    cancel = threading.Event()
+    destinations = [a for a in (args.source or [])]
+    sources = destinations
+    if not sources:
+        if args.type == "config" and args.scope == "system":
+            sources = default_system_config_sources()
+        elif args.type == "config":
+            sources = default_user_config_sources()
+        else:
+            sources = default_personal_sources()
+    if not sources:
+        raise eng.BackupError(
+            "No sources selected and no default folders exist to back up.")
+    use_borg = args.engine == "borg" or args.encrypt
+    if use_borg:
+        passphrase = borg.resolve_passphrase(confirm=True)
+        repo = args.repo or args.dest
+        init = borg.borg_init(repo, passphrase)
+        manifest = borg.borg_create(repo, sources, passphrase,
+                                    label=args.label, progress=progress_printer,
+                                    cancel_event=cancel)
+        print(f"\nEncrypted Borg backup created: {manifest['backup_id']}")
+        print(f"Archive: {manifest['borg_archive']}  Repo: {repo}")
+        print("Remember: the recovery key file (borg key export) and the "
+              "passphrase are both required to restore. Losing them means "
+              "losing access to this backup.")
+        if args.json:
+            print(json.dumps(manifest, indent=2, default=str))
+        return 0
+    manifest = eng.create_backup(
+        sources, args.dest, backup_type=args.type, engine=args.engine,
+        label=args.label, progress=progress_printer, cancel_event=cancel,
+        include_hashes=not args.no_hash, scope=args.scope)
+    sys.stderr.write("\n")
+    print(f"Backup created: {manifest['backup_id']}")
+    print(f"Type {manifest['type']} via {manifest['engine']}  •  "
+          f"{manifest['file_count']} files  •  {manifest['stored_bytes']} bytes")
+    print(f"Location: {manifest.get('backup_dir')}")
+    if args.json:
+        print(json.dumps({k: manifest[k] for k in
+                          ("backup_id", "type", "engine", "file_count",
+                           "stored_bytes", "backup_dir", "status", "created_at")},
+                         indent=2))
+    return 0
+
+
+def cmd_list(args):
+    if args.engine == "borg" or args.repo:
+        passphrase = borg.resolve_passphrase()
+        archives = borg.borg_list(args.repo, passphrase)
+        if args.json:
+            print(json.dumps(archives, indent=2, default=str))
+        else:
+            for a in archives:
+                print(f"{a.get('archive')}  {a.get('time')}  "
+                      f"{a.get('size')} bytes")
+        return 0
+    backups = eng.list_backups(args.dest, include_incomplete=args.all)
+    if args.json:
+        print(json.dumps(backups, indent=2, default=str))
+        return 0
+    if not backups:
+        print(f"No complete backups found in {args.dest}")
+        return 0
+    for b in backups:
+        state = "INCOMPLETE" if b.get("partial") else "complete"
+        print(f"{b['backup_id']:<32} {b.get('created_at', ''):<22} "
+              f"{b.get('type', ''):<8} {b.get('engine', ''):<7} "
+              f"{b.get('file_count', '?')} files  "
+              f"{b.get('stored_bytes', 0)} bytes  [{state}]")
+    return 0
+
+
+def cmd_verify(args):
+    if args.engine == "borg" or args.repo:
+        passphrase = borg.resolve_passphrase()
+        report = borg.borg_check(args.repo, passphrase,
+                                 verify_data=args.verify_data)
+        print("Borg check OK" + (" (data verified)" if args.verify_data else ""))
+        print(report["output"])
+        if args.json:
+            print(json.dumps(report, indent=2, default=str))
+        return 0
+    target = Path(args.dest) / args.id if args.id else Path(args.path)
+    report = eng.verify_backup(target, progress_printer)
+    sys.stderr.write("\n")
+    if args.json:
+        print(json.dumps(report, indent=2, default=str))
+    if report["ok"]:
+        print(f"OK: {report['checked']} files verified in {report['backup_id']}")
+        return 0
+    print(f"FAILED: {len(report['failures'])} problem(s) in {report['backup_id']}:")
+    for f in report["failures"][:20]:
+        print(f"  {f['path']}: {f['reason']}")
+    return 1
+
+
+def _restore_decision(args, conflicts):
+    """Decide overwrite handling *before* anything is touched."""
+    if args.skip_conflicts:
+        return {"overwrite": False, "skip_conflicts": True}
+    if args.overwrite:
+        return {"overwrite": True, "skip_conflicts": False}
+    if args.yes:
+        return {"overwrite": True, "skip_conflicts": False}
+    if not conflicts:
+        return {"overwrite": False, "skip_conflicts": False}
+    if not is_interactive():
+        raise eng.BackupError(
+            f"Restore would overwrite {len(conflicts)} existing file(s) and "
+            "stdin is not interactive. Re-run with --overwrite (safety copies "
+            "are made first) or --skip-conflicts.")
+    print(f"Restore would overwrite {len(conflicts)} existing file(s):")
+    for c in conflicts[:10]:
+        print(f"  {c}")
+    while True:
+        choice = input("[o]verwrite (safety copies first), [s]kip conflicts, "
+                       "[a]bort: ").strip().lower()
+        if choice == "o":
+            return {"overwrite": True, "skip_conflicts": False}
+        if choice == "s":
+            return {"overwrite": False, "skip_conflicts": True}
+        if choice == "a":
+            raise eng.BackupError("Restore aborted by user; nothing was changed.")
+
+
+def _preview_conflicts(backup_dir, selection):
+    manifest = eng.load_manifest(backup_dir)
+    rels = eng._normalize_selection(selection, manifest.get("files", []))
+    return rels
+
+
+def cmd_restore(args):
+    if args.engine == "borg" or args.repo:
+        passphrase = borg.resolve_passphrase()
+        archive = args.archive
+        if not archive:
+            raise eng.BackupError("--archive is required for Borg restore.")
+        if not (args.yes or args.overwrite or args.skip_conflicts) \
+                and not is_interactive():
+            raise eng.BackupError(
+                "Borg restore needs an explicit decision non-interactively: "
+                "pass --overwrite or --skip-conflicts (and see --yes).")
+        result = borg.borg_extract(
+            args.repo, archive, args.target, passphrase, paths=args.files,
+            progress=progress_printer, overwrite=args.overwrite,
+            skip_conflicts=args.skip_conflicts,
+            make_safety=not args.no_safety)
+        sys.stderr.write("\n")
+        print(f"Restored {len(result['restored'])} file(s) from {archive}.")
+        if result.get("safety_dir"):
+            print(f"Safety copies of overwritten files: {result['safety_dir']}")
+        if args.json:
+            print(json.dumps(result, indent=2, default=str))
+        return 0
+
+    backup_dir = Path(args.dest) / args.id if args.id else Path(args.path)
+    manifest = eng.load_manifest(backup_dir)
+    rels = _preview_conflicts(backup_dir, args.files)
+    target = Path(args.target)
+    conflicts = [eng.dest_rel(r, "data/") for r in rels
+                 if os.path.lexists(target / eng.dest_rel(r, "data/"))]
+    decision = _restore_decision(args, conflicts)
+    if args.yes is False and not is_interactive() and conflicts \
+            and not (args.overwrite or args.skip_conflicts):
+        raise eng.BackupError("Confirmation required: pass --yes.")
+    if conflicts and decision["overwrite"] and not args.yes and is_interactive():
+        if not confirm(f"Overwrite {len(conflicts)} file(s) under {target}? "
+                       "Safety copies will be made first"):
+            raise eng.BackupError("Restore aborted; nothing was changed.")
+    result = eng.restore_backup(
+        backup_dir, target, selection=args.files,
+        overwrite=decision["overwrite"],
+        skip_conflicts=decision["skip_conflicts"],
+        make_safety=not args.no_safety,
+        verify_first=not args.skip_verify,
+        progress=progress_printer)
+    sys.stderr.write("\n")
+    print(f"Restored {len(result['restored'])} file(s) from "
+          f"{result['backup_id']}.")
+    if result.get("skipped_conflicts"):
+        print(f"Skipped {len(result['skipped_conflicts'])} conflicting file(s).")
+    if result.get("safety_dir"):
+        print(f"Safety copies of overwritten files: {result['safety_dir']}")
+    if args.json:
+        print(json.dumps(result, indent=2, default=str))
+    return 0
+
+
+def cmd_delete(args):
+    if not args.yes and not confirm(
+            f"Delete backup {args.id} from {args.dest}? This cannot be undone"):
+        print("Aborted; nothing deleted.")
+        return 1
+    result = eng.delete_backup(args.dest, args.id,
+                               allow_last=args.allow_delete_last)
+    print(f"Deleted {result['deleted']}")
+    if args.json:
+        print(json.dumps(result, indent=2))
+    return 0
+
+
+def cmd_prune(args):
+    policy = {}
+    for key, attr in (("keep_last", "keep_last"), ("keep_daily", "keep_daily"),
+                      ("keep_weekly", "keep_weekly"),
+                      ("keep_monthly", "keep_monthly"),
+                      ("keep_minimum", "keep_minimum")):
+        value = getattr(args, attr)
+        if value is not None:
+            policy[key] = value
+    if args.max_bytes is not None:
+        policy["max_total_bytes"] = args.max_bytes
+    if args.apply and not args.yes and not confirm(
+            "Delete the backups listed above? The only remaining valid "
+            "backup is never deleted"):
+        print("Aborted; nothing deleted.")
+        return 1
+    plan = eng.prune_backups(args.dest, policy, apply=args.apply)
+    if args.json:
+        print(json.dumps(plan, indent=2, default=str))
+        return 0
+    print(f"Keep ({len(plan['keep'])}):")
+    for k in plan["keep"]:
+        print(f"  {k['backup_id']}  ({', '.join(k['reasons'])})")
+    print(f"Delete ({len(plan['delete'])}):")
+    for d in plan["delete"]:
+        print(f"  {d['backup_id']}  {d['bytes']} bytes  — {d['reason']}")
+    if plan["delete"] and not args.apply:
+        print("\nDry run only. Re-run with --apply --yes to delete these.")
+    elif args.apply:
+        print("\nApplied.")
+    return 0
+
+
+def cmd_schedule(args):
+    config_path, state_path = resolve_paths(args)
+    config = eng.load_config(config_path) if Path(config_path).exists() \
+        else {"schema": eng.SCHEMA_VERSION, "profiles": []}
+    profiles = config.setdefault("profiles", [])
+    if args.action == "show":
+        sub = argparse.Namespace(system=args.system, config=args.config,
+                                 state=args.state, json=args.json)
+        return cmd_status(sub)
+    if args.action == "run-due":
+        results = eng.run_due_profiles(config_path, state_path,
+                                       progress=progress_printer)
+        sys.stderr.write("\n")
+        for r in results:
+            print(f"{r['profile']}: {r['status']}"
+                  + (f" ({r.get('backup_id', r.get('error', ''))})"
+                     if r['status'] in ("success", "failed") else ""))
+            if r.get("next_run"):
+                print(f"  next run: {r['next_run']}")
+        if args.json:
+            print(json.dumps(results, indent=2, default=str))
+        return 0
+    if args.action in ("enable", "disable"):
+        found = False
+        for p in profiles:
+            if args.name is None or p.get("name") == args.name:
+                p["enabled"] = (args.action == "enable")
+                found = True
+        if not found:
+            raise eng.BackupError(f"No profile named {args.name!r}.")
+        eng.save_config(config_path, config)
+        print(f"Schedule {'enabled' if args.action=='enable' else 'disabled'}"
+              + (f" for {args.name}" if args.name else "") + ".")
+        print("The systemd timer (dayo-backup.timer) picks this up on its "
+              "next tick; after a reboot `Persistent=true` runs anything missed.")
+        return 0
+    if args.action == "set":
+        if not args.destination:
+            raise eng.BackupError("schedule set needs --destination.")
+        sources = args.source or (
+            default_system_config_sources() if args.scope == "system"
+            else default_personal_sources()
+            if args.type == "personal" else default_user_config_sources())
+        retention = {}
+        for key in ("keep_last", "keep_daily", "keep_weekly", "keep_monthly",
+                    "keep_minimum"):
+            value = getattr(args, key)
+            if value is not None:
+                retention[key] = value
+        if args.max_bytes is not None:
+            retention["max_total_bytes"] = args.max_bytes
+        profile = {
+            "name": args.name or "personal",
+            "type": args.type,
+            "scope": args.scope,
+            "engine": args.engine,
+            "destination": args.destination,
+            "sources": sources,
+            "label": args.label or args.name or "scheduled",
+            "frequency": args.frequency,
+            "time": args.time,
+            "weekday": args.weekday,
+            "interval_days": args.interval_days,
+            "enabled": True,
+        }
+        if retention:
+            profile["retention"] = retention
+        profiles = [p for p in profiles if p.get("name") != profile["name"]]
+        profiles.append(profile)
+        config["profiles"] = profiles
+        eng.save_config(config_path, config)
+        print(f"Profile '{profile['name']}' saved to {config_path} "
+              f"({args.frequency} at {args.time}).")
+        print("Enable the timer once with: "
+              "sudo systemctl enable --now dayo-backup.timer")
+        return 0
+    return 1
+
+
+def cmd_snapshot(args):
+    if args.action == "status":
+        status = eng.btrfs_snapshot_status("/")
+        print(json.dumps(status, indent=2) if args.json else
+              ("Supported: root filesystem is Btrfs with btrfs-progs.\n"
+               "Read-only snapshots can be created/removed below."
+               if status["supported"] else
+               f"Not supported on this system: {status['reason']}"))
+        return 0 if status["supported"] else 1
+    if args.action == "create":
+        result = eng.create_btrfs_snapshot(args.path)
+        print(f"Snapshot created: {result['created']} (read-only)")
+        return 0
+    if args.action == "list":
+        result = eng.list_btrfs_snapshots()
+        print(result["raw"] or "(no subvolumes listed)")
+        return 0
+    if args.action == "delete":
+        if not args.yes and not confirm(f"Delete Btrfs snapshot {args.path}?"):
+            print("Aborted.")
+            return 1
+        eng.delete_btrfs_snapshot(args.path)
+        print(f"Deleted snapshot {args.path}")
+        return 0
+    return 1
+
+
+def cmd_export_key(args):
+    passphrase = borg.resolve_passphrase()
+    result = borg.borg_key_export(args.repo, args.out, passphrase)
+    print(f"Recovery key written to {result['key_file']} (mode 0600).")
+    print(f"WARNING: {result['warning']}")
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="dayo-backup",
+        description="Dayo OS Backup & Recovery (native). "
+                    "Run 'dayo-backup <command> --help' for details.")
+    # Global flags live on a shared parent parser so they work *after* the
+    # subcommand (e.g. `dayo-backup status --json`) without argparse's
+    # subparser-default overwriting pitfall.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true",
+                        help="Emit machine-readable JSON results")
+    common.add_argument("--system", action="store_true",
+                        help="Use system config/state (/etc/dayoos, /var/lib/dayoos-backup)")
+    common.add_argument("--config", help="Config file path (overrides default)")
+    common.add_argument("--state", help="Scheduler state file path")
+    sub = p.add_subparsers(dest="command")
+
+    s = sub.add_parser("status", parents=[common], help="Engines, profiles, last/next runs")
+    s = sub.add_parser("storage", parents=[common], help="Real block devices, mounts, destinations")
+    s.add_argument("--check", action="append", metavar="PATH",
+                   help="Also report free space for this destination")
+    s.set_defaults(func=cmd_storage)
+
+    s = sub.add_parser("create", parents=[common], help="Create a personal or config backup")
+    s.add_argument("--dest", required=True, help="Backup destination directory (or Borg repo)")
+    s.add_argument("--type", choices=["personal", "config"], default="personal")
+    s.add_argument("--scope", choices=["user", "system"], default=None,
+                   help="For --type config: user (default) or system (root)")
+    s.add_argument("--source", action="append",
+                   help="Source file/dir (repeatable; defaults by type)")
+    s.add_argument("--engine", choices=["auto", "rsync", "copy", "borg"],
+                   default="auto")
+    s.add_argument("--encrypt", action="store_true",
+                   help="Use Borg encrypted+deduplicated backup (dest = repo)")
+    s.add_argument("--repo", help="Borg repository path (with --engine borg)")
+    s.add_argument("--label")
+    s.add_argument("--no-hash", action="store_true",
+                   help="Skip per-file SHA-256 manifest (INTEGRITY NOT GUARANTEED)")
+    s.set_defaults(func=cmd_create)
+
+    s = sub.add_parser("list", parents=[common], help="List backups in a destination")
+    s.add_argument("--dest", required=True)
+    s.add_argument("--all", action="store_true", help="Include incomplete backups")
+    s.add_argument("--engine", choices=["rsync", "copy", "borg"], default=None)
+    s.add_argument("--repo", help="Borg repository (lists Borg archives)")
+    s.set_defaults(func=cmd_list)
+
+    s = sub.add_parser("verify", parents=[common], help="Verify integrity (checksums / borg check)")
+    s.add_argument("--dest")
+    s.add_argument("--id", help="Backup id (with --dest)")
+    s.add_argument("--path", help="Full backup directory path")
+    s.add_argument("--engine", choices=["borg"], default=None)
+    s.add_argument("--repo")
+    s.add_argument("--verify-data", action="store_true",
+                   help="Borg: also verify all stored data (slow)")
+    s.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser("restore", parents=[common], help="Restore files/dirs from a backup")
+    s.add_argument("--dest")
+    s.add_argument("--id")
+    s.add_argument("--path")
+    s.add_argument("--target", required=True, help="Directory to restore into")
+    s.add_argument("--files", nargs="*", help="Files/dirs to restore (default: all)")
+    s.add_argument("--overwrite", action="store_true",
+                   help="Overwrite conflicts (safety copies made first)")
+    s.add_argument("--skip-conflicts", action="store_true",
+                   help="Skip files that already exist at the target")
+    s.add_argument("--no-safety", action="store_true",
+                   help="Do not make safety copies before overwriting (not advised)")
+    s.add_argument("--skip-verify", action="store_true",
+                   help="Skip integrity verification before restore (not advised)")
+    s.add_argument("--yes", action="store_true", help="Confirm non-interactively")
+    s.add_argument("--engine", choices=["borg"], default=None)
+    s.add_argument("--repo")
+    s.add_argument("--archive")
+    s.set_defaults(func=cmd_restore)
+
+    s = sub.add_parser("delete", parents=[common], help="Delete one backup (never the last valid one, unless told)")
+    s.add_argument("--dest", required=True)
+    s.add_argument("--id", required=True)
+    s.add_argument("--yes", action="store_true")
+    s.add_argument("--allow-delete-last", action="store_true")
+    s.set_defaults(func=cmd_delete)
+
+    s = sub.add_parser("prune", parents=[common], help="Retention: show/apply cleanup plan")
+    s.add_argument("--dest", required=True)
+    s.add_argument("--keep-last", type=int)
+    s.add_argument("--keep-daily", type=int)
+    s.add_argument("--keep-weekly", type=int)
+    s.add_argument("--keep-monthly", type=int)
+    s.add_argument("--keep-minimum", type=int)
+    s.add_argument("--max-bytes", type=int)
+    s.add_argument("--apply", action="store_true", help="Actually delete (default: dry run)")
+    s.add_argument("--yes", action="store_true")
+    s.set_defaults(func=cmd_prune)
+
+    s = sub.add_parser("schedule", parents=[common], help="Backup profiles & scheduling")
+    s.add_argument("action", choices=["show", "set", "enable", "disable", "run-due"])
+    s.add_argument("--name")
+    s.add_argument("--type", choices=["personal", "config"], default="personal")
+    s.add_argument("--scope", choices=["user", "system"], default=None)
+    s.add_argument("--engine", choices=["auto", "rsync", "copy"], default="auto")
+    s.add_argument("--destination")
+    s.add_argument("--source", action="append")
+    s.add_argument("--label")
+    s.add_argument("--frequency", choices=["manual", "daily", "weekly",
+                                            "monthly", "custom"], default="daily")
+    s.add_argument("--time", default="02:00", help="HH:MM")
+    s.add_argument("--weekday", default="sun", choices=list(eng._WEEKDAYS))
+    s.add_argument("--interval-days", type=int, default=1)
+    s.add_argument("--keep-last", type=int)
+    s.add_argument("--keep-daily", type=int)
+    s.add_argument("--keep-weekly", type=int)
+    s.add_argument("--keep-monthly", type=int)
+    s.add_argument("--keep-minimum", type=int)
+    s.add_argument("--max-bytes", type=int)
+    s.set_defaults(func=cmd_schedule)
+
+    s = sub.add_parser("snapshot", parents=[common], help="Btrfs snapshots (only on Btrfs roots)")
+    s.add_argument("action", choices=["status", "create", "list", "delete"])
+    s.add_argument("path", nargs="?", help="Subvolume path (create/delete)")
+    s.add_argument("--yes", action="store_true")
+    s.set_defaults(func=cmd_snapshot)
+
+    s = sub.add_parser("export-key", parents=[common], help="Export Borg recovery key")
+    s.add_argument("--repo", required=True)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_export_key)
+    return p
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    # global flags may also appear after the subcommand in some call styles;
+    # argparse above already handles them before the subcommand.
+    if not args.command:
+        parser.print_help()
+        return 2
+    if args.command == "status":
+        return cmd_status(args)
+    try:
+        return args.func(args)
+    except eng.CancelledError as exc:
+        print(f"\nCancelled: {exc}", file=sys.stderr)
+        print("Partial data was kept in an '.incomplete-*'/'.failed-*' "
+              "directory; it is not a valid backup. Re-run to retry, or "
+              "delete it with 'dayo-backup prune'.", file=sys.stderr)
+        return 130
+    except eng.IntegrityError as exc:
+        print(f"Integrity error: {exc}", file=sys.stderr)
+        return 1
+    except eng.BackupError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

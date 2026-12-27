@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Backup Manager
+GenericName=Backup and Recovery
+Comment=Create, verify, schedule and restore backups of your files and Dayo OS settings
+Exec=dayo-backup-manager %U
+Icon=dayoos-backup
+Terminal=false
+Categories=System;Backup;Utility;
+Keywords=backup;restore;recovery;snapshot;borg;rsync;
+StartupNotify=true

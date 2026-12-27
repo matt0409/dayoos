@@ -389,7 +389,7 @@ describe('application permissions', () => {
   test('every permission starts at "ask"', async () => {
     const r = await call(srv, 'GET', '/api/permissions', { cookie: aliceSession });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.data.catalog.perms, ['files', 'camera', 'microphone', 'notifications', 'clipboard', 'location', 'network']);
+    assert.deepEqual(r.data.catalog.perms, ['files', 'camera', 'microphone', 'notifications', 'clipboard', 'location', 'network', 'downloads', 'external', 'background']);
     assert.equal(r.data.catalog.default, 'ask');
   });
 
@@ -403,6 +403,18 @@ describe('application permissions', () => {
     assert.equal(r.status, 200);
     r = await call(srv, 'GET', '/api/permissions', { cookie: aliceSession });
     assert.equal(r.data.apps.paint, undefined);
+  });
+
+  test('downloads, external and background permissions can be set', async () => {
+    for (const perm of ['downloads', 'external', 'background']) {
+      const r = await call(srv, 'PUT', '/api/permissions', { cookie: aliceSession, csrf: aliceCsrf, json: { app: 'notes', perm, state: 'allow' } });
+      assert.equal(r.status, 200, perm);
+    }
+    const r = await call(srv, 'GET', '/api/permissions', { cookie: aliceSession });
+    assert.equal(r.data.apps.notes.downloads, 'allow');
+    assert.equal(r.data.apps.notes.external, 'allow');
+    assert.equal(r.data.apps.notes.background, 'allow');
+    await call(srv, 'DELETE', '/api/permissions/notes', { cookie: aliceSession, csrf: aliceCsrf });
   });
 
   test('unknown permissions, states and app names are refused', async () => {

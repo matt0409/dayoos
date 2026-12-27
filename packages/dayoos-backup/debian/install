@@ -1,0 +1,13 @@
+usr/bin/dayo-backup usr/bin
+usr/bin/dayo-backup-manager usr/bin
+usr/lib/dayoos/dayo-recovery usr/lib/dayoos
+usr/lib/python3/dist-packages/dayo_backup usr/lib/python3/dist-packages
+usr/lib/systemd/system/dayo-backup.service usr/lib/systemd/system
+usr/lib/systemd/system/dayo-backup.timer usr/lib/systemd/system
+usr/lib/systemd/system/dayo-recovery.service usr/lib/systemd/system
+usr/share/applications/dayo-backup-manager.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayoos-backup.svg usr/share/icons/hicolor/scalable/apps
+usr/share/kio/servicemenus/dayo-backup.desktop usr/share/kio/servicemenus
+usr/share/polkit-1/actions/org.dayoos.backup.policy usr/share/polkit-1/actions
+usr/share/doc/dayoos-backup/BACKUP.md usr/share/doc/dayoos-backup
+etc/dayoos/backup.json etc/dayoos

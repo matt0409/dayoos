@@ -280,7 +280,7 @@ async function updRollback() {
 }
 
 // Error report: versions, times, step and error text only. No account data, keys or file contents.
-function updCopyReport() {
+async function updCopyReport() {
   const s = UPD_STATE.status;
   const lines = [`Dayo OS update error report`, `Installed: ${s.current.version} (data format ${s.pending.dataSchema}/${s.pending.appSchema})`, `Bundle checksum: ${s.current.bundleSha256 || 'unknown'}`, ''];
   for (const h of s.history.filter(x => x.status === 'failed')) {
@@ -288,8 +288,11 @@ function updCopyReport() {
   }
   const text = lines.join('\n');
   const done = () => notify('Updates', 'Error report copied. It contains versions and error messages only.', 'settings');
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => notify('Updates', text.slice(0, 200), 'settings'));
-  else notify('Updates', 'Clipboard is not available in this browser.', 'settings');
+  if (!(navigator.clipboard && navigator.clipboard.writeText)) { notify('Updates', 'Clipboard is not available in this browser.', 'settings'); return; }
+  let allowed = true;
+  try { allowed = await Broker.request('settings', 'clipboard', 'Updates wants to copy an error report (versions and error messages only) to your clipboard.'); } catch (e) { allowed = false; }
+  if (!allowed) { notify('Updates', 'Clipboard access was denied by the permission settings.', 'settings'); return; }
+  navigator.clipboard.writeText(text).then(done, () => notify('Updates', text.slice(0, 200), 'settings'));
 }
 
 // Background notification: tell the user once per version when a verified update is waiting.

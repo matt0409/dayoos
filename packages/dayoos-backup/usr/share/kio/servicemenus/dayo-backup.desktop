@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=all/allfiles
+MimeType=all/all;
+Actions=dayoBackupHere;
+
+[Desktop Action dayoBackupHere]
+Name=Back up with Dayo Backup…
+Icon=dayoos-backup
+Exec=dayo-backup-manager --backup=%U

@@ -305,6 +305,9 @@ document.addEventListener('click', async (ev) => {
       validate: (x) => (x.pass.length < 12 ? 'Use at least 12 characters.' : (x.pass !== x.again ? 'The two passphrases do not match.' : null)),
     });
     if (!v) return;
+    try {
+      if (!(await Broker.request('settings', 'downloads', 'Settings wants to save your encrypted backup file to this device.'))) { bkNote('Download denied by the permission settings.'); return; }
+    } catch (e) { bkNote(e.message || 'Download was not allowed.'); return; }
     return bkAction(async () => {
       const res = await fetch(`/api/backup/${id}/download`, {
         method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',

@@ -45,6 +45,15 @@ sha256sum -c SHA256SUMS
 
 📖 Full guide: [docs/INSTALL.md](docs/INSTALL.md)
 
+## Architecture status
+
+Dayo OS is a native, bootable Linux distribution (this ISO track). The
+current build base is **Debian 13 (Trixie)**; migration to an **Ubuntu LTS**
+base is assessed — not yet adopted — in
+[docs/DAYO-OS-ARCHITECTURE-PLAN.md](docs/DAYO-OS-ARCHITECTURE-PLAN.md).
+The browser Web OS under `dayo-os/` is a preserved prototype/reference and
+is not part of the ISO.
+
 ## Features
 
 - **Debian 13 base** — rock-solid, 5 years of security updates, huge package pool
@@ -53,6 +62,7 @@ sha256sum -c SHA256SUMS
 - **Calamares installer** — friendly graphical installer, works on any device
 - **Works everywhere** — x86_64 PCs/laptops and ARM64 boards (Raspberry Pi, etc.)
 - **Secure Boot ready** — UEFI + legacy BIOS hybrid ISO
+- **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — ~2 GB ISO, runs comfortably on 2 GB RAM
 
@@ -74,7 +84,7 @@ build-iso.sh            # one-command ISO builder (Docker)
 build/
   Dockerfile            # builder container (Debian 13 + build tools)
   build.sh              # runs inside the container: rootfs → squashfs → ISO
-  packages.list         # packages installed into the image
+  packages.{trixie,resolute}.list         # packages installed into the image
   iso/
     grub.cfg            # boot menu (UEFI + BIOS)
     make-iso.sh         # hybrid ISO writer (EFI shim + El Torito)
