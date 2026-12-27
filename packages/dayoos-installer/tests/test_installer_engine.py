@@ -282,7 +282,7 @@ class LaunchRecoveryTests(InstallerTestCase):
     def test_recovery_info_integrates_phase6(self):
         text = inst.recovery_info()
         self.assertIn("dayo-backup-manager", text)
-        self.assertIn("dracut -f", text)
+        self.assertIn("update-initramfs -u -k all", text)
         self.assertIn("nomodeset", text)
         self.assertIn("cannot be recovered", text)
 

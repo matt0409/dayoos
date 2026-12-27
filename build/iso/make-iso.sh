@@ -100,9 +100,9 @@ fi
 # --- Checksums of the payload (verification / reset-copy) ---
 (
     cd "$tree"
-    find LiveOS/squashfs.img live/vmlinuz live/initrd.img .disk/info pool \
+    find live/filesystem.squashfs live/vmlinuz live/initrd.img .disk/info pool \
         -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum \
-        > LiveOS/reset.sha256
+        > live/reset.sha256
 )
 
 # --- Write the hybrid ISO ---

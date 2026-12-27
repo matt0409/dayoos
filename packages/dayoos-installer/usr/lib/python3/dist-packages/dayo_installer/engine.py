@@ -3,7 +3,7 @@
 Roles and boundaries (see docs/DAYO-OS-PHASE10-INSTALLER-AUDIT.md):
 
 * Calamares is the installation engine: it partitions, creates
-  filesystems, unpacks LiveOS/squashfs.img, creates users, writes
+  filesystems, unpacks live/filesystem.squashfs, creates users, writes
   fstab and installs GRUB. This module never partitions a disk itself.
 * This module provides the safety layer around it: hardware/disk
   inventory (lsblk JSON, sysfs fallback, live-media detection),
@@ -761,8 +761,8 @@ def recovery_info():
         "            && update-grub\n"
         "   - Non-graphical emergency boot: GRUB menu -> 'e' -> add\n"
         "     `nomodeset` -> Ctrl+X.\n\n"
-        "2. Rebuild initramfs: inside the chroot run `dracut -f`\n"
-        "   (Dayo ships dracut), or `update-initramfs -u` if present.\n\n"
+        "2. Rebuild initramfs: inside the chroot run `update-initramfs -u -k all`\n"
+        "   (Dayo ships initramfs-tools).\n\n"
         "3. Filesystem check: from live media run `fsck` on the UNMOUNTED\n"
         "   partition (e.g. `sudo fsck /dev/sda2`). Never fsck a mounted\n"
         "   root filesystem.\n\n"

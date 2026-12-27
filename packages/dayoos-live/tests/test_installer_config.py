@@ -80,7 +80,7 @@ class CalamaresConfigTests(unittest.TestCase):
                         exec_seq.index("bootloader"))
         conf = load_yaml(CALAMARES / "modules" / "unpackfs.conf")
         entry = conf["unpack"][0]
-        self.assertTrue(entry["source"].endswith("LiveOS/squashfs.img"))
+        self.assertTrue(entry["source"].endswith("live/filesystem.squashfs"))
         self.assertEqual(entry["destination"], "")
 
     def test_finished_step_and_no_unsupported_filesystems(self):

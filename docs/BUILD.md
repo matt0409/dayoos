@@ -9,7 +9,7 @@
 ## Requirements
 
 - [Docker](https://www.docker.com/) (with the daemon running)
-- ~10 GB free disk for the builder + rootfs
+- 20 GB+ free disk for the builder + rootfs
 - Internet access (downloads Debian packages)
 
 ## Quick build
@@ -84,13 +84,9 @@ build-iso.sh ──► docker build build/ ──► dayoos-builder image
 ## CI
 
 GitHub Actions (`.github/workflows/build-iso.yml`) builds both architectures
-on every push to `main`, and publishes a **GitHub Release** (ISOs + source
-zip + checksums) on every `v*` tag:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+on push/PR/manual dispatch and uploads artifacts. Publishing a
+**GitHub Release** is manual-approval only: a maintainer runs the workflow
+with `publish_release=true`. Tag pushes build artifacts but never publish.
 
 ## Troubleshooting
 

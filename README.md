@@ -15,9 +15,10 @@ laptop, or ARM device in minutes.
 | `dayoos-<version>-arm64.iso` | ARM64 devices (Raspberry Pi 4/5, ARM laptops, SBCs) |
 | `dayoos-<version>-source.zip` | Full source code of this repository |
 
-Grab the latest release from the
-[Releases page](https://github.com/matt0409/dayoos/releases).
-Every ISO ships with a `SHA256SUMS` file so you can verify your download:
+No public ISO has been published yet (pre-release — see *Architecture
+status* below). When releases are published they will appear on the
+[Releases page](https://github.com/matt0409/dayoos/releases), and every
+ISO will ship with a `SHA256SUMS` file so you can verify your download:
 
 ```bash
 sha256sum -c SHA256SUMS
@@ -54,14 +55,16 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
-**Release status: pre-release (Phase 29 Virtualization implemented; NOT READY
-for publication — first ISO build/boot verification still pending).** All native components (installer,
-backup, App Center, compatibility, Device Manager, Update Center,
-Performance Center, Security Center) are implemented and unit-tested
-(224 tests), but **no ISO has yet been built and boot-tested on real
-hardware/VM** — the build/boot harnesses are ready and waiting for a
-capable host. See [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md)
-before downloading or publishing anything.
+**Release status: pre-release (Final Build audit complete; NOT READY
+for publication — no ISO has been generated yet).** All native components
+(Phases 6–29) are implemented and unit-tested (**891 tests pass**), and the
+Final Build repaired the live-boot/initramfs dialect, the ISO verifier,
+and the live-session login path — but **no ISO has yet been built or
+boot-tested on real hardware/VM**: this sandbox lacks Docker/QEMU and
+Debian-mirror egress, and GitHub Actions is disabled account-side. See
+[docs/DAYO-OS-FINAL-BUILD-REPORT.md](docs/DAYO-OS-FINAL-BUILD-REPORT.md)
+and [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md) before
+downloading or publishing anything.
 
 ## Features
 

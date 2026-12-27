@@ -9,4 +9,4 @@ Package: dayoos-base
 Architecture: all
 Description: DAYO OS dayoos-base meta-package
  Meta-package pulling in the DAYO OS dayoos-base package set.
-Depends: ${misc:Depends}, linux-image-amd64 | linux-image-arm64, dracut, grub-pc | grub-efi-arm64, firmware-linux-free, network-manager, sudo, locales, tzdata
+Depends: ${misc:Depends}, linux-image-amd64 | linux-image-arm64, initramfs-tools, grub-pc | grub-efi-arm64, firmware-linux-free, network-manager, sudo, locales, tzdata

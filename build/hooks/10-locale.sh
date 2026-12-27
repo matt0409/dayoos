@@ -12,7 +12,9 @@ echo "127.0.1.1 DAYOOS" >> /etc/hosts
 ln -sf /usr/share/zoneinfo/Asia/Manila /etc/localtime
 echo "Asia/Manila" > /etc/timezone
 
-# Live user (passwordless sudo in the live session; installer sets the real one).
-id -u liveuser >/dev/null 2>&1 || useradd -m -s /bin/bash liveuser
-echo "liveuser ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/liveuser
-chmod 440 /etc/sudoers.d/liveuser
+# The live user is intentionally NOT baked into the squashfs. Debian
+# live-config creates it at boot (kernel cmdline: username=liveuser;
+# 0030-user-setup + 0040-sudo + 0085-sddm components) inside the live
+# overlay only, so an installed target unpacked from this rootfs can
+# never inherit a passwordless live account. Calamares still runs the
+# remove-liveuser safeguard for any legacy baked-in account.

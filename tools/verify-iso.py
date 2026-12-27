@@ -6,7 +6,7 @@ directly — no xorriso/isoinfo dependency — and checks the payload a
 bootable Dayo ISO must contain:
 
   * volume label matches the expected build VOLID
-  * LiveOS/squashfs.img present and non-empty
+  * live/filesystem.squashfs present and non-empty
   * live/vmlinuz + live/initrd.img present
   * boot/grub/grub.cfg present
   * EFI/boot/bootx64.efi (or bootaa64.efi) present (warn if absent:
@@ -81,8 +81,8 @@ def iso_inventory(image, with_extents=False):
             if len(record) < 34:
                 break
             flags = record[25]
-            name_len = record[33]
-            raw_name = record[34:34 + name_len]
+            name_len = record[32]
+            raw_name = record[33:33 + name_len]
             size = _le32(record, 10)
             child_extent = _le32(record, 2)
             offset += rec_len
@@ -91,6 +91,33 @@ def iso_inventory(image, with_extents=False):
                 continue
             name = raw_name.decode("ascii", errors="replace") \
                 .split(";")[0].rstrip(".").lower()
+            # Rock Ridge: the real (long) name lives in NM
+            # system-use entries; the raw 8.3 name above is
+            # mangled (e.g. FILESY~1.SQU) for long names.
+            su_off = 33 + name_len
+            if su_off % 2:
+                su_off += 1
+            nm_parts = []
+            while su_off + 5 <= len(record):
+                sig = record[su_off:su_off + 2]
+                if sig == b"\x00\x00":
+                    break
+                entry_len = record[su_off + 2]
+                if entry_len < 5 or su_off + entry_len > len(record):
+                    break
+                if sig == b"NM":
+                    nm_parts.append(
+                        record[su_off + 5:su_off + entry_len])
+                    if not (record[su_off + 4] & 0x01):
+                        break
+                su_off += entry_len
+            if nm_parts:
+                nm_name = b"".join(nm_parts).decode(
+                    "ascii", errors="replace").strip()
+                if nm_name and nm_name not in (".", ".."):
+                    name = nm_name.lower()
+                elif nm_name == ".":
+                    continue
             child = f"{prefix}/{name}" if prefix else name
             if flags & 0x02:
                 walk(child, child_extent, size, depth + 1)
@@ -138,7 +165,7 @@ def verify(iso_path, expected_label=None, sums_path=None):
             label == expected_label,
             f"expected {expected_label!r}, found {label!r}")
     for required, cid, label_text in (
-            ("liveos/squashfs.img", "squashfs", "LiveOS/squashfs.img present"),
+            ("live/filesystem.squashfs", "squashfs", "live/filesystem.squashfs present"),
             ("live/vmlinuz", "kernel", "live/vmlinuz present"),
             ("live/initrd.img", "initrd", "live/initrd.img present"),
             ("boot/grub/grub.cfg", "grub-cfg", "boot/grub/grub.cfg present")):

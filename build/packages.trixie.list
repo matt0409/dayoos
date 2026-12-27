@@ -43,7 +43,7 @@ mesa-utils
 
 # --- Kernel & boot ---
 linux-image-amd64
-dracut
+initramfs-tools
 grub-pc
 grub-efi-amd64
 shim-signed
@@ -101,8 +101,10 @@ dosfstools
 btrfs-progs
 e2fsprogs
 live-boot
+live-boot-initramfs-tools
 live-config
 live-tools
+user-setup
 squashfs-tools
 
 # --- Utilities ---

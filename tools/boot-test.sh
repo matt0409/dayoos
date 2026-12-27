@@ -13,7 +13,7 @@
 #   --direct  extract kernel+initrd from the ISO (verify-iso.py) and
 #             boot them headlessly with console=ttyS0. Most reliable
 #             automated check; still boots the real live rootfs from
-#             the attached ISO (root=live:CDLABEL=...).
+#             the attached ISO (boot=live, live-boot scans the CD).
 #   --bios    boot the ISO via El Torito (default GRUB entry). Serial
 #             output only appears if a serial-console entry is chosen
 #             interactively; headless marker capture may therefore
@@ -86,7 +86,7 @@ if [ "$direct" = 1 ]; then
         exit 77
     }
     cmd=(-kernel "$work/vmlinuz" -initrd "$work/initrd.img"
-         -append "root=live:CDLABEL=DAYOOS console=ttyS0,115200 console=tty0 dayoos.mode=recovery rd.live.image"
+         -append "boot=live components live-media-path=/live username=liveuser hostname=DAYOOS console=ttyS0,115200 console=tty0 dayoos.mode=recovery"
          "${cmd[@]}")
 fi
 
