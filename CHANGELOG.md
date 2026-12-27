@@ -89,4 +89,13 @@ arm64 (experimental).
 - System integration QA: 224 automated tests incl. cross-component
   contracts; packaging consistency enforced by tests (Phase 15).
 
+- Long-term support, maintenance & automatic recovery (Phase 19):
+  Dayo Maintenance Center + `dayo-maintenance` — 15-check measured
+  health (statuses only, no score), 12 planned/confirmed maintenance
+  tasks with pkexec admin allowlist, guided recovery with recovery
+  points and re-detect verification, GRUB boot inspection + recovery
+  snippet (ISO hook 100), diagnostics center with redacted exports,
+  crash reporting, support lifecycle facts, kernel/storage
+  inventories, real systemd-user-timer scheduler, throttled
+  notifications; reuses Phases 6/9/11/13/14/17 engines.
 [Unreleased]: https://github.com/matt0409/dayoos/compare/v1.0.0...HEAD

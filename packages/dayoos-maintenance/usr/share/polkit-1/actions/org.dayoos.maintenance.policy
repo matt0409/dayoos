@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Dayo OS</vendor>
+  <vendor_url>https://github.com/matt0409/dayoos</vendor_url>
+
+  <action id="org.dayoos.maintenance.run-admin-task">
+    <description>Run a Dayo maintenance administrator task</description>
+    <message>Authentication is required to run this maintenance task (package cache cleanup, journal vacuum, or orphan removal).</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-maintenance</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+
+  <action id="org.dayoos.maintenance.boot-repair">
+    <description>Repair the Dayo OS bootloader</description>
+    <message>Authentication is required to reinstall the bootloader. This can make the system unbootable if the wrong disk is chosen.</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/grub-install</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+
+</policyconfig>

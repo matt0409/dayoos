@@ -1,0 +1,14 @@
+[Unit]
+Description=Dayo maintenance (daily preset)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dayo-maintenance run-scheduled daily
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=10
+
+[Install]
+WantedBy=default.target

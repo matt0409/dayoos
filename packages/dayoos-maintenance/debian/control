@@ -1,0 +1,36 @@
+Source: dayoos-maintenance
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-maintenance
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-backup, dayoos-updates, dayoos-performance, dayoos-devices, dayoos-security, polkitd, pkexec, sudo
+Suggests: smartmontools, systemd-coredump, dkms
+Description: Dayo Maintenance Center — health, maintenance & recovery
+ Dayo OS long-term support tooling (Phase 19): a System
+ Health Center reporting measured statuses (healthy /
+ warning / critical / unknown / not supported — no scores)
+ for CPU, RAM, storage, filesystem, SMART disks, GPU,
+ temperatures, battery, network, services, boot, packages,
+ updates, backups and security; an automated maintenance
+ engine (package-cache/temp/cache cleanup, log retention,
+ orphan detection, backup verification, update checks,
+ service/startup/filesystem diagnostics) with plans,
+ confirmation and history; guided automatic recovery
+ (detect → diagnose → explain → recovery point → confirm →
+ allowlisted repair via pkexec → verify → log); GRUB boot
+ inspection and a recovery-entries snippet; a Diagnostics
+ Center over real journal/dmesg/package/boot logs with
+ bounded queries, built-in explanations and redacted
+ exports; crash reporting from coredumpctl/journal;
+ support & lifecycle facts (versions, channels actually
+ configured, documented policy — no invented dates); kernel
+ and storage inventories (never removes the working kernel,
+ never auto-runs destructive filesystem repair); a real
+ systemd-user-timer scheduler (daily/weekly/monthly,
+ auto-safe tasks only); and desktop notifications with
+ throttling. Reuses the Backup, Update, Performance,
+ Device and Security engines instead of duplicating them.

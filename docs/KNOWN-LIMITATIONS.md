@@ -121,3 +121,24 @@ Honest limits:
   Gamescope availability depends on user sources.
 - GUI compiled, never rendered (C2 class).
 - **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 19 update (Maintenance & Recovery)
+
+Dayo Maintenance Center implemented + 44 tests (372/372 total). Honest limits:
+
+- No systemd bus, GRUB, pkexec, smartctl, coredumpctl or
+  e2fsck exists in the build sandbox: timer firing,
+  bootloader repair, SMART reads, filesystem checks and
+  GUI rendering are **NOT TESTED** here — logic is
+  fixture/stub-proven, live behaviour is a VM/host item.
+- Recovery verification re-runs detection; a repair whose
+  root cause persists reports `verified: false` rather
+  than claiming success. Hardware failure is never
+  "repaired" in software.
+- Scheduled presets run only auto-safe tasks; admin tasks
+  always need interactive confirmation + pkexec.
+- The GRUB recovery snippet's entries appear after the
+  next `update-grub` on the installed system; the shipped
+  repair plan targets UEFI (BIOS note in BOOT-RECOVERY.md).
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).

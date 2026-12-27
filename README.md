@@ -54,7 +54,7 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
-**Release status: pre-release (Phase 18 Gaming Center implemented; NOT READY
+**Release status: pre-release (Phase 19 Maintenance & Recovery implemented; NOT READY
 for publication — first ISO build/boot verification still pending).** All native components (installer,
 backup, App Center, compatibility, Device Manager, Update Center,
 Performance Center, Security Center) are implemented and unit-tested
@@ -75,6 +75,7 @@ before downloading or publishing anything.
 - **Dayo Performance Center** — live measured CPU/RAM/GPU/storage/network monitoring, guarded startup & service management, power profiles, diagnostics and reversible optimizations (no fake scores, no auto-kills)
 - **Dayo AI** — native on-device assistant: offline Dayo OS guide with live system data, local Ollama/llama.cpp models, opt-in cloud providers (your own keys, secure storage), allowlisted confirmation-gated actions with audit log, untrusted-safe file assistance, and push-to-talk voice (no wake word, no continuous recording; cloud off by default)
 - **Dayo Gaming Center** — real game-library discovery (Steam manifests/desktop/custom), compatibility database separating Dayo-tested/user results from labelled ProtonDB community data, runtime detection+guidance (Steam/Wine/Proton/Lutris/Heroic/Bottles — never bundled/silently installed), Vulkan/GPU analysis, controller inventory, gaming performance launch plans + reversible Gaming Mode, network diagnostics, entertainment players/library, and LAN streaming status (never auto-started/exposed; firewall untouched)
+- **Dayo Maintenance Center** — measured system health (15 real checks, statuses only, no score), automated maintenance tasks with dry-run plans and confirmation (systemd-timer scheduling, auto-safe only), guided automatic recovery (detect → explain → recovery point → allowlisted pkexec repair → verify), GRUB boot inspection + recovery/safe-graphics entries, diagnostics center with redacted exports, crash reporting, support lifecycle facts, kernel/storage inventories, throttled notifications (Phase 19; reuses Backup/Update/Performance/Device/Security engines)
 - **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — see [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md) for minimums

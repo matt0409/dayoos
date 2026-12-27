@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Dayo Maintenance & Recovery CLI (Phase 19).
+
+Examples:
+  dayo-maintenance status
+  dayo-maintenance tasks
+  dayo-maintenance plan tmp-clean
+  dayo-maintenance run app-cache-clean --yes
+  dayo-maintenance run pkg-cache-clean --yes   (pkexec)
+  dayo-maintenance recover
+  dayo-maintenance repair broken-packages repair-packages --yes
+  dayo-maintenance boot
+  dayo-maintenance diagnostics --since -7d --export ~/dayo-diag.json
+  dayo-maintenance crashes
+  dayo-maintenance lifecycle
+  dayo-maintenance kernel
+  dayo-maintenance storage
+  dayo-maintenance schedule status
+  dayo-maintenance schedule enable weekly
+  dayo-maintenance verify-backups
+  dayo-maintenance history
+
+Exit codes: 0 ok · 2 usage/not found · 3 needs confirmation
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_maint import engine  # noqa: E402
+from dayo_maint import recovery as _recovery  # noqa: E402
+from dayo_maint import scheduler as _sched  # noqa: E402
+from dayo_maint import tasks as _tasks  # noqa: E402
+
+USAGE = __doc__
+
+
+def _print(obj):
+    if isinstance(obj, str):
+        print(obj)
+    else:
+        print(json.dumps(obj, indent=2, default=str))
+
+
+def _health_table(overview):
+    lines = []
+    icons = {"healthy": "OK ", "warning": "WARN",
+             "critical": "CRIT", "unknown": " ?  ",
+             "not_supported": "N/S "}
+    for check in overview["checks"]:
+        lines.append(
+            f"[{icons.get(check['status'], '?')}] "
+            f"{check['id']:<14} {check['status']:<13} "
+            f"{check['detail']}")
+        if check.get("evidence"):
+            lines.append(f"       evidence: "
+                         f"{str(check['evidence'])[:160]}")
+    lines.append("")
+    lines.append(overview["detail"])
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    cmd = args[0]
+    rest = args[1:]
+    yes = "--yes" in rest
+    dry_run = "--dry-run" in rest
+    positional = [a for a in rest
+                  if a not in ("--yes", "--dry-run")]
+
+    try:
+        if cmd == "status":
+            _print(_health_table(engine.health_overview()))
+            return 0
+        if cmd == "tasks":
+            for task in engine.list_tasks():
+                kind = "admin" if task["admin"] else "user "
+                auto = "auto" if task["auto_safe"] else "manual"
+                print(f"{task['id']:<24} [{kind}/{auto}] "
+                      f"{task['label']}")
+            return 0
+        if cmd == "plan":
+            if not positional:
+                print("usage: dayo-maintenance plan <task>",
+                      file=sys.stderr)
+                return 2
+            _print(engine.plan_task(positional[0]))
+            return 0
+        if cmd == "reclaim":
+            planned = engine.reclaimable()
+            print(f"Reclaimable (temp+cache by age): "
+                  f"{planned['estimated_reclaim_bytes']} bytes")
+            _print(planned["description"])
+            return 0
+        if cmd == "run":
+            if not positional:
+                print("usage: dayo-maintenance run <task> "
+                      "[--yes] [--dry-run]", file=sys.stderr)
+                return 2
+            result = engine.run_task(
+                positional[0], confirm=yes, dry_run=dry_run)
+            _print(result)
+            if result.get("needs_confirmation"):
+                print("refused: administrator/confirmation "
+                      "required (re-run with --yes)",
+                      file=sys.stderr)
+                return 3
+            return 0 if result.get("executed") else 1
+        if cmd == "recover":
+            report = engine.detect_issues()
+            if not report["issues"]:
+                print("No recoverable issues detected.")
+                return 0
+            for issue in report["issues"]:
+                print(f"[{issue['severity'].upper()}] "
+                      f"{issue['id']}: {issue['title']}")
+                print(f"  {issue['explanation']}")
+                print(f"  evidence: {issue['evidence']}")
+                for repair_id in issue.get("repairs", []):
+                    print(f"  repair: {repair_id}")
+            return 0
+        if cmd == "repair":
+            if len(positional) < 2:
+                print("usage: dayo-maintenance repair "
+                      "<issue> <repair-id> --yes",
+                      file=sys.stderr)
+                return 2
+            if not yes:
+                print("refused: repair requires --yes "
+                      "confirmation", file=sys.stderr)
+                return 3
+            result = engine.execute_repair(
+                positional[0], positional[1], confirm=True)
+            _print(result)
+            return 0 if result.get("verified") else 1
+        if cmd == "recovery-points":
+            _print(engine.recovery_points())
+            return 0
+        if cmd == "recovery-log":
+            _print(engine.recovery_log())
+            return 0
+        if cmd == "boot":
+            _print(engine.boot_status())
+            return 0
+        if cmd == "boot-plan":
+            if not positional:
+                print("usage: dayo-maintenance boot-plan "
+                      "<whole-disk-device>", file=sys.stderr)
+                return 2
+            _print(engine.boot_repair_plan(positional[0]))
+            return 0
+        if cmd == "boot-repair":
+            if not positional:
+                print("usage: dayo-maintenance boot-repair "
+                      "<device> --yes", file=sys.stderr)
+                return 2
+            if not yes:
+                print("refused: bootloader repair requires "
+                      "--yes", file=sys.stderr)
+                return 3
+            result = engine.execute_boot_repair(
+                positional[0], confirm=True)
+            _print(result)
+            return 0 if result.get("ok") else 1
+        if cmd == "diagnostics":
+            export_path = None
+            since = None
+            redact = True
+            i = 0
+            while i < len(positional):
+                if positional[i] == "--export" \
+                        and i + 1 < len(positional):
+                    export_path = positional[i + 1]
+                    i += 2
+                    continue
+                if positional[i] == "--since" \
+                        and i + 1 < len(positional):
+                    since = positional[i + 1]
+                    i += 2
+                    continue
+                if positional[i] == "--no-redact":
+                    redact = False
+                i += 1
+            if export_path:
+                if not redact:
+                    print("warning: exporting UNREDACTED logs "
+                          "— they may contain emails, IPs and "
+                          "paths", file=sys.stderr)
+                result = engine.export_diagnostics(
+                    export_path, since=since, redact=redact)
+                _print(result)
+                return 0
+            report = engine.diagnostics_report(since=since,
+                                               redact=redact)
+            _print({"failed_units": report["failed_units"],
+                    "journal_errors": {
+                        "available": report["journal_errors"]
+                        .get("available"),
+                        "count": report["journal_errors"]
+                        .get("count"),
+                        "detail": report["journal_errors"]
+                        .get("detail")},
+                    "explanations": report["explanations"]})
+            return 0
+        if cmd == "crashes":
+            report = engine.crash_overview()
+            lines = [report["detail"],
+                     f"repeated: {report['repeated']}"]
+            for entry in report["entries"][:20]:
+                lines.append(
+                    f"- {entry.get('program') or '?'} "
+                    f"({entry.get('source')}) "
+                    f"{entry.get('timestamp') or entry.get('modified') or ''}")
+            print("\n".join(lines))
+            return 0
+        if cmd == "crash-export":
+            if not positional:
+                print("usage: dayo-maintenance crash-export "
+                      "<path>", file=sys.stderr)
+                return 2
+            from dayo_maint import crash as _crash
+            _print(_crash.export_crashes(positional[0]))
+            return 0
+        if cmd == "lifecycle":
+            _print(engine.lifecycle_overview())
+            return 0
+        if cmd == "kernel":
+            _print(engine.kernel_overview())
+            return 0
+        if cmd == "storage":
+            _print(engine.storage_overview())
+            return 0
+        if cmd == "verify-backups":
+            _print(engine.verify_backups())
+            return 0
+        if cmd == "history":
+            for entry in engine.history():
+                print(f"{entry.get('ts', '?')}  "
+                      f"{entry.get('task', '?')}  "
+                      f"executed={entry.get('executed')} "
+                      f"reclaimed={entry.get('reclaimed_bytes') or 0}")
+            return 0
+        if cmd == "schedule":
+            if not positional:
+                _print(engine.scheduler_status())
+                return 0
+            action = positional[0]
+            if action == "status":
+                _print(engine.scheduler_status())
+                return 0
+            if action in ("enable", "disable", "pause",
+                          "resume"):
+                if len(positional) < 2:
+                    print(f"usage: dayo-maintenance schedule "
+                          f"{action} <daily|weekly|monthly>",
+                          file=sys.stderr)
+                    return 2
+                preset = positional[1]
+                if action == "enable":
+                    _print(_sched.set_preset_enabled(
+                        preset, True))
+                elif action == "disable":
+                    _print(_sched.set_preset_enabled(
+                        preset, False))
+                elif action == "pause":
+                    _print(_sched.pause(preset))
+                else:
+                    _print(_sched.resume(preset))
+                return 0
+            print(f"unknown schedule action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "run-scheduled":
+            if not positional:
+                print("usage: dayo-maintenance "
+                      "run-scheduled <preset>",
+                      file=sys.stderr)
+                return 2
+            _print(engine.run_scheduled(positional[0]))
+            return 0
+        if cmd == "__admin-run":
+            # pkexec entry point (polkit org.dayoos.maintenance).
+            # Allowlist enforced inside tasks.admin_run.
+            if not positional:
+                print("__admin-run requires a task id",
+                      file=sys.stderr)
+                return 2
+            _print(_tasks.admin_run(positional[0]))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except (engine.EngineError, _tasks.TaskError,
+            _recovery.RecoveryError, _sched.SchedulerError,
+            ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

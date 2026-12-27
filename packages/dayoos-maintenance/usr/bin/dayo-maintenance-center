@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+"""Dayo Maintenance Center (Phase 19).
+
+Native GUI over the dayo_maint engine: measured system
+health (statuses only — no score), planned/confirmed
+maintenance tasks, guided recovery with recovery points,
+boot-entry inspection, diagnostics with redacted exports,
+crash reports, kernel/storage inventory, support
+lifecycle, and the real systemd-timer scheduler.
+Admin operations go through pkexec (org.dayoos.maintenance)
+after an explicit confirmation dialog.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QFileDialog, QGroupBox,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow,
+    QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
+    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_maint import engine
+from dayo_maint import scheduler as _sched
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            result = self._func()
+        except Exception as exc:  # noqa: BLE001 - surfaced
+            self.failed.emit(str(exc))
+            return
+        self.done.emit(result)
+
+
+class MaintenanceCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Maintenance Center")
+        self.resize(1080, 720)
+        self._workers = []
+        self._current_issues = []
+        self._current_check = None
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_health(), "System Health")
+        tabs.addTab(self._build_maintenance(), "Maintenance")
+        tabs.addTab(self._build_recovery(), "Recovery")
+        tabs.addTab(self._build_boot(), "Boot")
+        tabs.addTab(self._build_diagnostics(), "Diagnostics")
+        tabs.addTab(self._build_crashes(), "Crashes")
+        tabs.addTab(self._build_kernel_storage(),
+                    "Kernel & Storage")
+        tabs.addTab(self._build_lifecycle(), "Lifecycle")
+        tabs.addTab(self._build_schedule(), "Scheduler")
+        tabs.addTab(self._build_history(), "History")
+        self.setCentralWidget(tabs)
+
+    # -- helpers ---------------------------------------------------- #
+    def _run(self, func, slot):
+        worker = Worker(func)
+        self._workers.append(worker)
+
+        def _done(result):
+            slot(result)
+            self._workers.remove(worker)
+
+        def _failed(message):
+            QMessageBox.warning(self, "Operation failed",
+                                message)
+            self._workers.remove(worker)
+
+        worker.done.connect(_done)
+        worker.failed.connect(_failed)
+        worker.start()
+
+    @staticmethod
+    def _table(headers, rows):
+        table = QTableWidget(len(rows), len(headers))
+        table.setHorizontalHeaderLabels(headers)
+        for r, row in enumerate(rows):
+            for c, value in enumerate(row):
+                table.setItem(r, c, QTableWidgetItem(
+                    "" if value is None else str(value)))
+        table.resizeColumnsToContents()
+        return table
+
+    @staticmethod
+    def _json_text(payload):
+        edit = QPlainTextEdit()
+        edit.setPlainText(json.dumps(payload, indent=2,
+                                     default=str))
+        edit.setReadOnly(True)
+        return edit
+
+    def _confirm(self, title, text):
+        answer = QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No)
+        return answer == QMessageBox.StandardButton.Yes
+
+    # -- System Health ---------------------------------------------- #
+    def _build_health(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.health_summary = QLabel("Not measured yet.")
+        layout.addWidget(self.health_summary)
+        self.health_table = QTableWidget(0, 3)
+        self.health_table.setHorizontalHeaderLabels(
+            ["Subsystem", "Status", "Measured detail"])
+        layout.addWidget(self.health_table)
+        buttons = QHBoxLayout()
+        refresh = QPushButton("Measure health now")
+        refresh.clicked.connect(self._refresh_health)
+        export = QPushButton("Export redacted report…")
+        export.clicked.connect(self._export_diagnostics)
+        buttons.addWidget(refresh)
+        buttons.addWidget(export)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+        return page
+
+    def _refresh_health(self):
+        def work():
+            return engine.health_overview()
+        self._run(work, self._show_health)
+
+    def _show_health(self, overview):
+        checks = overview["checks"]
+        self.health_table.setRowCount(len(checks))
+        colors = {"healthy": QColor(0x2e7d32),
+                  "warning": QColor(0xef6c00),
+                  "critical": QColor(0xb71c1c),
+                  "unknown": QColor(0x616161),
+                  "not_supported": QColor(0x6a1b9a)}
+        for row, check in enumerate(checks):
+            self.health_table.setItem(
+                row, 0, QTableWidgetItem(check["id"]))
+            item = QTableWidgetItem(check["status"])
+            item.setForeground(colors.get(check["status"],
+                                          QColor(0x000000)))
+            self.health_table.setItem(row, 1, item)
+            self.health_table.setItem(
+                row, 2, QTableWidgetItem(check["detail"]))
+        self.health_table.resizeColumnsToContents()
+        self.health_summary.setText(
+            "Measured just now. " + overview["detail"])
+
+    # -- Maintenance -------------------------------------------------- #
+    def _build_maintenance(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.task_table = self._table(
+            ["Task", "Label", "Privilege", "Scheduling"],
+            [[t["id"], t["label"],
+              "administrator" if t["admin"] else "user",
+              "automatic OK" if t["auto_safe"]
+              else "manual only"]
+             for t in engine.list_tasks()])
+        layout.addWidget(self.task_table)
+        self.dry_run = QCheckBox(
+            "Dry run (plan only — change nothing)")
+        buttons = QHBoxLayout()
+        plan_btn = QPushButton("Show plan")
+        plan_btn.clicked.connect(
+            lambda: self._plan_selected())
+        run_btn = QPushButton("Run selected task…")
+        run_btn.clicked.connect(
+            lambda: self._run_selected())
+        buttons.addWidget(plan_btn)
+        buttons.addWidget(run_btn)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+        layout.addWidget(self.dry_run)
+        self.task_output = QPlainTextEdit()
+        self.task_output.setReadOnly(True)
+        layout.addWidget(self.task_output)
+        return page
+
+    def _selected_task(self):
+        row = self.task_table.currentRow()
+        if row < 0:
+            return None
+        item = self.task_table.item(row, 0)
+        return item.text() if item else None
+
+    def _plan_selected(self):
+        task_id = self._selected_task()
+        if not task_id:
+            return
+
+        def work():
+            return engine.plan_task(task_id)
+        self._run(work, lambda r: self.task_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    def _run_selected(self):
+        task_id = self._selected_task()
+        if not task_id:
+            return
+        meta = next((t for t in engine.list_tasks()
+                     if t["id"] == task_id), {})
+        dry = self.dry_run.isChecked()
+        if meta.get("admin") and not dry:
+            if not self._confirm(
+                    "Administrator task",
+                    f"“{task_id}” runs with administrator "
+                    f"rights via pkexec. Continue?"):
+                return
+        elif not dry:
+            if not self._confirm(
+                    "Run maintenance task",
+                    f"Run “{task_id}” now?"):
+                return
+
+        def work():
+            return engine.run_task(task_id, confirm=True,
+                                   dry_run=dry)
+        self._run(work, lambda r: self.task_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    # -- Recovery ----------------------------------------------------- #
+    def _build_recovery(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        info = QLabel(
+            "Detection is read-only. Repairs are allowlisted, "
+            "backed by a recovery point, confirmed, and "
+            "verified by re-detection.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.issue_list = self._table(
+            ["Issue", "Severity", "Title"], [])
+        layout.addWidget(self.issue_list)
+        self.repair_combo = QComboBox()
+        layout.addWidget(self.repair_combo)
+        buttons = QHBoxLayout()
+        detect = QPushButton("Detect issues")
+        detect.clicked.connect(self._detect_issues)
+        execute = QPushButton("Execute selected repair…")
+        execute.clicked.connect(self._execute_repair)
+        buttons.addWidget(detect)
+        buttons.addWidget(execute)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+        self.recovery_output = QPlainTextEdit()
+        self.recovery_output.setReadOnly(True)
+        layout.addWidget(self.recovery_output)
+        layout.addWidget(QLabel("Recovery points"))
+        self.points_list = QPlainTextEdit()
+        self.points_list.setReadOnly(True)
+        layout.addWidget(self.points_list)
+        return page
+
+    def _detect_issues(self):
+        def work():
+            report = engine.detect_issues()
+            points = engine.recovery_points()
+            return {"report": report, "points": points}
+        self._run(work, self._show_issues)
+
+    def _show_issues(self, payload):
+        report = payload["report"]
+        self._current_issues = report["issues"]
+        self.issue_list.setRowCount(len(self._current_issues))
+        for row, issue in enumerate(self._current_issues):
+            self.issue_list.setItem(
+                row, 0, QTableWidgetItem(issue["id"]))
+            self.issue_list.setItem(
+                row, 1, QTableWidgetItem(issue["severity"]))
+            self.issue_list.setItem(
+                row, 2, QTableWidgetItem(issue["title"]))
+        self.issue_list.resizeColumnsToContents()
+        self.points_list.setPlainText(json.dumps(
+            payload["points"], indent=2, default=str))
+        if self._current_issues:
+            self._issue_selected()
+
+    def _issue_selected(self):
+        row = self.issue_list.currentRow()
+        if row < 0 or row >= len(self._current_issues):
+            row = 0
+        issue = self._current_issues[row]
+        self.repair_combo.clear()
+        for repair_id in issue.get("repairs", []):
+            self.repair_combo.addItem(repair_id)
+        lines = [issue["explanation"],
+                 f"Evidence: {issue['evidence']}"]
+        for step in issue.get("manual_steps", []):
+            lines.append(f"• {step}")
+        self.recovery_output.setPlainText("\n".join(lines))
+
+    def _execute_repair(self):
+        row = self.issue_list.currentRow()
+        if row < 0 or row >= len(self._current_issues):
+            QMessageBox.information(
+                self, "No issue selected",
+                "Detect issues first, then select one.")
+            return
+        issue = self._current_issues[row]
+        repair_id = self.repair_combo.currentText()
+        if not repair_id:
+            QMessageBox.information(
+                self, "No automated repair",
+                "This issue has manual steps only (see text).")
+            return
+        if not self._confirm(
+                "Confirm recovery",
+                f"Run repair “{repair_id}” for "
+                f"“{issue['title']}”?\n\nA recovery point of "
+                f"config files is created first, and the "
+                f"result is verified by re-detection."):
+            return
+
+        def work():
+            return engine.execute_repair(
+                issue["id"], repair_id, confirm=True)
+        self._run(work, lambda r: (
+            self.recovery_output.setPlainText(
+                json.dumps(r, indent=2, default=str)),
+            self._detect_issues()))
+
+    # -- Boot --------------------------------------------------------- #
+    def _build_boot(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.boot_output = QPlainTextEdit()
+        self.boot_output.setReadOnly(True)
+        layout.addWidget(self.boot_output)
+        row = QHBoxLayout()
+        self.boot_device = QLineEdit("/dev/sda")
+        plan_btn = QPushButton("Show repair plan")
+        plan_btn.clicked.connect(self._boot_plan)
+        repair_btn = QPushButton("Repair bootloader…")
+        repair_btn.clicked.connect(self._boot_repair)
+        row.addWidget(QLabel("Whole-disk device:"))
+        row.addWidget(self.boot_device)
+        row.addWidget(plan_btn)
+        row.addWidget(repair_btn)
+        layout.addLayout(row)
+        refresh = QPushButton("Inspect boot entries")
+        refresh.clicked.connect(self._refresh_boot)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_boot(self):
+        def work():
+            return engine.boot_status()
+        self._run(work, lambda r: self.boot_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    def _boot_plan(self):
+        device = self.boot_device.text().strip()
+
+        def work():
+            return engine.boot_repair_plan(device)
+        self._run(work, lambda r: self.boot_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    def _boot_repair(self):
+        device = self.boot_device.text().strip()
+        if not self._confirm(
+                "Repair bootloader",
+                f"Reinstall GRUB on {device}?\n\nWrong disk "
+                f"choice can make the system unbootable. "
+                f"Back up first."):
+            return
+
+        def work():
+            return engine.execute_boot_repair(device,
+                                              confirm=True)
+        self._run(work, lambda r: self.boot_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    # -- Diagnostics -------------------------------------------------- #
+    def _build_diagnostics(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        row = QHBoxLayout()
+        self.diag_grep = QLineEdit()
+        self.diag_grep.setPlaceholderText(
+            "Filter text (journal message/unit)…")
+        search = QPushButton("Search journal errors")
+        search.clicked.connect(self._search_diagnostics)
+        export = QPushButton("Export redacted report…")
+        export.clicked.connect(self._export_diagnostics)
+        row.addWidget(self.diag_grep)
+        row.addWidget(search)
+        row.addWidget(export)
+        layout.addLayout(row)
+        self.diag_output = QPlainTextEdit()
+        self.diag_output.setReadOnly(True)
+        layout.addWidget(self.diag_output)
+        return page
+
+    def _search_diagnostics(self):
+        needle = self.diag_grep.text().strip()
+
+        def work():
+            from dayo_maint import diagnostics
+            report = diagnostics.build_report()
+            entries = report["journal_errors"].get(
+                "entries", [])
+            if needle:
+                low = needle.lower()
+                entries = [e for e in entries
+                           if low in e["message"].lower()
+                           or low in e["unit"].lower()]
+            explained = diagnostics.explain_entries(entries)
+            return {"failed_units": report["failed_units"],
+                    "entries": explained}
+        self._run(work, lambda r: (
+            self.diag_output.setPlainText(
+                json.dumps(r, indent=2, default=str))))
+
+    def _export_diagnostics(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export diagnostics report (redacted)",
+            "dayo-diagnostics.json", "JSON (*.json)")
+        if not path:
+            return
+
+        def work():
+            return engine.export_diagnostics(path)
+        self._run(work, lambda r: QMessageBox.information(
+            self, "Report exported",
+            f"Redacted report written to:\n{r['path']}"))
+
+    # -- Crashes ------------------------------------------------------ #
+    def _build_crashes(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.crash_output = QPlainTextEdit()
+        self.crash_output.setReadOnly(True)
+        layout.addWidget(self.crash_output)
+        row = QHBoxLayout()
+        refresh = QPushButton("List crash records")
+        refresh.clicked.connect(self._refresh_crashes)
+        export = QPushButton("Export crash list…")
+        export.clicked.connect(self._export_crashes)
+        row.addWidget(refresh)
+        row.addWidget(export)
+        row.addStretch()
+        layout.addLayout(row)
+        return page
+
+    def _refresh_crashes(self):
+        def work():
+            from dayo_maint import crash
+            return crash.collect()
+        self._run(work, lambda r: self.crash_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    def _export_crashes(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export crash list (metadata only)",
+            "dayo-crashes.json", "JSON (*.json)")
+        if not path:
+            return
+
+        def work():
+            from dayo_maint import crash
+            return crash.export_crashes(path)
+        self._run(work, lambda r: QMessageBox.information(
+            self, "Crash list exported",
+            f"Written to:\n{r['path']}"))
+
+    # -- Kernel & Storage --------------------------------------------- #
+    def _build_kernel_storage(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.kernel_output = QPlainTextEdit()
+        self.kernel_output.setReadOnly(True)
+        layout.addWidget(self.kernel_output)
+        row = QHBoxLayout()
+        kbtn = QPushButton("Kernel & drivers")
+        kbtn.clicked.connect(lambda: self._run(
+            lambda: engine.kernel_overview(),
+            lambda r: self.kernel_output.setPlainText(
+                json.dumps(r, indent=2, default=str))))
+        sbtn = QPushButton("Storage & TRIM")
+        sbtn.clicked.connect(lambda: self._run(
+            lambda: engine.storage_overview(),
+            lambda r: self.kernel_output.setPlainText(
+                json.dumps(r, indent=2, default=str))))
+        row.addWidget(kbtn)
+        row.addWidget(sbtn)
+        row.addStretch()
+        layout.addLayout(row)
+        return page
+
+    # -- Lifecycle ------------------------------------------------------ #
+    def _build_lifecycle(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.lifecycle_output = QPlainTextEdit()
+        self.lifecycle_output.setReadOnly(True)
+        layout.addWidget(self.lifecycle_output)
+        btn = QPushButton("Load lifecycle information")
+        btn.clicked.connect(lambda: self._run(
+            lambda: engine.lifecycle_overview(),
+            lambda r: self.lifecycle_output.setPlainText(
+                json.dumps(r, indent=2, default=str))))
+        layout.addWidget(btn)
+        return page
+
+    # -- Scheduler ------------------------------------------------------ #
+    def _build_schedule(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        info = QLabel(
+            "Real systemd user timers (work with the app "
+            "closed). Only safe, non-admin tasks run "
+            "automatically. Admin tasks stay manual.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.schedule_output = QPlainTextEdit()
+        self.schedule_output.setReadOnly(True)
+        layout.addWidget(self.schedule_output)
+        row = QHBoxLayout()
+        self.schedule_preset = QComboBox()
+        self.schedule_preset.addItems(
+            ["daily", "weekly", "monthly"])
+        row.addWidget(QLabel("Preset:"))
+        row.addWidget(self.schedule_preset)
+        for label, action in (
+                ("Enable", "enable"), ("Disable", "disable"),
+                ("Pause", "pause"), ("Resume", "resume"),
+                ("Status", "status")):
+            button = QPushButton(label)
+            button.clicked.connect(
+                lambda _checked=False, a=action:
+                self._schedule_action(a))
+            row.addWidget(button)
+        row.addStretch()
+        layout.addLayout(row)
+        return page
+
+    def _schedule_action(self, action):
+        preset = self.schedule_preset.currentText()
+
+        def work():
+            if action == "enable":
+                return _sched.set_preset_enabled(preset, True)
+            if action == "disable":
+                return _sched.set_preset_enabled(preset, False)
+            if action == "pause":
+                return _sched.pause(preset)
+            if action == "resume":
+                return _sched.resume(preset)
+            return engine.scheduler_status()
+        self._run(work, lambda r: (
+            self.schedule_output.setPlainText(
+                json.dumps(r, indent=2, default=str))))
+
+    # -- History -------------------------------------------------------- #
+    def _build_history(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.history_table = QTableWidget(0, 4)
+        self.history_table.setHorizontalHeaderLabels(
+            ["Timestamp", "Task", "Executed", "Reclaimed "
+             "(bytes) / result"])
+        layout.addWidget(self.history_table)
+        btn = QPushButton("Refresh history")
+        btn.clicked.connect(self._refresh_history)
+        layout.addWidget(btn)
+        return page
+
+    def _refresh_history(self):
+        def work():
+            return engine.history()
+        self._run(work, self._show_history)
+
+    def _show_history(self, entries):
+        self.history_table.setRowCount(len(entries))
+        for row, entry in enumerate(entries):
+            self.history_table.setItem(
+                row, 0, QTableWidgetItem(entry.get("ts", "")))
+            self.history_table.setItem(
+                row, 1, QTableWidgetItem(entry.get("task", "")))
+            self.history_table.setItem(
+                row, 2, QTableWidgetItem(
+                    str(entry.get("executed"))))
+            extra = entry.get("reclaimed_bytes")
+            if extra is None:
+                extra = entry.get("verified", "")
+            self.history_table.setItem(
+                row, 3, QTableWidgetItem(str(extra)))
+        self.history_table.resizeColumnsToContents()
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = MaintenanceCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,12 @@
+dayoos-maintenance (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Maintenance Center (Phase 19): measured
+    system health (statuses only, no score), automated
+    maintenance engine with dry-run plans and confirmation,
+    guided recovery with recovery points and allowlisted
+    repairs, GRUB boot inspection + recovery snippet,
+    diagnostics center with redacted exports, crash
+    reporting, support lifecycle facts, kernel/storage
+    inventories, systemd-timer scheduler and throttled
+    notifications. Reuses Backup/Update/Performance/Device/
+    Security engines.

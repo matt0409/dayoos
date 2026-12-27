@@ -1,0 +1,9 @@
+usr/lib/python3/dist-packages/dayo_maint usr/lib/python3/dist-packages
+usr/bin/dayo-maintenance usr/bin
+usr/bin/dayo-maintenance-center usr/bin
+usr/share/applications/dayo-maintenance-center.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayoos-maintenance.svg usr/share/icons/hicolor/scalable/apps
+usr/share/doc/dayoos-maintenance/MAINTENANCE-CENTER.md usr/share/doc/dayoos-maintenance
+usr/share/dayoos/maintenance/systemd usr/share/dayoos/maintenance
+usr/share/dayoos/maintenance/grub.d usr/share/dayoos/maintenance
+usr/share/polkit-1/actions/org.dayoos.maintenance.policy usr/share/polkit-1/actions
