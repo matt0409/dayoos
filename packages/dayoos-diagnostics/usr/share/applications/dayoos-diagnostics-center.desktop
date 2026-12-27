@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo System Diagnostics Center
+Comment=Live system monitoring, process/service managers, logs, boot and hardware diagnostics (real data only)
+Exec=dayo-diagnostics-center
+Icon=dayoos-diagnostics-center
+Terminal=false
+Categories=System;Monitor;Utility;
+X-Dayo-Phase=27

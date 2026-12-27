@@ -17,6 +17,38 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 27 — Advanced System Monitoring, Diagnostics & Troubleshooting)
+
+- Diagnostics layer (`dayoos-diagnostics`): `dayo-diagnostics`
+  CLI + System Diagnostics Center GUI synthesizing live
+  /proc, /sys and systemd data with Phase 19/20/25/26
+  engines (no monitoring daemon, no competing crash
+  handler, no numeric health score from missing data).
+  Dashboard areas report normal/warning/critical/unknown/
+  not_supported with evidence; real-time CPU (aggregate +
+  per-core), memory (+PSI/OOM), storage, network rates and
+  battery from kernel interfaces; process manager with
+  tree/details and protected signal actions (PID 1/kernel/
+  own refused, KILL needs force); systemd service manager
+  over structured systemctl argv with critical-unit
+  warnings; log center (journal/dmesg//var/log) with
+  severity derivation, error grouping and redaction; boot
+  diagnostics via systemd-analyze parsers + journal
+  fallback; hardware inventory via Device Manager and
+  sensors via hwmon/thermal/NVMe (unknown when absent);
+  crash analysis delegating to Maintenance coredump
+  readers; health check reusing Maintenance checks plus
+  PSI/sensor/journal natives with saved bounded history;
+  redacted TXT/JSON/HTML(+PDF-if-converter) reports with
+  preview-first export; deduped alerts via Maintenance
+  notify; AI intents separating verified facts from
+  possible causes (read-only). Live bus/sensor/hardware
+  paths are IMPLEMENTED BUT NOT HARDWARE-TESTED (sandbox
+  has no systemd bus/sensors/KDE); /proc readers, parsers,
+  guards and redaction proven (43 tests).
+- ISO: `dayoos-diagnostics` added to both package lists
+  (SBOM trixie 126 / resolute 125 components).
+
 ### Added (Phase 26 — Advanced File Management, Storage & Data Center)
 
 - Files layer (`dayoos-files`): `dayo-files` CLI + Dayo File

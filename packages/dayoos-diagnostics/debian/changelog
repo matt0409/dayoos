@@ -1,0 +1,20 @@
+dayoos-diagnostics (1.0.0) trixie; urgency=medium
+
+  * Phase 27: Advanced System Monitoring, Diagnostics and
+    Troubleshooting.
+  * Diagnostics Center dashboard synthesized from live
+    /proc, /sys, systemd and delegated Phase 19/20/25/26
+    engines; statuses normal/warning/critical/unknown/
+    not_supported with evidence, no score from missing data.
+  * Process manager (/proc tree, two-sample CPU%, protected
+    signal actions), systemd service manager (confirmation-
+    gated systemctl argv, critical-unit warnings), log
+    center (journal/kernel/dmesg, grouping, redaction),
+    boot diagnostics (systemd-analyze parsers + journal
+    fallback), hardware/sensors (hwmon/thermal/NVMe),
+    crash analysis delegating to Maintenance coredump
+    readers, health check synthesis, redacted TXT/JSON/HTML
+    reports, deduped alerts, AI intents separating facts
+    from possible causes. No monitoring daemon.
+
+ -- Dayo OS Contributors <dayo-os@localhost>  Sun, 27 Dec 2026 00:00:00 +0800

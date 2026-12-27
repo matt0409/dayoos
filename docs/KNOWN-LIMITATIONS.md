@@ -306,3 +306,29 @@ Dayo File Manager & Storage Center implemented + 35 tests
 - Network locations store no credentials by construction;
   cloud/backup status is read from Phase 21/6 engines only.
 - **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+
+## Phase 27 update (Advanced System Monitoring, Diagnostics & Troubleshooting)
+
+Dayo System Diagnostics Center implemented + 43 tests
+(739/739 total). Honest limits:
+
+- Sandbox has systemd binaries but no bus, no hwmon/
+  thermal/battery/cpufreq, no PSI, no lspci/lsusb/sensors
+  binaries (latter three ship in the ISO), no KDE:
+  live service actions, boot timings, sensor readings,
+  GPU inventory and GUI rendering are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (argv builders,
+  parsers, guards fake-runner/fixture proven). /proc
+  readers, process tree/signals (spawned-child tested),
+  journal parsing/grouping, health synthesis and report
+  redaction run live.
+- No monitoring daemon exists by design: monitoring is
+  two-sample on demand; alerts evaluate when the app
+  runs or via `alerts-check`. Health has no numeric
+  score — overall is the worst verified status with
+  unknowns listed.
+- Crash handling delegates to Maintenance/systemd-coredump;
+  no apport/abrt installed. PDF reports require a
+  converter (pandoc/wkhtmltopdf/weasyprint) on the system.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).

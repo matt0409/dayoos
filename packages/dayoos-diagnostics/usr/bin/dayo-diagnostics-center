@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""Dayo System Diagnostics Center (Phase 27) — KDE/Qt6 (PyQt6).
+
+Unified, honest diagnostics over live sources:
+Dashboard (normal/warning/critical/unknown/
+not_supported per area, no fake score), Process
+Manager (details + protected signal actions), Service
+Manager (systemd via systemctl argv, critical-unit
+warnings), Log Center (journal + kernel + error
+groups + crashes), Boot (systemd-analyze + journal
+fallback), Hardware (Device Manager delegation + /sys),
+Sensors (hwmon/thermal/NVMe or honest unknown),
+Health Check (Maintenance checks + native PSI/sensor/
+journal checks, saved history), Reports (TXT/JSON/
+HTML preview + export, redacted, PDF only when a
+converter exists). Performance Center keeps its own
+optimizations; this center never duplicates its daemon
+(there is none) and never simulates readings.
+"""
+
+import json
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    _dev_lib = Path(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_diag import boot as _boot  # noqa: E402
+from dayo_diag import crash as _crash  # noqa: E402
+from dayo_diag import engine  # noqa: E402
+from dayo_diag import health as _health  # noqa: E402
+from dayo_diag import logs as _logs  # noqa: E402
+from dayo_diag import processes as _procs  # noqa: E402
+from dayo_diag import reports as _reports  # noqa: E402
+from dayo_diag import sensors as _sensors  # noqa: E402
+from dayo_diag import services as _services  # noqa: E402
+
+from PyQt6.QtGui import QIcon  # noqa: E402
+from PyQt6.QtWidgets import (  # noqa: E402
+    QComboBox, QFileDialog, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QListWidget, QMessageBox,
+    QPushButton, QTabWidget, QTextEdit, QVBoxLayout,
+    QWidget,
+)
+
+
+def _icon():
+    for name in ("utilities-system-monitor",
+                 "dialog-information", "system-run"):
+        icon = QIcon.fromTheme(name)
+        if not icon.isNull():
+            return icon
+    return QIcon()
+
+
+def _dump(obj):
+    return json.dumps(obj, indent=2, default=str)
+
+
+class DiagnosticsCenter(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo System Diagnostics Center")
+        self.setWindowIcon(_icon())
+        self.resize(1080, 660)
+        layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs, 1)
+        self.status = QLabel("Loading live diagnostics…")
+        layout.addWidget(self.status)
+
+        self.dash_text = self._text_tab(
+            "Dashboard", self._dashboard_text)
+        self.proc_widget = self._processes_tab()
+        self.svc_widget = self._services_tab()
+        self.log_text = self._text_tab(
+            "Logs & Crashes", self._logs_text)
+        self.boot_text = self._text_tab(
+            "Boot", self._boot_text)
+        self.hw_text = self._text_tab(
+            "Hardware", self._hardware_text)
+        self.sens_text = self._text_tab(
+            "Sensors", self._sensors_text)
+        self.health_text = self._text_tab(
+            "Health Check", self._health_text)
+        self._reports_tab()
+        self.refresh_all()
+
+    # -- generic text tabs ------------------------------------
+    def _text_tab(self, title, builder):
+        widget = QWidget()
+        lay = QVBoxLayout(widget)
+        text = QTextEdit()
+        text.setReadOnly(True)
+        lay.addWidget(text, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton(f"Refresh {title}")
+        refresh.clicked.connect(self.refresh_all)
+        row.addWidget(refresh)
+        row.addStretch(1)
+        lay.addLayout(row)
+        widget._text = text  # type: ignore[attr-defined]
+        widget._builder = builder  # type: ignore[attr-defined]
+        self.tabs.addTab(widget, title)
+        return widget
+
+    def refresh_all(self):
+        for widget in (self.dash_text, self.log_text,
+                       self.boot_text, self.hw_text,
+                       self.sens_text, self.health_text):
+            try:
+                widget._text.setPlainText(  # type: ignore[attr-defined]
+                    widget._builder())  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001
+                widget._text.setPlainText(  # type: ignore[attr-defined]
+                    f"Failed to read:\n{exc}")
+        self._refresh_processes()
+        self._refresh_services()
+        self.status.setText(
+            "Live /proc + /sys + systemd tools; "
+            "unknown means unknown — nothing simulated.")
+
+    # -- tab builders ------------------------------------------
+    def _dashboard_text(self):
+        dash = engine.dashboard()
+        lines = [
+            f"Overall: {dash['overall'].upper()} "
+            f"(worst verified status; unknowns listed "
+            f"below, never counted as healthy)",
+            f"Host: {dash['host'].get('hostname')} · "
+            f"{dash['host'].get('os')} · kernel "
+            f"{dash['host'].get('kernel')}",
+            f"Uptime: {dash['uptime'].get('uptime_seconds')}s",
+            "",
+            f"{'AREA':<14} {'STATUS':<14} DETAIL"]
+        for name, area in dash["areas"].items():
+            lines.append(
+                f"{name:<14} {area['status']:<14} "
+                f"{area['detail']}")
+        lines.append("")
+        lines.append(
+            f"Unknown/not-supported: "
+            f"{', '.join(dash['unknown_areas']) or 'none'}")
+        return "\n".join(lines)
+
+    def _logs_text(self):
+        parts = []
+        journal = _logs.query_journal(priority="err",
+                                      lines=100)
+        parts.append("=== Journal errors (latest) ===")
+        if journal.get("available"):
+            for entry in journal["entries"][-30:]:
+                parts.append(
+                    f"{entry.get('timestamp')} "
+                    f"[{entry.get('unit')}] "
+                    f"{entry.get('message')}")
+            groups = _logs.group_entries(
+                journal["entries"])
+            parts.append("")
+            parts.append("=== Recurring error groups ===")
+            for group in groups["groups"][:10]:
+                parts.append(
+                    f"x{group['count']} "
+                    f"{group['unit']}: {group['pattern']}")
+        else:
+            parts.append(journal.get("detail", '?'))
+        kernel = _logs.kernel_log(limit=40)
+        parts.append("")
+        parts.append("=== Kernel (recent) ===")
+        if kernel.get("available"):
+            for entry in kernel["entries"][-15:]:
+                parts.append(entry["message"])
+        else:
+            parts.append(kernel.get("detail", '?'))
+        crashes = _crash.analyze()
+        parts.append("")
+        parts.append("=== Crashes ===")
+        parts.append(
+            f"count={crashes.get('count')} via "
+            f"{crashes.get('via')}")
+        for category, count in (
+                crashes.get("by_category") or {}).items():
+            parts.append(f"  {category}: {count}")
+        for category, hint in (
+                crashes.get("suggestions") or {}).items():
+            parts.append(f"  [{category}] {hint}")
+        return "\n".join(parts)
+
+    def _boot_text(self):
+        report = _boot.boot_report()
+        return _dump(report)
+
+    def _hardware_text(self):
+        return _dump(engine.hardware())
+
+    def _sensors_text(self):
+        data = _sensors.all_sensors()
+        lines = []
+        if not data["any_available"]:
+            lines.append(
+                "No sensor readings exposed "
+                "(unknown — common in VMs).")
+            lines.append(data.get("detail") or "")
+            return "\n".join(lines)
+        for dev in data["hwmon"]["devices"]:
+            lines.append(f"hwmon {dev['name']} "
+                         f"({dev['path']})")
+            for t in dev["temperatures"]:
+                lines.append(
+                    f"  {t['label']}: {t['celsius']}C"
+                    + (f" crit {t['crit_celsius']}C"
+                       if t.get("crit_celsius") else ""))
+            for f in dev["fans"]:
+                lines.append(f"  {f['label']}: {f['rpm']} rpm")
+            for v in dev["voltages"]:
+                lines.append(f"  {v['label']}: {v['volts']}V")
+        for zone in data["thermal_zones"]["zones"]:
+            lines.append(
+                f"thermal {zone['type']}: "
+                f"{zone['celsius']}C")
+        return "\n".join(lines)
+
+    def _health_text(self):
+        result = _health.run_health_check(save=False)
+        lines = [
+            f"Overall: {result['overall'].upper()} — "
+            f"{result['score_note']}", ""]
+        for check in result["checks"]:
+            lines.append(
+                f"[{check['status']:<13}] "
+                f"{check['label']}: {check['detail']}")
+            if check.get("recommendation"):
+                lines.append(
+                    f"    → {check['recommendation']}")
+        lines.append("")
+        lines.append(
+            f"Summary: {result['summary']} · "
+            f"unknown/not-supported: "
+            f"{', '.join(result['unknown_checks']) or 'none'}")
+        return "\n".join(lines)
+
+    # -- processes tab ------------------------------------------
+    def _processes_tab(self):
+        widget = QWidget()
+        lay = QVBoxLayout(widget)
+        self.proc_list = QListWidget()
+        lay.addWidget(self.proc_list, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton("Refresh (0.5s sample)")
+        refresh.clicked.connect(self._refresh_processes)
+        row.addWidget(refresh)
+        self.proc_search = QLineEdit()
+        self.proc_search.setPlaceholderText("Filter…")
+        self.proc_search.textChanged.connect(
+            self._refresh_processes)
+        row.addWidget(self.proc_search, 1)
+        for title, slot in (
+                ("Details", self._process_details),
+                ("Terminate (TERM)", lambda: self._signal(
+                    "TERM", False)),
+                ("Force kill (KILL)", lambda: self._signal(
+                    "KILL", True)),
+                ("Stop", lambda: self._signal("STOP", False)),
+                ("Continue", lambda: self._signal(
+                    "CONT", False))):
+            btn = QPushButton(title)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        self.tabs.addTab(widget, "Processes")
+        return widget
+
+    def _refresh_processes(self):
+        if not hasattr(self, "proc_list"):
+            return
+        query = (self.proc_search.text().lower()
+                 if hasattr(self, "proc_search") else "")
+        try:
+            measured = _procs.measure_processes(0.5)
+        except Exception as exc:  # noqa: BLE001
+            self.proc_list.clear()
+            self.proc_list.addItem(f"failed: {exc}")
+            return
+        self.proc_list.clear()
+        self._proc_rows = measured["processes"]
+        for proc in self._proc_rows:
+            text = (f"{proc['pid']:>7}  {proc['comm']:<24} "
+                    f"{(proc.get('cpu_pct') or 0):>5.1f}% cpu  "
+                    f"{proc['rss_bytes'] / 1048576:>7.1f} MiB  "
+                    f"{proc.get('owner') or '?'}  "
+                    f"{proc.get('state_name')}")
+            if query and query not in text.lower():
+                continue
+            item_text = text
+            if proc.get("critical"):
+                item_text += "  [critical]"
+            if proc.get("protected"):
+                item_text += "  [protected]"
+            self.proc_list.addItem(item_text)
+        self._proc_visible = [
+            p for p in self._proc_rows
+            if not query or query in (
+                f"{p['pid']} {p['comm']} "
+                f"{p.get('owner') or ''}").lower()]
+
+    def _selected_process(self):
+        row = self.proc_list.currentRow()
+        visible = getattr(self, "_proc_visible", [])
+        if 0 <= row < len(visible):
+            return visible[row]
+        return None
+
+    def _process_details(self):
+        proc = self._selected_process()
+        if proc is None:
+            QMessageBox.information(
+                self, "Processes", "Select a process.")
+            return
+        try:
+            details = _procs.process_details(proc["pid"])
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Details failed",
+                                str(exc))
+            return
+        box = QTextEdit()
+        box.setReadOnly(True)
+        box.setPlainText(_dump(details))
+        box.setWindowTitle(
+            f"Process {proc['pid']} — {proc['comm']}")
+        box.resize(620, 440)
+        box.show()
+
+    def _signal(self, sig_name, force):
+        proc = self._selected_process()
+        if proc is None:
+            QMessageBox.information(
+                self, "Processes", "Select a process.")
+            return
+        question = (
+            f"Send {sig_name} to {proc['comm']} "
+            f"(pid {proc['pid']}, owner "
+            f"{proc.get('owner')})?"
+            + ("\n\nFORCE KILL cannot be undone and "
+               "the process cannot ignore it."
+               if force else ""))
+        if proc.get("critical"):
+            question += ("\n\nWARNING: this is a "
+                         "critical system/session "
+                         "process.")
+        answer = QMessageBox.warning(
+            self, f"Send {sig_name}", question,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = _procs.send_signal(
+                proc["pid"], sig_name, confirm=True,
+                force=force)
+            QMessageBox.information(
+                self, "Signal sent", _dump(result))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Signal refused",
+                                str(exc))
+        self._refresh_processes()
+
+    # -- services tab -------------------------------------------
+    def _services_tab(self):
+        widget = QWidget()
+        lay = QVBoxLayout(widget)
+        self.svc_list = QListWidget()
+        lay.addWidget(self.svc_list, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_services)
+        row.addWidget(refresh)
+        for title, action in (
+                ("Start", "start"), ("Stop", "stop"),
+                ("Restart", "restart"),
+                ("Enable at boot", "enable"),
+                ("Disable at boot", "disable")):
+            btn = QPushButton(title)
+            btn.clicked.connect(
+                lambda _checked=False, a=action:
+                self._service_action(a))
+            row.addWidget(btn)
+        lay.addLayout(row)
+        self.tabs.addTab(widget, "Services")
+        return widget
+
+    def _refresh_services(self):
+        if not hasattr(self, "svc_list"):
+            return
+        self.svc_list.clear()
+        listing = _services.list_units()
+        self._svc_rows = listing.get("units") or []
+        if not listing.get("available"):
+            self.svc_list.addItem(
+                f"unavailable: {listing.get('detail')}")
+            return
+        for unit in self._svc_rows:
+            text = (f"{unit['name']:<42} "
+                    f"{unit.get('active')}/"
+                    f"{unit.get('sub')}  "
+                    f"{unit.get('description') or ''}")
+            if unit.get("critical"):
+                text += "  [critical]"
+            self.svc_list.addItem(text)
+
+    def _service_action(self, action):
+        row = self.svc_list.currentRow()
+        rows = getattr(self, "_svc_rows", [])
+        if not (0 <= row < len(rows)):
+            QMessageBox.information(
+                self, "Services", "Select a unit.")
+            return
+        unit = rows[row]["name"]
+        critical = rows[row].get("critical")
+        text = (f"{action} {unit}?"
+                + ("\n\nWARNING: critical system "
+                   "service." if critical else ""))
+        answer = QMessageBox.warning(
+            self, f"Service {action}", text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = _services.perform_action(
+                action, unit, confirm=True)
+            QMessageBox.information(
+                self, "Service action", _dump(result))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Action failed",
+                                str(exc))
+        self._refresh_services()
+
+    # -- reports tab --------------------------------------------
+    def _reports_tab(self):
+        widget = QWidget()
+        lay = QVBoxLayout(widget)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Format:"))
+        self.report_format = QComboBox()
+        self.report_format.addItems(
+            ["txt", "json", "html", "pdf"])
+        row.addWidget(self.report_format)
+        preview_btn = QPushButton("Preview report")
+        preview_btn.clicked.connect(self._report_preview)
+        row.addWidget(preview_btn)
+        export_btn = QPushButton("Export…")
+        export_btn.clicked.connect(self._report_export)
+        row.addWidget(export_btn)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.report_text = QTextEdit()
+        self.report_text.setReadOnly(True)
+        lay.addWidget(self.report_text, 1)
+        self.tabs.addTab(widget, "Reports")
+        self._report_widget = widget
+
+    def _build_report(self):
+        payload = engine.build_report_payload()
+        return _reports.build_report(payload)
+
+    def _report_preview(self):
+        fmt = self.report_format.currentText()
+        try:
+            report = self._build_report()
+            rendered = _reports.render(report, fmt)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Report failed",
+                                str(exc))
+            return
+        if fmt == "pdf":
+            self.report_text.setPlainText(
+                json.dumps(rendered, indent=2))
+        else:
+            self.report_text.setPlainText(
+                rendered.get("content", ""))
+
+    def _report_export(self):
+        fmt = self.report_format.currentText()
+        default = f"dayo-diagnostic-report.{fmt}"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export diagnostic report",
+            str(Path.home() / default),
+            "Diagnostic report (*.*)")
+        if not path:
+            return
+        answer = QMessageBox.warning(
+            self, "Export report",
+            "The report is redacted but may still "
+            "describe your system. Export locally "
+            "only — review before sharing anywhere.",
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            report = self._build_report()
+            result = _reports.export(report, path,
+                                     fmt=fmt)
+            QMessageBox.information(
+                self, "Report exported", _dump(result))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Export failed",
+                                str(exc))
+
+
+def main():
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication(sys.argv)
+    window = DiagnosticsCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

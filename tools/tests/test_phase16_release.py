@@ -77,7 +77,7 @@ class SbomTests(unittest.TestCase):
                       ["referenceLocator"])
 
     def test_committed_sboms_match_lists(self):
-        for suite, count in (("trixie", 125), ("resolute", 124)):
+        for suite, count in (("trixie", 126), ("resolute", 125)):
             path = (ROOT / "release"
                     / f"dayoos-1.0.0-{suite}-amd64.spdx.json")
             self.assertTrue(path.is_file(), path)

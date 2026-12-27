@@ -54,8 +54,8 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
-**Release status: pre-release (Phase 26 File Management & Storage
-implemented; NOT READY for publication — first ISO build/boot verification still pending).** All native components (installer,
+**Release status: pre-release (Phase 27 Diagnostics implemented; NOT READY
+for publication — first ISO build/boot verification still pending).** All native components (installer,
 backup, App Center, compatibility, Device Manager, Update Center,
 Performance Center, Security Center) are implemented and unit-tested
 (224 tests), but **no ISO has yet been built and boot-tested on real
@@ -117,6 +117,14 @@ before downloading or publishing anything.
   typed-confirmation format/fsck plans, SMART health (unknown when
   unsupported), safe archives/previews, credential-free network
   locations; see docs/FILE_MANAGER_OVERVIEW.md (Phase 26)
+- **Dayo System Diagnostics Center** — live monitoring synthesis over
+  /proc, /sys and systemd (no daemon, no fake scores): dashboard with
+  honest normal/warning/critical/unknown statuses, process manager
+  with protected signals, systemd service manager, journal/kernel log
+  center with error grouping, boot diagnostics, hardware/sensor
+  inventories, crash analysis, transparent health checks, redacted
+  TXT/JSON/HTML reports, deduped alerts, AI troubleshooting over
+  verified facts; see docs/SYSTEM_DIAGNOSTICS_OVERVIEW.md (Phase 27)
 - **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — see [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md) for minimums
