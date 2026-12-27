@@ -54,7 +54,8 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
-**Release status: pre-release.** All native components (installer,
+**Release status: pre-release (Phase 16 preparation complete; NOT READY
+for publication — first ISO build/boot verification still pending).** All native components (installer,
 backup, App Center, compatibility, Device Manager, Update Center,
 Performance Center, Security Center) are implemented and unit-tested
 (224 tests), but **no ISO has yet been built and boot-tested on real

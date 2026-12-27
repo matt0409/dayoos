@@ -1,0 +1,60 @@
+# Changelog
+
+All notable changes to Dayo OS are documented here, following
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
+Dayo OS uses [Semantic Versioning](https://semver.org/):
+`MAJOR.MINOR.PATCH` for releases, with the build channel
+(development/testing/release-candidate/stable) recorded in the
+release manifest — a development build is never labelled stable.
+
+## [Unreleased]
+
+### Status
+
+- **Not released.** 1.0.0 "Aurora" is in preparation: components are
+  implemented and unit-tested, but no ISO has yet been built and
+  boot-tested on a capable host. See `docs/KNOWN-LIMITATIONS.md`
+  and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
+  any of this. No download artifacts exist yet.
+
+## [1.0.0] "Aurora" — in development, unreleased
+
+Base: Debian 13 "trixie" (Ubuntu 26.04 spike gated on VM evidence).
+Desktop: KDE Plasma / SDDM. Architectures: amd64 (primary),
+arm64 (experimental).
+
+### Added
+
+- Native ISO build pipeline: debootstrap + squashfs + xorriso
+  hybrid ISO, signed shim pool, EFI + El Torito boot, branded
+  GRUB/Plymouth/wallpaper, per-build release manifest + SHA-256
+  (Phase 12).
+- Dayo Backup & Recovery: rsync/Borg backups, schedules with
+  retention, encrypted archives, recovery boot entry (Phase 6).
+- Compatibility runtimes detection: Wine/Proton, Waydroid,
+  experimental Darling — detected and guided, never modified or
+  bundled with proprietary payloads (Phase 7).
+- Universal App Center: real apt/Flatpak source inventory and
+  confirmed, authenticated transactions (Phase 8).
+- Device Manager & Driver Center: sysfs-first hardware inventory,
+  environment-aware driver guidance (Phase 9).
+- Native installer safety layer over Calamares: preflight checks,
+  explicit confirmation, ext4/btrfs only, missing-unpackfs fix
+  (Phase 10).
+- Update Center: archive-classified security updates, package
+  center with removal protection, deduped notifications,
+  marker-gated automatic security updates (Phase 11).
+- Performance Center: live measured CPU/RAM/GPU/storage/network/
+  thermal/battery monitoring, protected startup management,
+  power profiles, reversible optimizations, benchmarks (Phase 13).
+- Security Center: nftables firewall with lockout-safe rollback,
+  ClamAV on-demand scanning + quarantine, Flatpak permission
+  controls, LUKS/Secure Boot/integrity reporting, transparent
+  no-score assessment (Phase 14).
+- Release engineering: centralized build config, ISO structural
+  verifier, QEMU boot-test harness, SPDX SBOM generation, release
+  signing helper (Phases 12, 15–16).
+- System integration QA: 224 automated tests incl. cross-component
+  contracts; packaging consistency enforced by tests (Phase 15).
+
+[Unreleased]: https://github.com/matt0409/dayoos/compare/v1.0.0...HEAD

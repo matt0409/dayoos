@@ -68,3 +68,13 @@ No hardware compatibility is claimed beyond "the pipeline
 targets x86_64 PCs/laptops (primary) and arm64 experiments".
 Firmware sets ship in the ISO, but Wi-Fi/GPU/audio/printer
 behavior on specific models is untested until host verification.
+
+## Phase 16 update (release preparation)
+
+Versioning, codename ("Aurora"), changelog, SBOM generation,
+signing tooling, os-release/installer branding, and the full
+release documentation set are prepared. **Blockers C1/C2 above
+are unchanged**: until a first ISO is built and boot/install
+verified on a capable host, Dayo OS must not be described as a
+release candidate or published. Current formal status:
+**NOT READY** (see `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md`).

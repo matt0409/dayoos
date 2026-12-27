@@ -49,12 +49,57 @@ def _png(path, pixel_fn):
     return len(png)
 
 
+def _png_rgba(path, w, h, pixel_fn):
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)
+        for x in range(w):
+            raw.extend(pixel_fn(x, y))
+    def chunk(kind, data):
+        c = struct.pack(">I", len(data)) + kind + data
+        return c + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+    png += chunk(b"IEND", b"")
+    Path(path).write_bytes(png)
+    return len(png)
+
+
+def _logo_pixel(x, y):
+    # 320x320: rounded midnight tile, electric-blue gauge ring, violet needle.
+    size = 320
+    r = 52
+    cx = min(max(x, r), size - r)
+    cy = min(max(y, r), size - r)
+    if (x - cx) ** 2 + (y - cy) ** 2 > r * r:
+        return (0, 0, 0, 0)  # transparent corners
+    base = (5, 9, 27, 255)
+    ccx, ccy = 160, 178
+    dx, dy = x - ccx, y - ccy
+    dist = (dx * dx + dy * dy) ** 0.5
+    if 88 <= dist <= 106 and dy < 28:  # gauge ring (open at bottom)
+        return (8, 123, 255, 255)
+    # needle toward upper-right (-52 degrees), width ~15px
+    import math
+    ang = math.radians(-52)
+    proj = dx * math.cos(ang) + dy * math.sin(ang)
+    perp = abs(-dx * math.sin(ang) + dy * math.cos(ang))
+    if 0 <= proj <= 78 and perp <= 8:
+        return (163, 75, 255, 255)
+    if dist <= 13:
+        return (53, 216, 255, 255)
+    return base
+
+
 def main():
     root = Path(__file__).resolve().parents[1] / "branding"
     (root / "grub-theme").mkdir(parents=True, exist_ok=True)
     n1 = _png(root / "grub-theme" / "background.png", _gradient)
     n2 = _png(root / "wallpaper.png", _gradient)
     print(f"background.png {n1} bytes; wallpaper.png {n2} bytes")
+    n3 = _png_rgba(root / "logo.png", 320, 320, _logo_pixel)
+    print(f"logo.png {n3} bytes")
 
 
 if __name__ == "__main__":
