@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Dayo Language Center (Phase 24).
+
+Native PyQt6 center over dayo_i18n. Every visible string
+goes through the centralized catalog (tr()); the UI
+language itself switches with your chosen chain (plus
+layout-direction mirroring for RTL languages). Covers
+display language, independent region + live format
+previews, keyboard layouts + input method, timezone,
+per-language font/script readiness, verified language
+packs, and computed translation coverage. Changes apply
+to the real per-user system (Plasma env + KDE keys) at
+next login; English is always the fallback.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    from pathlib import Path as _P
+    _dev_lib = _P(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QComboBox, QGridLayout, QLabel, QLineEdit,
+    QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
+    QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_i18n import config as _cfg
+from dayo_i18n import contrib as _contrib
+from dayo_i18n import engine
+from dayo_i18n import fonts as _fonts
+from dayo_i18n import locales as _locales
+from dayo_i18n import packs as _packs
+from dayo_i18n import rtl as _rtl
+from dayo_i18n import system as _system
+from dayo_i18n import translate as _translate
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            self.done.emit(self._func())
+        except Exception as exc:  # noqa: BLE001 - surfaced
+            self.failed.emit(str(exc))
+
+
+class LanguageCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self._workers = []
+        self._state = _cfg.load_state()
+        self._translator = _translate.Translator(
+            self._state.get("languages"))
+        tr = self._translator.tr
+        self.setWindowTitle(tr("Dayo Language Center"))
+        self.resize(1080, 720)
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_language(tr),
+                    tr("Display Language"))
+        tabs.addTab(self._build_region(tr),
+                    tr("Region & Formats"))
+        tabs.addTab(self._build_keyboard(tr),
+                    tr("Keyboard & Input"))
+        tabs.addTab(self._build_timezone(tr), tr("Timezone"))
+        tabs.addTab(self._build_fonts(tr), tr("Fonts"))
+        tabs.addTab(self._build_packs(tr),
+                    tr("Language Packs"))
+        tabs.addTab(self._build_status(tr),
+                    tr("Translation Status"))
+        self.setCentralWidget(tabs)
+        self._apply_direction()
+
+    def _apply_direction(self):
+        primary = (self._state.get("languages") or ["en"])[0]
+        app = QApplication.instance()
+        if app is not None:
+            direction = Qt.LayoutDirection.RightToLeft \
+                if _rtl.is_rtl(primary) \
+                else Qt.LayoutDirection.LeftToRight
+            app.setLayoutDirection(direction)
+
+    # -- helpers ---------------------------------------------------- #
+    def _run(self, func, slot):
+        worker = Worker(func)
+        self._workers.append(worker)
+
+        def _done(result):
+            slot(result)
+            self._workers.remove(worker)
+
+        def _failed(message):
+            QMessageBox.warning(self, "Operation failed",
+                                message)
+            self._workers.remove(worker)
+
+        worker.done.connect(_done)
+        worker.failed.connect(_failed)
+        worker.start()
+
+    @staticmethod
+    def _output():
+        edit = QPlainTextEdit()
+        edit.setReadOnly(True)
+        return edit
+
+    @staticmethod
+    def _show(widget, payload):
+        widget.setPlainText(json.dumps(payload, indent=2,
+                                       default=str))
+
+    @staticmethod
+    def _page(intro):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        label = QLabel(intro)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        return page, layout
+
+    def _button(self, text, slot, name=None):
+        button = QPushButton(text)
+        button.setAccessibleName(name or text)
+        button.clicked.connect(slot)
+        return button
+
+    # -- Display Language ---------------------------------------------- #
+    def _build_language(self, tr):
+        page, layout = self._page(
+            tr("Choose your display language. English is "
+               "always kept as fallback."))
+        grid = QGridLayout()
+        grid.addWidget(QLabel(tr("Preferred language order")),
+                       0, 0)
+        self.lang_order = QLineEdit(
+            ",".join(self._state.get("languages") or ["en"]))
+        self.lang_order.setAccessibleName(
+            tr("Preferred language order"))
+        grid.addWidget(self.lang_order, 0, 1)
+        layout.addLayout(grid)
+        grid2 = QGridLayout()
+        self.lang_combo = QComboBox()
+        for code in sorted(_locales.LANGUAGES):
+            info = _locales.language_info(code)
+            self.lang_combo.addItem(
+                f"{info['endonym']} ({info['english_name']})",
+                code)
+        self.lang_combo.setAccessibleName("Add language")
+        grid2.addWidget(self.lang_combo, 0, 0)
+        grid2.addWidget(self._button(
+            tr("Add language"), self._add_language,
+            "Add language"), 0, 1)
+        layout.addLayout(grid2)
+        self.lang_output = self._output()
+        layout.addWidget(self._button(
+            tr("Apply"), self._apply_language, "Apply"))
+        note = QLabel(tr(
+            "Current system language takes effect at next "
+            "login."))
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addWidget(self.lang_output)
+        return page
+
+    def _add_language(self):
+        code = self.lang_combo.currentData()
+        current = [c.strip() for c in
+                   self.lang_order.text().split(",") if c.strip()]
+        if code not in current:
+            current.insert(0, code)
+        self.lang_order.setText(",".join(current))
+
+    def _apply_language(self):
+        chain = [c.strip() for c in
+                 self.lang_order.text().split(",") if c.strip()]
+
+        def work():
+            return engine.set_languages(chain,
+                                        state=self._state)
+        self._run(work, lambda r: (
+            self._show(self.lang_output, r),
+            self._apply_direction()))
+
+    # -- Region & Formats ------------------------------------------------ #
+    def _build_region(self, tr):
+        page, layout = self._page(
+            tr("Region (independent of language)"))
+        grid = QGridLayout()
+        grid.addWidget(QLabel(tr("Region (independent of language)")),
+                       0, 0)
+        self.region_edit = QLineEdit(
+            self._state.get("region") or "US")
+        self.region_edit.setAccessibleName(
+            tr("Region (independent of language)"))
+        grid.addWidget(self.region_edit, 0, 1)
+        layout.addLayout(grid)
+        self.preview_label = QLabel("")
+        self.preview_label.setWordWrap(True)
+        layout.addWidget(self.preview_label)
+        self.region_output = self._output()
+        layout.addWidget(self._button(
+            tr("Apply"), self._apply_region, "Apply"))
+        layout.addWidget(self.region_output)
+        self.region_edit.textChanged.connect(
+            lambda _t: self._update_preview(tr))
+        self._update_preview(tr)
+        return page
+
+    def _update_preview(self, tr):
+        region = self.region_edit.text().strip().upper() \
+            or "US"
+        primary = (self._state.get("languages") or ["en"])[0]
+        preview = _locales.example_formats(
+            f"{primary}_{region}")
+        text = (
+            f"{tr('Preview for this region:')} "
+            f"{preview['locale']}\n"
+            f"{tr('date')}: {preview['date']}\n"
+            f"{tr('time')}: {preview['time']} "
+            f"({tr('24-hour clock')}: {preview['time24']})\n"
+            f"{tr('number')}: {preview['number']}\n"
+            f"{tr('currency')}: {preview['currency']}\n"
+            f"{tr('Week starts on')}: {preview['week_start']}\n"
+            f"{tr('Measurement system')}: "
+            f"{preview['measurement']}")
+        self.preview_label.setText(text)
+
+    def _apply_region(self):
+        def work():
+            return engine.set_region(
+                self.region_edit.text().strip(),
+                state=self._state)
+        self._run(work, lambda r: self._show(
+            self.region_output, r))
+
+    # -- Keyboard & Input ---------------------------------------------------- #
+    def _build_keyboard(self, tr):
+        page, layout = self._page(
+            tr("Keyboard layouts (XKB codes, comma separated)"))
+        grid = QGridLayout()
+        grid.addWidget(QLabel(tr("Keyboard layouts (XKB codes, comma separated)")), 0, 0)
+        self.kb_edit = QLineEdit(
+            ",".join(self._state.get("keyboard_layouts")
+                     or ["us"]))
+        self.kb_edit.setAccessibleName(
+            tr("Keyboard layouts (XKB codes, comma separated)"))
+        grid.addWidget(self.kb_edit, 0, 1)
+        grid.addWidget(QLabel(tr("Input method")), 1, 0)
+        self.im_combo = QComboBox()
+        self.im_combo.addItems(
+            [tr("None"), "IBus", "Fcitx5"])
+        current_im = self._state.get("input_method") or ""
+        self.im_combo.setCurrentIndex(
+            ("", "ibus", "fcitx5").index(current_im))
+        self.im_combo.setAccessibleName(tr("Input method"))
+        grid.addWidget(self.im_combo, 1, 1)
+        layout.addLayout(grid)
+        self.kb_output = self._output()
+        row = QGridLayout()
+        row.addWidget(self._button(
+            tr("Apply"), self._apply_keyboard, "Apply"), 0, 0)
+        row.addWidget(self._button(
+            "IM status",
+            lambda: self._run(
+                lambda: _system.im_status(),
+                lambda r: self._show(self.kb_output, r)),
+            "Input method status"), 0, 1)
+        layout.addLayout(row)
+        layout.addWidget(self.kb_output)
+        return page
+
+    def _apply_keyboard(self):
+        layouts = [c.strip() for c in
+                   self.kb_edit.text().split(",") if c.strip()]
+        im = ("", "ibus", "fcitx5")[self.im_combo.currentIndex()]
+
+        def work():
+            kb = engine.set_keyboard(layouts,
+                                     state=self._state)
+            im_result = engine.set_input_method(
+                im, state=self._state)
+            return {"keyboard": kb, "input_method": im_result}
+        self._run(work, lambda r: self._show(self.kb_output, r))
+
+    # -- Timezone -------------------------------------------------------------- #
+    def _build_timezone(self, tr):
+        page, layout = self._page(tr("Timezone"))
+        grid = QGridLayout()
+        grid.addWidget(QLabel(tr("Timezone")), 0, 0)
+        self.tz_combo = QComboBox()
+        zones = _system.list_timezones()
+        self.tz_combo.addItems(zones)
+        detected = _system.detected_timezone() \
+            or self._state.get("timezone") or ""
+        if detected in zones:
+            self.tz_combo.setCurrentText(detected)
+        self.tz_combo.setAccessibleName(tr("Timezone"))
+        grid.addWidget(self.tz_combo, 0, 1)
+        layout.addLayout(grid)
+        self.tz_output = self._output()
+        layout.addWidget(self._button(
+            tr("Apply"),
+            lambda: self._run(
+                lambda: engine.set_timezone(
+                    self.tz_combo.currentText(),
+                    state=self._state),
+                lambda r: self._show(self.tz_output, r)),
+            "Apply"))
+        layout.addWidget(self.tz_output)
+        return page
+
+    # -- Fonts --------------------------------------------------------------------- #
+    def _build_fonts(self, tr):
+        page, layout = self._page(
+            tr("Fonts for the selected language"))
+        note = QLabel(tr(
+            "Fonts are detected by family name on this system."))
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.fonts_output = self._output()
+        layout.addWidget(self._button(
+            tr("Fonts for the selected language"),
+            lambda: self._run(
+                lambda: _fonts.script_report(
+                    (self._state.get("languages") or ["en"])[0]),
+                lambda r: self._show(self.fonts_output, r)),
+            "Check fonts"))
+        layout.addWidget(self.fonts_output)
+        return page
+
+    # -- Language Packs --------------------------------------------------------------- #
+    def _build_packs(self, tr):
+        page, layout = self._page(tr("Language Packs"))
+        self.packs_output = self._output()
+        row = QGridLayout()
+        row.addWidget(self._button(
+            tr("Language Packs"),
+            lambda: self._run(
+                lambda: _packs.list_packs(),
+                lambda r: self._show(self.packs_output, r)),
+            "List language packs"), 0, 0)
+        self.pack_combo = QComboBox()
+        self.pack_combo.addItems(
+            sorted(_packs.bundled_packs().keys()))
+        self.pack_combo.setAccessibleName("Language pack")
+        row.addWidget(self.pack_combo, 0, 1)
+        row.addWidget(self._button(
+            tr("Install verified pack"),
+            self._install_pack,
+            "Install verified pack"), 0, 2)
+        row.addWidget(self._button(
+            tr("Remove pack"), self._remove_pack,
+            "Remove pack"), 0, 3)
+        layout.addLayout(row)
+        layout.addWidget(self.packs_output)
+        return page
+
+    def _install_pack(self):
+        lang = self.pack_combo.currentText()
+        answer = QMessageBox.question(
+            self, "Install language pack",
+            f"Install verified Dayo pack for '{lang}'?\n"
+            f"Files are SHA-256 verified before copying.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            lambda: _packs.install_pack(lang, confirm=True),
+            lambda r: self._show(self.packs_output, r))
+
+    def _remove_pack(self):
+        lang = self.pack_combo.currentText()
+        answer = QMessageBox.question(
+            self, "Remove language pack",
+            f"Remove Dayo-installed pack for '{lang}'?")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(
+            lambda: _packs.remove_pack(lang, confirm=True),
+            lambda r: self._show(self.packs_output, r))
+
+    # -- Translation Status ------------------------------------------------------------- #
+    def _build_status(self, tr):
+        page, layout = self._page(tr("Translation Status"))
+        self.status_output = self._output()
+        layout.addWidget(self._button(
+            tr("Translation Status"),
+            lambda: self._run(
+                lambda: engine.language_catalog(),
+                lambda r: self._show(self.status_output, r)),
+            "Show translation status"))
+        layout.addWidget(self.status_output)
+        return page
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = LanguageCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

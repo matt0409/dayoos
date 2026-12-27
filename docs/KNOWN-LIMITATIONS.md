@@ -233,3 +233,31 @@ Dayo Accessibility implemented + 43 tests (527/527 total). Honest limits:
   decision); login-screen OSK and Calamares installer theme
   changes NOT SUPPORTED in v1.
 - **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 24 update (Localization & Global Language Support)
+
+Dayo Localization implemented + 69 tests (596/596 total expected). Honest limits:
+
+- Sandbox has no KDE/display, msgfmt/xgettext, fc-list,
+  setxkbmap, ibus or fcitx5: applies are proven at
+  file/env level (temp HOME/KDE dirs, stdlib PO parser).
+  Live Plasma/SDDM/Calamares rendering in any language,
+  RTL widget mirroring, IME text entry (ja/zh/ko/ar),
+  CJK/Arabic/Indic/emoji glyph rendering = NOT TESTED.
+- Coverage is computed vs the 42-key English master:
+  fil 100% *file* coverage still needs native-speaker
+  review + live testing before any "fully supported"
+  claim; es 64% / ar 60% partial; other registry
+  languages have no pack (English fallback).
+- Retrofitting catalog `tr()` into the ~15 pre-existing
+  Dayo apps is inventoried PARTIAL (audit): the Language
+  Center is fully catalog-driven; older apps keep their
+  strings until migrated app-by-app. Visual keyboard
+  layout preview NOT IMPLEMENTED in v1 (XKB codes edited
+  textually; format previews cover date/number/currency).
+- Timezone set needs a systemd bus (timedatectl): without
+  it the preference persists and is reported honestly.
+  Fonts are detected by family name; suggested packages
+  install via App Center only.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).

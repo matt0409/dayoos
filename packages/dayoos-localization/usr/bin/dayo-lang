@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""`dayo-lang` — Dayo Localization CLI (Phase 24).
+
+  dayo-lang status | doctor
+  dayo-lang languages
+  dayo-lang set-language <code>[,<code>...]
+  dayo-lang set-region <CC>
+  dayo-lang formats <locale-tag>
+  dayo-lang timezone status|list|set <IANA-zone>
+  dayo-lang keyboard status|set <xkb[,xkb...]>
+  dayo-lang input-method status|set none|ibus|fcitx5
+  dayo-lang fonts <language>
+  dayo-lang packs list|install <lang> --yes|remove <lang> --yes|system
+  dayo-lang coverage
+  dayo-lang intent "<text>"
+  dayo-lang explain <topic>
+
+Exit codes: 0 ok · 1 operation failed · 2 usage/not found ·
+3 needs confirmation. Language changes apply per-user
+(plasma env + KDE Translations) at next login; English
+is always kept as fallback. Coverage is computed from
+catalogs — no language is claimed fully supported on
+file existence alone.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    from pathlib import Path as _P
+    _dev_lib = _P(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_i18n import audit as _audit  # noqa: E402
+from dayo_i18n import config as _cfg  # noqa: E402
+from dayo_i18n import contrib as _contrib  # noqa: E402
+from dayo_i18n import engine  # noqa: E402
+from dayo_i18n import fonts as _fonts  # noqa: E402
+from dayo_i18n import locales as _locales  # noqa: E402
+from dayo_i18n import packs as _packs  # noqa: E402
+from dayo_i18n import system as _system  # noqa: E402
+
+USAGE = __doc__
+
+
+def _print(obj):
+    if isinstance(obj, str):
+        print(obj)
+    else:
+        print(json.dumps(obj, indent=2, default=str))
+
+
+def _positional(args):
+    return [a for a in args if not a.startswith("--")]
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-lang {engine.ENGINE_VERSION} "
+              f"(Dayo Localization)")
+        return 0
+    cmd = args[0]
+    rest = args[1:]
+    yes = "--yes" in rest
+    state = _cfg.load_state()
+
+    try:
+        if cmd == "status":
+            _print(engine.overview(state))
+            return 0
+        if cmd == "doctor":
+            import shutil
+            tools = {}
+            for tool in ("timedatectl", "localectl",
+                         "ibus", "fcitx5", "fc-list",
+                         "dpkg-query", "apt-cache"):
+                tools[tool] = shutil.which(tool) is not None
+            _print({"tools": tools,
+                    "timezones_available":
+                        len(_system.list_timezones()),
+                    "detail": "missing IM/font tools are "
+                              "guidance (App Center); "
+                              "localization stays in "
+                              "current language until "
+                              "you change it"})
+            return 0
+        if cmd == "languages":
+            _print(engine.language_catalog())
+            return 0
+        if cmd == "set-language":
+            pos = _positional(rest)
+            if not pos:
+                print("usage: dayo-lang set-language "
+                      "<code>[,<code>...]  e.g. fil,en",
+                      file=sys.stderr)
+                return 2
+            chain = pos[0].split(",")
+            result = engine.set_languages(
+                chain, state=state)
+            _print(result)
+            return 0 if result.get("applied") else 1
+        if cmd == "set-region":
+            pos = _positional(rest)
+            if not pos:
+                print("usage: dayo-lang set-region <CC>",
+                      file=sys.stderr)
+                return 2
+            result = engine.set_region(pos[0], state=state)
+            _print(result)
+            return 0 if result.get("applied") else 1
+        if cmd == "formats":
+            pos = _positional(rest)
+            tag = pos[0] if pos else "en_US"
+            _print(_locales.example_formats(tag))
+            return 0
+        if cmd == "timezone":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print({
+                    "preference": state.get("timezone")
+                    or None,
+                    "detected": _system.detected_timezone(),
+                })
+                return 0
+            if action == "list":
+                _print(_system.list_timezones())
+                return 0
+            if action == "set":
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-lang timezone set "
+                          "<IANA-zone>", file=sys.stderr)
+                    return 2
+                result = engine.set_timezone(
+                    pos[0], state=state)
+                _print(result)
+                return 0
+            print(f"unknown timezone action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "keyboard":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print({
+                    "configured": state.get(
+                        "keyboard_layouts"),
+                    "kde_now": _system.current_kde_layouts(),
+                    "shared_with": "kwinrc [Xkb] Layout",
+                })
+                return 0
+            if action == "set":
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-lang keyboard set "
+                          "<xkb[,xkb...]>", file=sys.stderr)
+                    return 2
+                result = engine.set_keyboard(
+                    pos[0].split(","), state=state)
+                _print(result)
+                return 0 if result.get("applied") else 1
+            print(f"unknown keyboard action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "input-method":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print({"configured": state.get(
+                            "input_method") or None,
+                        **_system.im_status()})
+                return 0
+            if action == "set":
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-lang input-method "
+                          "set none|ibus|fcitx5",
+                          file=sys.stderr)
+                    return 2
+                result = engine.set_input_method(
+                    pos[0], state=state)
+                _print(result)
+                return 0
+            print(f"unknown input-method action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "fonts":
+            pos = _positional(rest)
+            lang = pos[0] if pos else (
+                state.get("languages") or ["en"])[0]
+            _print(_fonts.script_report(lang))
+            return 0
+        if cmd == "packs":
+            action = rest[0] if rest else "list"
+
+            def coverage_fn(lang):
+                report = _contrib.full_report()
+                entry = (report.get("languages") or {}) \
+                    .get(lang)
+                return entry["coverage_percent"] \
+                    if entry else None
+
+            if action == "list":
+                _print(_packs.list_packs(
+                    coverage_fn=coverage_fn))
+                return 0
+            if action == "install":
+                if not yes:
+                    print("refused: pack installation "
+                          "needs --yes confirmation",
+                          file=sys.stderr)
+                    return 3
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-lang packs install "
+                          "<lang> --yes", file=sys.stderr)
+                    return 2
+                _print(_packs.install_pack(pos[0],
+                                           confirm=True))
+                return 0
+            if action == "remove":
+                if not yes:
+                    print("refused: pack removal needs "
+                          "--yes confirmation",
+                          file=sys.stderr)
+                    return 3
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-lang packs remove "
+                          "<lang> --yes", file=sys.stderr)
+                    return 2
+                _print(_packs.remove_pack(pos[0],
+                                          confirm=True))
+                return 0
+            if action == "system":
+                _print(_packs.system_pack_status())
+                return 0
+            print(f"unknown packs action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "coverage":
+            _print(_contrib.full_report())
+            return 0
+        if cmd == "intent":
+            text = " ".join(_positional(rest))
+            if not text:
+                print("usage: dayo-lang intent \"<text>\"",
+                      file=sys.stderr)
+                return 2
+            result = engine.handle_intent(text,
+                                          state=state)
+            _print(result)
+            if result.get("intent") == "unknown":
+                return 1
+            return 0 if result.get("executed") \
+                or result.get("intent") in (
+                    "explain", "status") else 1
+        if cmd == "explain":
+            topic = rest[0] if rest else "status"
+            _print(engine.explain_with_ai(
+                topic, engine.overview(state)))
+            return 0
+        if cmd == "history":
+            _print(_audit.read(50))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except (_packs.PackError, _system.SystemLocaleError,
+            engine.LocalizationError,
+            _cfg.LangConfigError,
+            ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

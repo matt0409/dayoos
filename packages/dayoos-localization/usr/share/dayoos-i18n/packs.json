@@ -1,0 +1,20 @@
+{
+  "fil": {
+    "version": "1.0.0",
+    "files": {
+      "fil.po": "db0b01a27d7d009527e38f5415e1cb4dbe369c751ab9fb0c49c425ce0a988fea"
+    }
+  },
+  "es": {
+    "version": "1.0.0",
+    "files": {
+      "es.po": "235003ac34259e5e19ef4ab348236feedc462f6d49108b9cf5244d451edb2792"
+    }
+  },
+  "ar": {
+    "version": "1.0.0",
+    "files": {
+      "ar.po": "0ea38fe95e0166635773bf324082f581f2ecc7d1056d539b417daef865529af0"
+    }
+  }
+}

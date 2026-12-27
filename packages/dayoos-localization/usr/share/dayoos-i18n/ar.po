@@ -1,0 +1,147 @@
+# Dayo OS — Arabic (partial catalog, Phase 24).
+# Plural order (CLDR ar): zero, one, two, few, many, other.
+msgid ""
+msgstr ""
+"Project-Id-Version: dayoos-i18n 1.0\n"
+"Language: ar\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);\n"
+"Version: 1.0.0\n"
+
+msgid "Dayo Language Center"
+msgstr "مركز لغة Dayo"
+
+msgid "Display Language"
+msgstr "لغة العرض"
+
+msgid "Region & Formats"
+msgstr "المنطقة والتنسيقات"
+
+msgid "Keyboard & Input"
+msgstr "لوحة المفاتيح والإدخال"
+
+msgid "Timezone"
+msgstr "المنطقة الزمنية"
+
+msgid "Fonts"
+msgstr "الخطوط"
+
+msgid "Language Packs"
+msgstr "حزم اللغات"
+
+msgid "Translation Status"
+msgstr "حالة الترجمة"
+
+msgid "Choose your display language. English is always kept as fallback."
+msgstr "اختر لغة العرض. تبقى الإنجليزية دائمًا بديلًا احتياطيًا."
+
+msgid "Preferred language order"
+msgstr "ترتيب اللغات المفضلة"
+
+msgid "Add language"
+msgstr "إضافة لغة"
+
+msgid "Remove language"
+msgstr ""
+
+msgid "Region (independent of language)"
+msgstr ""
+
+msgid "Preview for this region:"
+msgstr ""
+
+msgid "Keyboard layouts (XKB codes, comma separated)"
+msgstr ""
+
+msgid "Input method"
+msgstr "طريقة الإدخال"
+
+msgid "None"
+msgstr "لا شيء"
+
+msgid "Apply"
+msgstr "تطبيق"
+
+msgid "Undo"
+msgstr "تراجع"
+
+msgid "Restore defaults"
+msgstr "استعادة الافتراضي"
+
+msgid "Current system language takes effect at next login."
+msgstr "تسري لغة النظام الحالية عند تسجيل الدخول التالي."
+
+msgid "Verified install"
+msgstr ""
+
+msgid "Remove pack"
+msgstr ""
+
+msgid "Coverage"
+msgstr "التغطية"
+
+msgid "Fonts for the selected language"
+msgstr ""
+
+msgid "Missing-glyph risk"
+msgstr ""
+
+msgid "Ready"
+msgstr "جاهز"
+
+msgid "Settings applied and verified."
+msgstr "تم تطبيق الإعدادات والتحقق منها."
+
+msgid "Change needs confirmation first."
+msgstr ""
+
+msgid "date"
+msgstr "التاريخ"
+
+msgid "time"
+msgstr "الوقت"
+
+msgid "number"
+msgstr ""
+
+msgid "currency"
+msgstr "العملة"
+
+msgid "24-hour clock"
+msgstr "ساعة ٢٤ ساعة"
+
+msgid "12-hour clock"
+msgstr ""
+
+msgid "%(n)d language pack installed"
+msgid_plural "%(n)d language packs installed"
+msgstr[0] "لم تُثبَّت حزم لغات (%(n)d)"
+msgstr[1] "تم تثبيت حزمة لغة واحدة (%(n)d)"
+msgstr[2] "تم تثبيت حزمتا لغة (%(n)d)"
+msgstr[3] "تم تثبيت %(n)d حزم لغات"
+msgstr[4] "تم تثبيت %(n)d حزمة لغة"
+msgstr[5] "تم تثبيت %(n)d حزمة لغات"
+
+msgid "%(n)d file changed"
+msgid_plural "%(n)d files changed"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+msgid "No pack installed yet."
+msgstr ""
+
+msgid "Install verified pack"
+msgstr ""
+
+msgid "Fonts are detected by family name on this system."
+msgstr ""
+
+msgid "Week starts on"
+msgstr ""
+
+msgid "Measurement system"
+msgstr ""

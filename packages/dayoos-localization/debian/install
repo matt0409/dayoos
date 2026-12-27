@@ -1,0 +1,11 @@
+usr/lib/python3/dist-packages/dayo_i18n usr/lib/python3/dist-packages
+usr/bin/dayo-lang usr/bin
+usr/bin/dayo-language-center usr/bin
+usr/share/dayoos-i18n/en.po usr/share/dayoos-i18n
+usr/share/dayoos-i18n/fil.po usr/share/dayoos-i18n
+usr/share/dayoos-i18n/es.po usr/share/dayoos-i18n
+usr/share/dayoos-i18n/ar.po usr/share/dayoos-i18n
+usr/share/dayoos-i18n/packs.json usr/share/dayoos-i18n
+usr/share/applications/org.dayoos.LanguageCenter.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/org.dayoos.LanguageCenter.svg usr/share/icons/hicolor/scalable/apps
+usr/share/doc/dayoos-localization/LOCALIZATION.md usr/share/doc/dayoos-localization

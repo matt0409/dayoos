@@ -1,0 +1,140 @@
+# Dayo OS — Spanish (partial catalog, Phase 24).
+# Untranslated entries intentionally left empty: they fall
+# back to English and count against coverage.
+msgid ""
+msgstr ""
+"Project-Id-Version: dayoos-i18n 1.0\n"
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Version: 1.0.0\n"
+
+msgid "Dayo Language Center"
+msgstr "Centro de idioma de Dayo"
+
+msgid "Display Language"
+msgstr "Idioma de visualización"
+
+msgid "Region & Formats"
+msgstr "Región y formatos"
+
+msgid "Keyboard & Input"
+msgstr "Teclado y entrada"
+
+msgid "Timezone"
+msgstr "Zona horaria"
+
+msgid "Fonts"
+msgstr "Fuentes"
+
+msgid "Language Packs"
+msgstr "Paquetes de idioma"
+
+msgid "Translation Status"
+msgstr ""
+
+msgid "Choose your display language. English is always kept as fallback."
+msgstr "Elige tu idioma de visualización. El inglés se mantiene siempre como alternativa."
+
+msgid "Preferred language order"
+msgstr "Orden de idiomas preferidos"
+
+msgid "Add language"
+msgstr "Añadir idioma"
+
+msgid "Remove language"
+msgstr ""
+
+msgid "Region (independent of language)"
+msgstr "Región (independiente del idioma)"
+
+msgid "Preview for this region:"
+msgstr "Vista previa para esta región:"
+
+msgid "Keyboard layouts (XKB codes, comma separated)"
+msgstr "Distribuciones de teclado (códigos XKB, separados por comas)"
+
+msgid "Input method"
+msgstr "Método de entrada"
+
+msgid "None"
+msgstr "Ninguno"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Undo"
+msgstr ""
+
+msgid "Restore defaults"
+msgstr "Restablecer valores predeterminados"
+
+msgid "Current system language takes effect at next login."
+msgstr "El idioma actual del sistema se aplicará en el próximo inicio de sesión."
+
+msgid "Verified install"
+msgstr ""
+
+msgid "Remove pack"
+msgstr ""
+
+msgid "Coverage"
+msgstr "Cobertura"
+
+msgid "Fonts for the selected language"
+msgstr "Fuentes para el idioma seleccionado"
+
+msgid "Missing-glyph risk"
+msgstr ""
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Settings applied and verified."
+msgstr ""
+
+msgid "Change needs confirmation first."
+msgstr ""
+
+msgid "date"
+msgstr "fecha"
+
+msgid "time"
+msgstr "hora"
+
+msgid "number"
+msgstr ""
+
+msgid "currency"
+msgstr "moneda"
+
+msgid "24-hour clock"
+msgstr "Reloj de 24 horas"
+
+msgid "12-hour clock"
+msgstr ""
+
+msgid "%(n)d language pack installed"
+msgid_plural "%(n)d language packs installed"
+msgstr[0] "%(n)d paquete de idioma instalado"
+msgstr[1] "%(n)d paquetes de idioma instalados"
+
+msgid "%(n)d file changed"
+msgid_plural "%(n)d files changed"
+msgstr[0] "%(n)d archivo cambiado"
+msgstr[1] "%(n)d archivos cambiados"
+
+msgid "No pack installed yet."
+msgstr ""
+
+msgid "Install verified pack"
+msgstr ""
+
+msgid "Fonts are detected by family name on this system."
+msgstr ""
+
+msgid "Week starts on"
+msgstr ""
+
+msgid "Measurement system"
+msgstr ""

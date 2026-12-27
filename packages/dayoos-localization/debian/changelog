@@ -1,0 +1,8 @@
+dayoos-localization (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo localization package (Phase 24):
+    dayo_i18n engine, `dayo-lang` CLI, Dayo Language
+    Center GUI, en/fil/es/ar catalogs (coverage computed,
+    no language claimed fully supported), SHA-256-verified
+    language packs, regional formats, keyboard/timezone/
+    font management, AI intents. English default+fallback.
