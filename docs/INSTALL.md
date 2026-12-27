@@ -34,7 +34,7 @@ sudo dd if=dayoos-*.iso of=/dev/sdX bs=4M status=progress && sync
 1. Plug the stick in and restart.
 2. Press the boot-menu key during startup — usually `F12`, `F8`, `Esc`,
    or `F2` (varies by brand).
-3. Choose the USB stick (UEFI or legacy — both work).
+3. Choose the USB stick (UEFI entry; a legacy BIOS entry also exists on x86_64 — see Known Limitations: first hardware boot verification is still pending).
 4. At the DAYO OS menu:
    - **Try DAYO OS** — live session, nothing is changed on your disk.
    - **Install DAYO OS** — straight into the installer.
@@ -63,5 +63,5 @@ Welcome to your new desktop! 🎉
 | Stick doesn't appear in boot menu | Try another USB port (USB 2.0), or disable "Fast Boot" in BIOS |
 | Black screen at boot | Choose **Safe graphics** (nomodeset) |
 | Wi-Fi not working | Reboot once; firmware loads on first boot. Check `dmesg \| grep -i firmware` |
-| Secure Boot blocks the stick | DAYO OS uses signed shim — make sure Secure Boot is **on**, or disable it in BIOS |
+| Secure Boot blocks the stick | DAYO OS ships a signed shim (via Debian) and is designed to boot with Secure Boot **on** — leave it enabled and do not disable it as a workaround. If firmware blocks the stick, update the firmware, try another USB port/entry, and see Known Limitations (first Secure Boot boot test pending) |
 | Installer doesn't see the disk | Boot with **Safe graphics**, or check the disk in `gparted` from the live session |

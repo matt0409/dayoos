@@ -4,3 +4,4 @@ usr/lib/python3/dist-packages/dayo_installer usr/lib/python3/dist-packages
 usr/share/applications/dayo-installer.desktop usr/share/applications
 usr/share/icons/hicolor/scalable/apps/dayo-installer.svg usr/share/icons/hicolor/scalable/apps
 usr/share/doc/dayoos-installer/INSTALLER.md usr/share/doc/dayoos-installer
+usr/share/polkit-1/actions/org.dayoos.installer.policy usr/share/polkit-1/actions
