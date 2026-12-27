@@ -81,7 +81,7 @@ find "$SRC/packages" -name '*.deb' -exec cp {} "$ROOTFS/dayoos-debs/" \; 2>/dev/
 # the remote apt line and install the .debs separately below.
 PKGS=$(grep -v '^[[:space:]#]' "$PACKAGES_LIST" \
     | grep -v '^[[:space:]]*$' \
-    | grep -v -E '^[[:space:]]*dayoos-(base|desktop|live|backup|compat)[[:space:]]*$' \
+    | grep -v -E '^[[:space:]]*dayoos-(base|desktop|live|backup|compat|appcenter)[[:space:]]*$' \
     | tr '\n' ' ')
 # Ubuntu kernel meta-package name differs (also on amd64).
 if [ "$DISTRO" = ubuntu ]; then
@@ -127,6 +127,11 @@ for hook in "$SRC"/build/hooks/*.sh; do
     chroot "$ROOTFS" /bin/bash -e /tmp/hook.sh
     rm -f "$ROOTFS/tmp/hook.sh"
 done
+
+# Ship the per-suite package lists so the installed App Center can label
+# "Verified — included in the Dayo OS image" from on-system data.
+mkdir -p "$ROOTFS/usr/share/dayoos/package-lists"
+cp "$SRC"/build/packages.*.list "$ROOTFS/usr/share/dayoos/package-lists/" 2>/dev/null || true
 
 # ---------------------------------------------------------------- squashfs
 log "Squashing rootfs → LiveOS/squashfs.img…"

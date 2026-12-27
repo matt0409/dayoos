@@ -1,0 +1,490 @@
+#!/usr/bin/env python3
+"""Dayo Universal App Center — command line.
+
+Every transaction goes through the app-center engine: validated identifiers,
+structured argv, explicit confirmation, one transaction at a time, recorded
+history.  System-wide apt operations need administrator rights (pkexec);
+the engine refuses unprivileged runs with the exact command to use.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_appcenter import engine as ac  # noqa: E402
+from dayo_compat import engine as compat  # noqa: E402
+
+
+def interactive():
+    return sys.stdin.isatty()
+
+
+def confirm_or_raise(args, prompt, warning=None):
+    if getattr(args, "yes", False):
+        return True
+    if warning:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    if not interactive():
+        raise ac.ConfirmationRequired(
+            "Confirmation required but stdin is not interactive. "
+            "Review the warnings and re-run with --yes.")
+    return input(f"{prompt} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def progress_printer(event):
+    line = event.get("line") or ""
+    if line:
+        sys.stderr.write(f"\r{line[:120]:<120}")
+        sys.stderr.flush()
+
+
+def show_app(row):
+    compat_label = row.get("compatibility") or "Not Tested"
+    print(f"{row.get('name') or row.get('id')}  [{row.get('format') or row.get('source')}]"
+          f"  compat: {compat_label}"
+          + ("  (installed)" if row.get("installed") else ""))
+
+
+def cmd_search(args):
+    result = ac.search_catalog(
+        args.term or "",
+        sources=tuple(args.sources.split(",")) if args.sources else
+        ("apt", "flatpak", "installed"),
+        use_cache=not args.no_cache)
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+        return 0
+    if result["stale"]:
+        print("Showing cached catalog data (live sources failed — "
+              "possibly offline).", file=sys.stderr)
+    for err in result["errors"]:
+        print(f"Source error: {err}", file=sys.stderr)
+    if not result["results"]:
+        print("No matches. (Search covers apt package names, Flatpak "
+              "remotes and installed launcher entries.)")
+    for row in result["results"]:
+        show_app(row)
+    return 0
+
+
+def cmd_installed(args):
+    if args.json:
+        print(json.dumps(ac.installed_apps(), indent=2, default=str))
+        return 0
+    for app in ac.installed_apps():
+        show_app({"name": app["name"], "id": app["id"],
+                  "format": app["source"], "installed": True,
+                  "compatibility": app["compatibility"]})
+    return 0
+
+
+def cmd_included(args):
+    apps = ac.included_apps()
+    if args.json:
+        print(json.dumps(apps, indent=2, default=str))
+        return 0
+    print("Verified — included in the Dayo OS ISO package lists and "
+          "installed here:")
+    for app in apps:
+        print(f"  {app['name']}  ({app['id']}"
+              + (f", {app['version']}" if app.get("version") else "") + ")")
+    if not apps:
+        print("  (none matched — desktop ids rarely equal package names; "
+              "the Verified label is intentionally conservative.)")
+    return 0
+
+
+def cmd_details(args):
+    kind = args.kind
+    if kind == "apt":
+        info = ac.apt_show(args.id)
+        if args.format == "flatpak":
+            info["flatpak_permissions"] = ac.flatpak_permissions(args.id)
+    elif kind == "flatpak":
+        info = {"id": args.id, "source": "flatpak", "format": "flatpak",
+                "flatpak_permissions": ac.flatpak_permissions(args.id),
+                "compatibility": ac.LABEL_NOT_TESTED,
+                "compatibility_detail": "Flatpak availability via remote; "
+                                        "not launch-tested by Dayo."}
+        try:
+            mine = {a["id"]: a for a in compat.flatpak_list()}
+            if args.id in mine:
+                info["installed"] = True
+                info["installed_version"] = mine[args.id].get("version")
+                info["compatibility"] = ac.LABEL_WORKING
+        except Exception:  # noqa: BLE001
+            pass
+    elif kind == "deb":
+        info = compat.deb_info(args.file)
+        ok, msg = compat.deb_arch_supported(info)
+        info.update({"source": "deb-file", "format": "deb-file",
+                     "architecture_supported": ok, "architecture_note": msg,
+                     "compatibility": ac.LABEL_NOT_TESTED if ok else ac.LABEL_UNSUPPORTED,
+                     "compatibility_detail": "Local DEB file. Installing it "
+                     "runs the package's maintainer scripts as root — "
+                     "review its source before confirming."})
+    elif kind == "appimage":
+        info = compat.appimage_info(args.file)
+        info.update({"source": "appimage", "format": "appimage",
+                     "compatibility": ac.LABEL_NOT_TESTED if info["is_appimage"]
+                     else ac.LABEL_UNSUPPORTED})
+    elif kind == "macho":
+        info = compat.macho_info(args.file)
+        info.update({"source": "macos", "format": "macos",
+                     "compatibility": ac.LABEL_EXPERIMENTAL,
+                     "compatibility_detail": compat.EXPERIMENTAL_LABEL})
+    print(json.dumps(info, indent=2, ensure_ascii=False, default=str)
+          if args.json else _human_details(info))
+    return 0
+
+
+def _human_details(info):
+    lines = []
+    for key in ("id", "name", "package", "version", "architecture",
+                "maintainer", "homepage", "section", "description",
+                "installed_size_kb", "kind"):
+        if info.get(key):
+            lines.append(f"{key}: {info[key]}")
+    if info.get("depends"):
+        lines.append("depends: " + ", ".join(str(d) for d in info["depends"]))
+    if info.get("flatpak_permissions"):
+        lines.append("flatpak_permissions:\n" + info["flatpak_permissions"])
+    lines.append(f"compatibility: {info.get('compatibility')}")
+    if info.get("compatibility_detail"):
+        lines.append(f"  {info['compatibility_detail']}")
+    if info.get("installed"):
+        lines.append("installed: yes"
+                     + (f" ({info.get('installed_version')})"
+                        if info.get("installed_version") else ""))
+    return "\n".join(lines)
+
+
+def cmd_updates(args):
+    data = ac.all_updates()
+    if args.json:
+        print(json.dumps(data, indent=2, default=str))
+        return 0
+    if data["apt_error"]:
+        print(f"apt updates unavailable: {data['apt_error']}")
+    for u in data["apt"]:
+        print(f"apt: {u['name']} -> {u.get('version')} ({u.get('arch')})")
+    for u in data["flatpak"]:
+        print(f"flatpak: {u['name']} ({u['id']}) -> {u.get('version')}")
+    if not data["apt"] and not data["flatpak"]:
+        print("No updates reported by apt or Flatpak.")
+    return 0
+
+
+def cmd_install(args):
+    cancel = threading.Event()
+    kind = args.kind
+    if kind == "apt":
+        ok = confirm_or_raise(args, f"Install apt package {args.id} (admin)?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        result = ac.apt_install(args.id, confirm=True,
+                                progress=progress_printer, cancel_event=cancel)
+    elif kind == "flatpak":
+        ok = confirm_or_raise(args, f"Install Flatpak app {args.id}?", warning=
+                              "Flatpak apps are sandboxed but still run with "
+                              "your data access as granted by their "
+                              "permissions (see details).")
+        if not ok:
+            print("Aborted.")
+            return 1
+        result = ac.flatpak_install(args.id, confirm=True,
+                                    progress=progress_printer)
+    elif kind == "deb":
+        ok = confirm_or_raise(args, f"Install local DEB {args.file} (admin)?",
+                              warning="Installing a local DEB runs its "
+                                      "maintainer scripts as root. Only "
+                                      "install packages from trusted sources.")
+        if not ok:
+            print("Aborted.")
+            return 1
+        result = ac.install_deb_file(args.file, confirm=True)
+    elif kind == "appimage":
+        ok = confirm_or_raise(args, f"Integrate AppImage {args.file}?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        result = ac.integrate_appimage(args.file, confirm=True)
+    elif kind == "wine":
+        ok = confirm_or_raise(args, f"Run Windows installer {args.file} in "
+                                     f"prefix {args.prefix}?",
+                              warning=compat.WINDOWS_WARNING)
+        if not ok:
+            print("Aborted; installer NOT executed.")
+            return 1
+        result = ac.wine_installer(args.prefix, args.file, confirm=True)
+    elif kind == "apk":
+        ok = confirm_or_raise(args, f"Install APK {args.file} into Waydroid?",
+                              warning=compat.APK_WARNING)
+        if not ok:
+            print("Aborted; APK NOT installed.")
+            return 1
+        result = ac.android_apk(args.file, confirm=True)
+    else:
+        return 1
+    sys.stderr.write("\n")
+    print(json.dumps(result, indent=2, default=str) if args.json
+          else f"Done: {result}")
+    return 0
+
+
+def cmd_remove(args):
+    kind = args.kind
+    if kind == "apt":
+        ok = confirm_or_raise(args, f"Remove apt package {args.id}"
+                                     + (" (purge config too)" if args.purge else "")
+                                     + " (admin)?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        result = ac.apt_remove(args.id, confirm=True, purge=args.purge,
+                               progress=progress_printer)
+    elif kind == "flatpak":
+        ok = confirm_or_raise(args, f"Remove Flatpak app {args.id}?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        result = ac.flatpak_remove(args.id, confirm=True)
+    elif kind == "appimage":
+        ok = confirm_or_raise(args, f"Remove managed AppImage {args.file}?")
+        if not ok:
+            print("Aborted.")
+            return 1
+        result = ac.remove_appimage(args.file, confirm=True)
+    else:
+        return 1
+    print(json.dumps(result, indent=2, default=str) if args.json
+          else f"Done: {result}")
+    return 0
+
+
+def cmd_update(args):
+    ok = confirm_or_raise(args, "Apply available updates"
+                               + (f" for {args.id}" if args.id else "")
+                               + " (admin for apt)?")
+    if not ok:
+        print("Aborted.")
+        return 1
+    if args.kind == "apt":
+        result = ac.apt_upgrade(args.id, confirm=True,
+                                progress=progress_printer)
+    elif args.kind == "flatpak":
+        result = ac.flatpak_update(confirm=True)
+    else:
+        return 1
+    print(json.dumps(result, indent=2, default=str) if args.json
+          else f"Updates applied: {result.get('upgraded', 'flatpak')}")
+    return 0
+
+
+def cmd_repair(args):
+    ok = confirm_or_raise(args, "Run Flatpak repair?")
+    if not ok:
+        print("Aborted.")
+        return 1
+    print(json.dumps(ac.flatpak_repair(confirm=True), indent=2, default=str))
+    return 0
+
+
+def cmd_repos(args):
+    action = args.action
+    if action == "list":
+        repos = ac.list_repositories()
+        if args.json:
+            print(json.dumps({"apt": repos, "flatpak": ac.flatpak_remotes()},
+                             indent=2, default=str))
+            return 0
+        print("APT repositories:")
+        for r in repos:
+            state = "enabled" if r["enabled"] else "DISABLED"
+            print(f"  [{state}] {r['uri']} {r.get('suite') or ''} "
+                  f"{' '.join(r.get('components') or [])}  ({r['kind']}, "
+                  f"signing: {r['signing']})")
+        print("Flatpak remotes:")
+        for r in ac.flatpak_remotes():
+            print(f"  {r['name']}\t{r['url']}")
+        return 0
+    if action == "add":
+        warning = (
+            "Enabling a new repository lets it provide software that can "
+            "replace system packages. Only add repositories from publishers "
+            "you trust, and review their signing key.")
+        ok = confirm_or_raise(args, f"Add repository {args.name} "
+                                     f"({args.uri} {args.suite})?",
+                              warning=warning)
+        if not ok:
+            print("Aborted; repository NOT added.")
+            return 1
+        result = ac.add_repository(
+            args.name, args.uri, args.suite,
+            args.components.split() if args.components else ["main"],
+            confirm=True, allow_insecure=args.allow_insecure)
+        print(json.dumps(result, indent=2, default=str))
+        return 0
+    if action == "enable":
+        if not confirm_or_raise(args, f"Enable repository {args.uri}?"):
+            print("Aborted.")
+            return 1
+        print(json.dumps(ac.set_repo_by_uri(args.uri, args.suite, True,
+                                            confirm=True), indent=2))
+        return 0
+    if action == "disable":
+        if not confirm_or_raise(args, f"Disable repository {args.uri}?"):
+            print("Aborted.")
+            return 1
+        print(json.dumps(ac.set_repo_by_uri(args.uri, args.suite, False,
+                                            confirm=True), indent=2))
+        return 0
+    if action == "remove":
+        if not confirm_or_raise(args, f"Remove Dayo-added repository "
+                                       f"{args.name}?"):
+            print("Aborted.")
+            return 1
+        print(json.dumps(ac.remove_repository(args.name, confirm=True),
+                         indent=2))
+        return 0
+    if action == "flatpak-add":
+        ok = confirm_or_raise(args, f"Add Flatpak remote {args.name} "
+                                     f"({args.uri})?",
+                              warning="A Flatpak remote can provide "
+                                      "applications and runtimes. Only add "
+                                      "remotes you trust.")
+        if not ok:
+            print("Aborted.")
+            return 1
+        print(json.dumps(ac.flatpak_remote_add(args.name, args.uri,
+                                               confirm=True), indent=2))
+        return 0
+    if action == "flatpak-remove":
+        if not confirm_or_raise(args, f"Remove Flatpak remote {args.name}?"):
+            print("Aborted.")
+            return 1
+        print(json.dumps(ac.flatpak_remote_remove(args.name, confirm=True),
+                         indent=2))
+        return 0
+    return 1
+
+
+def cmd_history(args):
+    rows = ac.read_history(args.limit)
+    if args.json:
+        print(json.dumps(rows, indent=2, default=str))
+    else:
+        for r in rows:
+            print(f"{r.get('at')}  {r.get('action')}  {r.get('format')}  "
+                  f"{r.get('id')}  -> {r.get('result')}"
+                  + (f"  ({r.get('detail')})" if r.get("detail") else ""))
+        if not rows:
+            print("No transactions recorded yet.")
+    return 0
+
+
+def cmd_cache(args):
+    print(json.dumps(ac.clear_cache(), indent=2))
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="dayo-appcenter",
+                                description="Dayo Universal App Center")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true")
+    common.add_argument("--yes", action="store_true",
+                        help="Confirm the operation (after warnings)")
+    sub = p.add_subparsers(dest="command")
+
+    s = sub.add_parser("search", parents=[common], help="Search catalogs")
+    s.add_argument("term", nargs="?", default="")
+    s.add_argument("--sources", help="Comma list: apt,flatpak,installed")
+    s.add_argument("--no-cache", action="store_true")
+    s.set_defaults(func=cmd_search)
+
+    s = sub.add_parser("installed", parents=[common])
+    s.set_defaults(func=cmd_installed)
+    s = sub.add_parser("included", parents=[common],
+                       help="Verified: ISO-included installed apps")
+    s.set_defaults(func=cmd_included)
+
+    s = sub.add_parser("details", parents=[common])
+    s.add_argument("--kind", choices=["apt", "flatpak", "deb", "appimage",
+                                      "macho"], required=True)
+    s.add_argument("--id")
+    s.add_argument("--file")
+    s.add_argument("--format", choices=["apt", "flatpak"], default="apt")
+    s.set_defaults(func=cmd_details)
+
+    s = sub.add_parser("updates", parents=[common])
+    s.set_defaults(func=cmd_updates)
+
+    s = sub.add_parser("install", parents=[common])
+    s.add_argument("--kind", choices=["apt", "flatpak", "deb", "appimage",
+                                      "wine", "apk"], required=True)
+    s.add_argument("--id")
+    s.add_argument("--file")
+    s.add_argument("--prefix", help="Wine prefix (kind=wine)")
+    s.set_defaults(func=cmd_install)
+
+    s = sub.add_parser("remove", parents=[common])
+    s.add_argument("--kind", choices=["apt", "flatpak", "appimage"],
+                   required=True)
+    s.add_argument("--id")
+    s.add_argument("--file")
+    s.add_argument("--purge", action="store_true", help="apt: purge config")
+    s.set_defaults(func=cmd_remove)
+
+    s = sub.add_parser("update", parents=[common])
+    s.add_argument("--kind", choices=["apt", "flatpak"], required=True)
+    s.add_argument("--id")
+    s.set_defaults(func=cmd_update)
+
+    s = sub.add_parser("repair", parents=[common], help="Flatpak repair")
+    s.set_defaults(func=cmd_repair)
+
+    s = sub.add_parser("repos", parents=[common], help="Repository manager")
+    s.add_argument("action", choices=["list", "add", "enable", "disable",
+                                      "remove", "flatpak-add",
+                                      "flatpak-remove"])
+    s.add_argument("--name")
+    s.add_argument("--uri")
+    s.add_argument("--suite")
+    s.add_argument("--components")
+    s.add_argument("--allow-insecure", action="store_true")
+    s.set_defaults(func=cmd_repos)
+
+    s = sub.add_parser("history", parents=[common])
+    s.add_argument("--limit", type=int, default=200)
+    s.set_defaults(func=cmd_history)
+
+    s = sub.add_parser("cache-clear", parents=[common])
+    s.set_defaults(func=cmd_cache)
+    return p
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.command:
+        parser.print_help()
+        return 2
+    try:
+        return args.func(args)
+    except ac.ConfirmationRequired as exc:
+        print(f"Confirmation required: {exc}", file=sys.stderr)
+        return 1
+    except (ac.AppCenterError, compat.CompatError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

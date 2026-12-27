@@ -1,0 +1,8 @@
+dayoos-appcenter (1.0.0-1) unstable; urgency=medium
+
+  * Initial release: Universal Application Center — real-source catalog
+    (APT, installed entries, Flatpak), transaction manager with locking,
+    confirmation, cancellation and history, repository manager, CLI and
+    Qt GUI backed by the Phase 7 compatibility engine.
+
+ -- DAYO OS Project <dayoos@example.com>  Sun, 27 Dec 2026 12:30:00 +0000

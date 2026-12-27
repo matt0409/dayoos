@@ -1,0 +1,7 @@
+usr/bin/dayo-appcenter usr/bin
+usr/bin/dayo-app-center usr/bin
+usr/lib/python3/dist-packages/dayo_appcenter usr/lib/python3/dist-packages
+usr/share/applications/dayo-app-center.desktop usr/share/applications
+usr/share/icons/hicolor/scalable/apps/dayo-app-center.svg usr/share/icons/hicolor/scalable/apps
+usr/share/polkit-1/actions/org.dayoos.appcenter.policy usr/share/polkit-1/actions
+usr/share/doc/dayoos-appcenter/APP-CENTER.md usr/share/doc/dayoos-appcenter
