@@ -1,0 +1,11 @@
+[Unit]
+Description=Dayo maintenance (monthly) timer
+
+[Timer]
+OnCalendar=*-*-01 04:00
+RandomizedDelaySec=10min
+Persistent=true
+Unit=dayo-maintenance-monthly.service
+
+[Install]
+WantedBy=timers.target

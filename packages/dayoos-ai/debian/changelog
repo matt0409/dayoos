@@ -1,0 +1,11 @@
+dayoos-ai (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo AI (Phase 17): native assistant window + settings
+    center, offline Dayo OS guide with live Device Manager/Update
+    Center data, local Ollama/llama.cpp providers, opt-in cloud
+    providers (OpenAI, Gemini, Anthropic, OpenRouter) with secure
+    credential storage, allowlisted confirmation-gated actions
+    with audit log, untrusted-attachment file assistance, and
+    push-to-talk voice (whisper.cpp/Piper/espeak-ng detection).
+
+ -- DAYO OS Project <dayoos@example.com>  Sat, 27 Dec 2026 00:00:00 +0000

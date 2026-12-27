@@ -1,0 +1,34 @@
+{
+  "app_id": "{{APP_ID}}",
+  "name": "{{APP_NAME}}",
+  "version": "1.0.0",
+  "developer": {
+    "name": "Your Name",
+    "email": "you@example.com"
+  },
+  "summary": "Basic Dayo application scaffold in Rust.",
+  "description_long": "Generated from the Dayo SDK 'rust-basic' template (experimental).",
+  "license": "MIT",
+  "categories": [
+    "Utility"
+  ],
+  "icon": "resources/icon.svg",
+  "entry_point": "src/main.rs",
+  "kind": "gui",
+  "architectures": [
+    "x86_64"
+  ],
+  "min_dayos_version": "1.0.0",
+  "runtime": {
+    "rust": true
+  },
+  "dependencies": [],
+  "permissions": [],
+  "file_associations": [],
+  "build": {
+    "command": [
+      "cargo",
+      "build"
+    ]
+  }
+}

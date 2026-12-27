@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""Dayo Gaming CLI (Phase 18).
+
+    dayo-gaming overview|doctor [--json]
+    dayo-gaming library [list|history] [--json]
+    dayo-gaming launch NAME_OR_APPID [--json]
+    dayo-gaming add-game NAME -- ARG...
+    dayo-gaming remove-game NAME [--yes]
+    dayo-gaming runtimes [--json]
+    dayo-gaming plan RUNTIME          (install guidance)
+    dayo-gaming proton-tools [--json]
+    dayo-gaming create-prefix NAME --yes
+    dayo-gaming compat lookup NAME [--appid ID] [--json]
+    dayo-gaming compat rate NAME LABEL [--appid ID] [--notes TEXT]
+    dayo-gaming compat list [--json]
+    dayo-gaming graphics [--json]
+    dayo-gaming controllers [--json]
+    dayo-gaming performance [--json]
+    dayo-gaming launch-plan -- ARG...
+    dayo-gaming mode [status|apply|restore] (--yes to change)
+    dayo-gaming network [--target HOST] [--json]
+    dayo-gaming entertainment [--json]
+    dayo-gaming media-scan [--probe] [--json]
+    dayo-gaming play PATH... [--player vlc|mpv]
+    dayo-gaming streaming [--json]
+    dayo-gaming audit [--lines N]
+
+Nothing installs proprietary runtimes, changes firewall/DNS,
+or overclocks. Mutations require --yes.
+"""
+
+import argparse
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_gaming import compatdb  # noqa: E402
+from dayo_gaming import engine as gaming_engine  # noqa: E402
+from dayo_gaming import entertainment  # noqa: E402
+
+
+def print_json(data):
+    print(json.dumps(data, indent=2, default=str))
+
+
+def _engine():
+    return gaming_engine.GamingEngine()
+
+
+def cmd_overview(args):
+    eng = _engine()
+    data = eng.overview()
+    if args.json:
+        print_json(data)
+        return 0
+    rt = data["runtimes"]
+    print("Dayo Gaming Center overview")
+    print(f"  Steam:   {'●' if rt['steam']['available'] else '○'} "
+          f"{rt['steam']['detail']}")
+    print(f"  Wine:    {'●' if rt['wine']['available'] else '○'} "
+          f"{rt['wine']['detail']}")
+    print(f"  Proton:  {rt['proton']['detail']}")
+    for launcher in rt["launchers"]:
+        print(f"  {launcher['name']:22s} "
+              f"{'●' if launcher['available'] else '○'} "
+              f"{launcher['detail']}")
+    print(f"  Library: {data['library']['count']} game(s), "
+          f"{data['library']['total_size_bytes'] // 1_000_000} MB "
+          f"({data['library']['by_source']})")
+    print(f"  Local compat entries: {data['compat_entries']}")
+    print(f"  Controllers: {data['controllers']['detail']}")
+    print(f"  Gaming Mode: {data['gaming_mode']['note']}")
+    return 0
+
+
+def cmd_doctor(args):
+    data = _engine().doctor()
+    if args.json:
+        print_json(data)
+    else:
+        print_json(data)
+    return 0
+
+
+def cmd_library(args):
+    eng = _engine()
+    if args.lib_command == "history":
+        rows = eng.launch_history(args.limit)
+        if args.json:
+            print_json(rows)
+        elif rows:
+            for row in rows:
+                print(f"{row['ts']}  {row['name']}  [{row['source']}]")
+        else:
+            print("No launches recorded yet.")
+        return 0
+    lib = eng.library()
+    if args.json:
+        print_json(lib)
+    elif lib["games"]:
+        for game in lib["games"]:
+            size = game.get("size_bytes") or 0
+            print(f"{game['name']:40s} [{game.get('source')}] "
+                  f"{size // 1_000_000} MB"
+                  + ("" if game.get("exists", True)
+                     else "  (not on disk)"))
+    else:
+        print("No games detected yet. Install Steam/games or "
+              "add a custom entry (`add-game`).")
+    return 0
+
+
+def cmd_launch(args):
+    eng = _engine()
+    try:
+        result = eng.launch_game(args.game)
+    except gaming_engine.GamingError as exc:
+        print(f"dayo-gaming: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print_json(result)
+    else:
+        print(f"Launched {result['game']} "
+              f"({result['source']}).")
+        plan = result["plan"]
+        if plan["applied"]:
+            print(f"  launch tools: {', '.join(plan['applied'])}")
+        for skipped in plan["skipped"]:
+            print(f"  skipped: {skipped}")
+        compat = result["compat"]
+        print(f"  compatibility: {compat['label']} "
+              f"({compat['provenance']})")
+    return 0
+
+
+def cmd_add_game(args):
+    eng = _engine()
+    argv = args.argv
+    if argv and argv[0] == "--":
+        argv = argv[1:]
+    try:
+        entry = eng.add_custom_game(args.name, argv)
+    except Exception as exc:  # noqa: BLE001
+        print(f"dayo-gaming: {exc}", file=sys.stderr)
+        return 2
+    print(f"added custom entry: {entry['name']} -> {' '.join(argv)}")
+    return 0
+
+
+def cmd_remove_game(args):
+    if not args.yes:
+        print("Refusing without --yes.", file=sys.stderr)
+        return 3
+    removed = _engine().remove_custom_game(args.name)
+    print("removed" if removed else "custom entry not found")
+    return 0 if removed else 2
+
+
+def cmd_runtimes(args):
+    data = _engine().runtimes()
+    if args.json:
+        print_json(data)
+        return 0
+    print(f"Steam:  {data['steam']['detail']}")
+    print(f"Wine:   {data['wine']['detail']}")
+    print(f"Proton: {data['proton']['detail']}")
+    for launcher in data["launchers"]:
+        print(f"{launcher['name']:24s} {launcher['detail']}")
+    return 0
+
+
+def cmd_plan(args):
+    try:
+        plan = _engine().install_plan(args.runtime)
+    except Exception as exc:  # noqa: BLE001
+        print(f"dayo-gaming: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print_json(plan)
+    else:
+        print(f"{plan['id']}: install via {plan['method']}")
+        if plan.get("search"):
+            print(f"App Center search: {plan['search']}")
+        if plan.get("argv_hint"):
+            print("Terminal: " + " ".join(plan["argv_hint"]))
+        if plan.get("manual_url"):
+            print(f"Upstream: {plan['manual_url']}")
+        print(plan["note"])
+    return 0
+
+
+def cmd_proton_tools(args):
+    tools = _engine().proton_tools()
+    if args.json:
+        print_json(tools)
+    elif tools:
+        for tool in tools:
+            print(f"{tool['name']:28s} {tool['kind']:20s} "
+                  f"{tool['path']}")
+    else:
+        print("No Proton builds found under Steam "
+              "compatibilitytools.d yet.")
+    return 0
+
+
+def cmd_create_prefix(args):
+    if not args.yes:
+        print("Creating a prefix needs --yes (it runs wineboot).",
+              file=sys.stderr)
+        return 3
+    try:
+        result = _engine().create_prefix(args.name, confirm=True)
+    except gaming_engine.GamingError as exc:
+        print(f"dayo-gaming: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001
+        print(f"dayo-gaming: {exc}", file=sys.stderr)
+        return 2
+    print(f"prefix {result['name']} at {result['prefix_dir']} "
+          f"(exit {result['returncode']})")
+    return 0
+
+
+def cmd_compat(args):
+    eng = _engine()
+    if args.compat_command == "lookup":
+        result = eng.compat_lookup(name=args.name,
+                                   appid=args.appid)
+        if args.json:
+            print_json(result)
+        else:
+            print(f"{result.get('name') or args.name}: "
+                  f"{result['label']}")
+            print(f"  provenance: {result['provenance']}")
+            if result.get("runtime"):
+                print(f"  runtime: {result['runtime']}")
+            if result.get("problems"):
+                print(f"  known problems: {result['problems']}")
+            if result.get("suggested_config"):
+                print(f"  suggested: {result['suggested_config']}")
+        return 0
+    if args.compat_command == "rate":
+        try:
+            entry = eng.compat_rate(
+                args.name, args.label, appid=args.appid,
+                source="user", notes=args.notes or "",
+                problems=args.problems or "",
+                suggested_config=args.suggested or "")
+        except compatdb.CompatError as exc:
+            print(f"dayo-gaming: {exc}", file=sys.stderr)
+            return 2
+        print(f"recorded: {entry['name']} -> {entry['label']}")
+        return 0
+    if args.compat_command == "list":
+        rows = compatdb.list_local_entries()
+        if args.json:
+            print_json(rows)
+        elif rows:
+            for row in rows:
+                print(f"{row['name']:40s} {row['label']:28s} "
+                      f"[{row['source']}] {row.get('last_verified','')}")
+        else:
+            print("Local compatibility database is empty.")
+        return 0
+    return 0
+
+
+def cmd_graphics(args):
+    data = _engine().graphics()
+    if args.json:
+        print_json(data)
+        return 0
+    print(f"GPUs: {data['gpus']['detail']}")
+    for gpu in data["gpus"]["gpus"]:
+        print(f"  {gpu['name']} renderer={gpu['renderer'] or '?'}")
+    print(f"Vulkan ICDs: {data['icd_count']}")
+    for icd in data["icds"]:
+        print(f"  {icd['file']:32s} {icd['vendor']}")
+    print(f"vulkaninfo: {data['vulkaninfo']['detail']}")
+    print(f"OpenGL: {data['opengl'].get('detail', 'available')}")
+    for dep in data["missing_dependencies"]:
+        if dep.get("missing"):
+            print(f"missing for {dep['gpu'] or 'baseline'}: "
+                  f"{', '.join(dep['missing'])}")
+            print(f"  {dep['guidance']}")
+    return 0
+
+
+def cmd_controllers(args):
+    data = _engine().controllers()
+    if args.json:
+        print_json(data)
+        return 0
+    print(data["detail"])
+    for ctl in data["controllers"]:
+        battery = (f" battery {ctl['battery']['capacity']}%"
+                   if ctl.get("battery") else "")
+        print(f"  {ctl['name']} [{ctl['hint'] or 'input device'}] "
+              f"via {ctl['connection']} "
+              f"({ctl['event_node']}){battery}")
+    print(data["tester"]["guide"])
+    return 0
+
+
+def cmd_performance(args):
+    data = _engine().performance()
+    if args.json:
+        print_json(data)
+        return 0
+    for tool in data["tools"].values():
+        print(f"{'●' if tool['available'] else '○'} {tool['name']:28s} "
+              f"{tool['detail']}")
+    print(f"FPS overlay: {data['fps']['detail']}")
+    system = data["system"]
+    print(f"System: {system.get('detail') or 'live (Phase 13)'}")
+    return 0
+
+
+def cmd_launch_plan(args):
+    argv = args.argv
+    if argv and argv[0] == "--":
+        argv = argv[1:]
+    if not argv:
+        print("dayo-gaming: give a command after --", file=sys.stderr)
+        return 2
+    plan = _engine().launch_plan(argv)
+    if args.json:
+        print_json(plan)
+    else:
+        print("argv: " + " ".join(plan["argv"]))
+        if plan["env"]:
+            print("env: " + ", ".join(
+                f"{k}={v}" for k, v in plan["env"].items()))
+        print(f"applied: {plan['applied'] or '(none)'}")
+        for skipped in plan["skipped"]:
+            print(f"skipped: {skipped}")
+    return 0
+
+
+def cmd_mode(args):
+    eng = _engine()
+    if args.mode_command == "status":
+        status = eng.gaming_mode_status()
+        if args.json:
+            print_json(status)
+        else:
+            print(f"Gaming Mode: {'ON' if status['active'] else 'OFF'}")
+            print(status["note"])
+        return 0
+    if not args.yes:
+        print("Gaming Mode changes need --yes.", file=sys.stderr)
+        return 3
+    try:
+        if args.mode_command == "apply":
+            result = eng.gaming_mode_apply(confirm=True)
+        else:
+            result = eng.gaming_mode_restore(confirm=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"dayo-gaming: {exc}", file=sys.stderr)
+        return 2
+    print_json(result)
+    return 0
+
+
+def cmd_network(args):
+    data = _engine().network_diagnostics(args.target)
+    if args.json:
+        print_json(data)
+        return 0
+    for iface in data["interfaces"].get("interfaces", []):
+        print(f"{iface['name']:12s} {iface['kind']:8s} "
+              f"{iface['state']}")
+    lat = data["latency"]
+    print(f"latency to {args.target}: {lat.get('detail')}")
+    print(f"dns: {data['dns']['detail']}")
+    fw = data["firewall"]
+    print(f"firewall: {fw.get('detail') or fw.get('state') or 'unknown'}")
+    for note in data["notes"]:
+        print(f"note: {note}")
+    return 0
+
+
+def cmd_entertainment(args):
+    data = _engine().entertainment()
+    if args.json:
+        print_json(data)
+        return 0
+    for player in data["players"]:
+        print(f"{'●' if player['available'] else '○'} "
+              f"{player['name']:38s} {player['detail']}")
+    assoc = data["associations"]
+    print(assoc.get("detail", ""))
+    for mime, app in (assoc.get("defaults") or {}).items():
+        print(f"  {mime}: {app or '(none)'}")
+    return 0
+
+
+def cmd_media_scan(args):
+    data = _engine().media_scan(probe=args.probe)
+    if args.json:
+        print_json(data)
+    elif data["items"]:
+        for item in data["items"][: args.limit]:
+            print(f"[{item['kind']}] {item['name']} "
+                  f"({item['size_bytes'] // 1_000_000} MB)")
+        if data["count"] > args.limit:
+            print(f"… and {data['count'] - args.limit} more")
+    else:
+        print(data["detail"])
+    return 0
+
+
+def cmd_play(args):
+    try:
+        result = entertainment.launch_media(args.paths,
+                                            player=args.player)
+    except entertainment.EntertainmentError as exc:
+        print(f"dayo-gaming: {exc}", file=sys.stderr)
+        return 2
+    gaming_engine.audit_event("media", f"play {result['argv']}")
+    print(f"playing via {result['player']}")
+    return 0
+
+
+def cmd_streaming(args):
+    data = _engine().streaming()
+    if args.json:
+        print_json(data)
+        return 0
+    for key in ("sunshine", "moonlight", "steam_remote_play"):
+        item = data[key]
+        print(f"{'●' if item['available'] else '○'} "
+              f"{item['name']:28s} {item['detail']}")
+        for warning in item.get("warnings", []):
+            print(f"    ! {warning}")
+    print(data["policy"])
+    return 0
+
+
+def cmd_audit(args):
+    rows = gaming_engine.read_audit(args.lines)
+    if args.json:
+        print_json(rows)
+    elif rows:
+        print("\n".join(rows))
+    else:
+        print("Audit log is empty.")
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="dayo-gaming",
+        description="Dayo Gaming Center CLI (Phase 18)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    for name, func in (("overview", cmd_overview),
+                       ("doctor", cmd_doctor),
+                       ("runtimes", cmd_runtimes),
+                       ("graphics", cmd_graphics),
+                       ("controllers", cmd_controllers),
+                       ("performance", cmd_performance),
+                       ("entertainment", cmd_entertainment),
+                       ("streaming", cmd_streaming)):
+        p = sub.add_parser(name)
+        p.add_argument("--json", action="store_true")
+        p.set_defaults(func=func)
+
+    p = sub.add_parser("library")
+    lsub = p.add_subparsers(dest="lib_command")
+    lp = lsub.add_parser("list")
+    lp.add_argument("--json", action="store_true")
+    lp = lsub.add_parser("history")
+    lp.add_argument("--limit", type=int, default=50)
+    lp.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_library)
+
+    p = sub.add_parser("launch")
+    p.add_argument("game")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_launch)
+
+    p = sub.add_parser("add-game")
+    p.add_argument("name")
+    p.add_argument("argv", nargs=argparse.REMAINDER)
+    p.set_defaults(func=cmd_add_game)
+
+    p = sub.add_parser("remove-game")
+    p.add_argument("name")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_remove_game)
+
+    p = sub.add_parser("plan")
+    p.add_argument("runtime")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_plan)
+
+    p = sub.add_parser("proton-tools")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_proton_tools)
+
+    p = sub.add_parser("create-prefix")
+    p.add_argument("name")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_create_prefix)
+
+    p = sub.add_parser("compat")
+    csub = p.add_subparsers(dest="compat_command", required=True)
+    cp = csub.add_parser("lookup")
+    cp.add_argument("name", nargs="?")
+    cp.add_argument("--appid")
+    cp.add_argument("--json", action="store_true")
+    cp = csub.add_parser("rate")
+    cp.add_argument("name")
+    cp.add_argument("label")
+    cp.add_argument("--appid")
+    cp.add_argument("--notes")
+    cp.add_argument("--problems")
+    cp.add_argument("--suggested")
+    cp = csub.add_parser("list")
+    cp.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_compat)
+
+    p = sub.add_parser("mode")
+    msub = p.add_subparsers(dest="mode_command", required=True)
+    mp = msub.add_parser("status")
+    mp.add_argument("--json", action="store_true")
+    for name in ("apply", "restore"):
+        mp = msub.add_parser(name)
+        mp.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_mode)
+
+    p = sub.add_parser("network")
+    p.add_argument("--target", default="1.1.1.1")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_network)
+
+    p = sub.add_parser("launch-plan")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("argv", nargs=argparse.REMAINDER)
+    p.set_defaults(func=cmd_launch_plan)
+
+    p = sub.add_parser("media-scan")
+    p.add_argument("--probe", action="store_true")
+    p.add_argument("--limit", type=int, default=100)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_media_scan)
+
+    p = sub.add_parser("play")
+    p.add_argument("paths", nargs="+")
+    p.add_argument("--player", default="vlc")
+    p.set_defaults(func=cmd_play)
+
+    p = sub.add_parser("audit")
+    p.add_argument("--lines", type=int, default=100)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_audit)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -17,6 +17,38 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 17 — Dayo AI)
+
+- Native AI assistant (`dayoos-ai`): chat window + settings
+  center, offline Dayo OS guide answering with live Device
+  Manager/Update Center data, local Ollama/llama.cpp support
+  with hardware-sized model recommendations and consented
+  installs, opt-in cloud providers (OpenAI, Gemini, Anthropic,
+  OpenRouter) with Secret-Service/0600 credential storage,
+  allowlisted confirmation-gated system actions with audit
+  log, untrusted-safe file attachments, and push-to-talk
+  voice (whisper.cpp/Piper/espeak-ng detection). Cloud and
+  voice are off by default; wake word is not supported.
+  Live model/voice/desktop verification pending a capable
+  host — see `docs/DAYO-OS-PHASE17-REPORT.md`.
+
+### Added (Phase 18 — Gaming & Entertainment)
+
+- Dayo Gaming Center (`dayoos-gaming`): native game library
+  from Steam manifests/desktop launchers/custom entries,
+  compatibility database with fixed labels and ProtonDB
+  community-data provenance (opt-in, cached, labelled),
+  Steam/Wine/Proton/Lutris/Heroic/Bottles detection and
+  install guidance (proprietary runtimes never bundled),
+  Vulkan/GPU/controller analysis via Phase 9/13 engines,
+  GameMode/MangoHud/Gamescope/vkBasalt launch plans,
+  reversible Gaming Mode, read-only network diagnostics,
+  entertainment players/media scan/playlists, and LAN
+  streaming status with safety warnings. No fabricated
+  games, ratings, FPS or hardware claims; live gaming
+  verification pending a capable host — see
+  `docs/DAYO-OS-PHASE18-REPORT.md`.
+
 ## [1.0.0] "Aurora" — in development, unreleased
 
 Base: Debian 13 "trixie" (Ubuntu 26.04 spike gated on VM evidence).
@@ -57,4 +89,20 @@ arm64 (experimental).
 - System integration QA: 224 automated tests incl. cross-component
   contracts; packaging consistency enforced by tests (Phase 15).
 
+- Long-term support, maintenance & automatic recovery (Phase 19):
+  Dayo Maintenance Center + `dayo-maintenance` — 15-check measured
+  health (statuses only, no score), 12 planned/confirmed maintenance
+  tasks with pkexec admin allowlist, guided recovery with recovery
+  points and re-detect verification, GRUB boot inspection + recovery
+  snippet (ISO hook 100), diagnostics center with redacted exports,
+  crash reporting, support lifecycle facts, kernel/storage
+  inventories, real systemd-user-timer scheduler, throttled
+  notifications; reuses Phases 6/9/11/13/14/17 engines.
+- Developer platform & SDK (Phase 20): `dayo` CLI + `dayo_sdk` library
+  (real system-info/notification/settings/file APIs), AppStream
+  metainfo generation/validation as the canonical manifest, permission
+  model with deny-list linting mapped to Flatpak sandbox args, real
+  DEB packaging via dpkg-deb (+ Flatpak manifest / AppImage metadata),
+  12 official templates, Developer Workbench GUI, environment doctor;
+  Qt 6 framework, Python primary, C++/Rust experimental templates.
 [Unreleased]: https://github.com/matt0409/dayoos/compare/v1.0.0...HEAD

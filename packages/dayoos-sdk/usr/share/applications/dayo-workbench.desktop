@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Developer Workbench
+GenericName=Developer Platform
+Comment=Dayo SDK information, templates, build/test/package for Dayo applications
+Exec=dayo-workbench
+Icon=dayoos-sdk
+Terminal=false
+Categories=Development;Utility;
+Keywords=sdk;developer;build;package;template;qt;
+StartupNotify=true

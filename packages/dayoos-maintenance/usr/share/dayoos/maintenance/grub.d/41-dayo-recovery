@@ -1,0 +1,50 @@
+#!/bin/sh
+# Dayo OS recovery boot entries (Phase 19). Installed as
+# /etc/grub.d/41-dayo-recovery by dayoos-maintenance.
+# Emits recovery + safe-graphics entries for every installed
+# kernel found by grub-mkconfig's helpers. Normal entries are
+# untouched; remove this file + rerun update-grub to undo.
+
+set -e
+
+# grub-mkconfig sources grubenv/config; fall back to defaults
+# so the snippet is also testable standalone.
+: "${GRUB_DEVICE:=/dev/sda1}"
+: "${GRUB_DEVICE_UUID:=}"
+: "${GRUB_FS:=ext4}"
+CLASS="--class gnu-linux --class gnu --class dayo-recovery"
+
+for linux in /boot/vmlinuz-*; do
+  [ -e "$linux" ] || continue
+  case "$linux" in
+    *.dpkg-*|*.bak|*~) continue ;;
+  esac
+  version="$(echo "$linux" | sed 's,.*/vmlinuz-,,')"
+  initrd="/boot/initrd.img-${version}"
+  [ -e "$initrd" ] || continue
+  title="Dayo OS (kernel ${version}) — recovery mode"
+  cat <<EOF
+menuentry '${title}' ${CLASS} {
+EOF
+  if [ -n "$GRUB_DEVICE_UUID" ]; then
+    echo "	search --no-floppy --fs-uuid --set=root ${GRUB_DEVICE_UUID}"
+  else
+    echo "	set root='${GRUB_DEVICE}'"
+  fi
+  echo "	linux	${linux} root=UUID=${GRUB_DEVICE_UUID:-} ro ${GRUB_CMDLINE_LINUX_DEFAULT:-} single vga=791"
+  echo "	initrd	${initrd}"
+  echo "}"
+
+  title2="Dayo OS (kernel ${version}) — safe graphics"
+  cat <<EOF
+menuentry '${title2}' ${CLASS} {
+EOF
+  if [ -n "$GRUB_DEVICE_UUID" ]; then
+    echo "	search --no-floppy --fs-uuid --set=root ${GRUB_DEVICE_UUID}"
+  else
+    echo "	set root='${GRUB_DEVICE}'"
+  fi
+  echo "	linux	${linux} root=UUID=${GRUB_DEVICE_UUID:-} ro ${GRUB_CMDLINE_LINUX_DEFAULT:-} nomodeset"
+  echo "	initrd	${initrd}"
+  echo "}"
+done

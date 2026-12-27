@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Gaming Center
+GenericName=Gaming & Entertainment
+Comment=Game library, compatibility, runtimes, graphics, controllers, performance and media
+Exec=dayo-gaming-center
+Icon=dayoos-gaming
+Terminal=false
+Categories=Game;AudioVideo;
+Keywords=gaming;games;steam;proton;wine;vulkan;controller;media;
+StartupNotify=true

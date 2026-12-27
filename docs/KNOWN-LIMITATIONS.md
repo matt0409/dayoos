@@ -78,3 +78,86 @@ are unchanged**: until a first ISO is built and boot/install
 verified on a capable host, Dayo OS must not be described as a
 release candidate or published. Current formal status:
 **NOT READY** (see `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md`).
+
+## Phase 17 update (Dayo AI)
+
+Dayo AI (Phase 17) is implemented and unit-tested (52 new
+tests; 286 total). Honest limits:
+
+- The Qt GUI has been compiled but never rendered (no
+  PyQt6/display here — blocker C2 class). Runtime GUI defects
+  remain possible until first host smoke.
+- No real local model has run: Ollama/llama.cpp absent here.
+  Provider protocols are proven against loopback stub servers;
+  live inference, model downloads/pulls, GPU layers, and
+  llama-server launches are host-verification items.
+- No cloud provider has been called (no keys/network); request
+  shapes and error sanitization are stub-proven only.
+- Voice backends (whisper.cpp/Piper/espeak-ng/record) are
+  detection/argv-proven with stub binaries; no real
+  microphone/speaker has been exercised. Wake word:
+  **NOT SUPPORTED** (by design — no continuous listening).
+- Image attachments are sent only when the selected model's
+  name advertises vision; PDF/binary contents are never sent.
+- **Blockers C1/C2/H1–H3 from Phases 15–16 are unchanged.**
+  Formal status remains **NOT READY**.
+
+## Phase 18 update (Gaming & Entertainment)
+
+Dayo Gaming Center implemented + 42 tests (328 total).
+Honest limits:
+
+- No gaming binary exists in the build sandbox (Steam,
+  Wine, vulkaninfo, GameMode, MangoHud, controllers…):
+  discovery/parsers/plans are fixture- and stub-proven;
+  **no game has been launched, no Vulkan ICD exercised, no
+  controller paired** — all host-verification items.
+- The compat database starts empty by design; ProtonDB
+  lookups are opt-in, cached, and labelled community data.
+  Anti-cheat/DRM/kernel protections can block titles
+  regardless of tiers.
+- Steam/Proton payloads are never bundled (proprietary/
+  upstream); Wine remains Phase 7 compat-owned. MangoHud/
+  Gamescope availability depends on user sources.
+- GUI compiled, never rendered (C2 class).
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 19 update (Maintenance & Recovery)
+
+Dayo Maintenance Center implemented + 44 tests (372/372 total). Honest limits:
+
+- No systemd bus, GRUB, pkexec, smartctl, coredumpctl or
+  e2fsck exists in the build sandbox: timer firing,
+  bootloader repair, SMART reads, filesystem checks and
+  GUI rendering are **NOT TESTED** here — logic is
+  fixture/stub-proven, live behaviour is a VM/host item.
+- Recovery verification re-runs detection; a repair whose
+  root cause persists reports `verified: false` rather
+  than claiming success. Hardware failure is never
+  "repaired" in software.
+- Scheduled presets run only auto-safe tasks; admin tasks
+  always need interactive confirmation + pkexec.
+- The GRUB recovery snippet's entries appear after the
+  next `update-grub` on the installed system; the shipped
+  repair plan targets UEFI (BIOS note in BOOT-RECOVERY.md).
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 20 update (Developer Platform & SDK)
+
+Dayo SDK implemented + 37 tests (409/409 total). Honest limits:
+
+- No Qt6 headers/PyQt6 display, flatpak-builder, appimagetool
+  or cargo in the build sandbox: C++ template compilation,
+  Flatpak bundle builds, AppImage production, Rust builds
+  and Workbench/GUI rendering are **NOT TESTED** here —
+  templates/manifests are validated, DEB builds are real.
+- No submission portal/accounts/review service exists;
+  catalog listing is a documented maintainer-reviewed gate
+  (`dayo validate` clean + human review). Nothing is
+  auto-published; no signing keys are stored anywhere.
+- Camera/microphone/bluetooth/location/background are
+  declared-only permissions in SDK 1.0 (validator warns;
+  no invented sandbox flags).
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).

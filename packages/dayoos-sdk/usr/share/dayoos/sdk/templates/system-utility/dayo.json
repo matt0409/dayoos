@@ -1,0 +1,28 @@
+{
+  "app_id": "{{APP_ID}}",
+  "name": "{{APP_NAME}}",
+  "version": "1.0.0",
+  "developer": {
+    "name": "Your Name",
+    "email": "you@example.com"
+  },
+  "summary": "Reports real system information.",
+  "description_long": "Generated from the Dayo SDK 'system-utility' template.",
+  "license": "MIT",
+  "categories": [
+    "Utility"
+  ],
+  "icon": "resources/icon.svg",
+  "entry_point": "src/main.py",
+  "kind": "cli",
+  "architectures": [
+    "x86_64"
+  ],
+  "min_dayos_version": "1.0.0",
+  "runtime": {
+    "python3": ">=3.11"
+  },
+  "dependencies": [],
+  "permissions": [],
+  "file_associations": []
+}

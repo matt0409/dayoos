@@ -1,0 +1,51 @@
+{
+  "app_id": "{{APP_ID}}",
+  "name": "{{APP_NAME}}",
+  "version": "1.0.0",
+  "developer": {
+    "name": "Your Name",
+    "email": "you@example.com"
+  },
+  "summary": "Basic Dayo desktop application in C++ with Qt 6.",
+  "description_long": "Generated from the Dayo SDK 'cpp-qt-basic' template (experimental).",
+  "license": "MIT",
+  "categories": [
+    "Utility"
+  ],
+  "icon": "resources/icon.svg",
+  "entry_point": "src/main.cpp",
+  "kind": "gui",
+  "architectures": [
+    "x86_64"
+  ],
+  "min_dayos_version": "1.0.0",
+  "runtime": {
+    "cpp_qt6": true,
+    "cmake": ">=3.16"
+  },
+  "dependencies": [],
+  "permissions": [
+    "notifications"
+  ],
+  "file_associations": [],
+  "build": {
+    "command": [
+      "cmake",
+      "-S",
+      ".",
+      "-B",
+      "build"
+    ],
+    "note": "configure step; add --build for full compile"
+  },
+  "test": {
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests"
+    ]
+  }
+}

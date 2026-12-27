@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Dayo Developer Workbench (Phase 20).
+
+Native PyQt6 workbench over the dayo_sdk engine: SDK
+information + environment diagnostics (doctor), project
+browser (dayo.json identity), official templates with
+one-click project creation, validate/build/test/package
+actions with real logs, and documentation shortcuts from
+the installed SDK docs payload. It deliberately is not a
+full IDE — editing happens in your editor; the workbench
+drives the same `dayo` operations the CLI exposes.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QProcess, QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QComboBox, QFileDialog, QGridLayout, QLabel,
+    QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+    QPushButton, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_sdk import config as _cfg
+from dayo_sdk import doctor as _doctor
+from dayo_sdk import engine as sdk_engine
+from dayo_sdk import manifest as _manifest
+from dayo_sdk import packaging as _pkg
+from dayo_sdk import project as _project
+from dayo_sdk import templates as _templates
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            self.done.emit(self._func())
+        except Exception as exc:  # noqa: BLE001 - surfaced
+            self.failed.emit(str(exc))
+
+
+class Workbench(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Developer Workbench")
+        self.resize(1080, 720)
+        self._workers = []
+        self.project_dir = ""
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_overview(), "SDK & Doctor")
+        tabs.addTab(self._build_project(), "Project")
+        tabs.addTab(self._build_templates(), "Templates")
+        tabs.addTab(self._build_build(), "Build & Test")
+        tabs.addTab(self._build_package(), "Package")
+        tabs.addTab(self._build_docs(), "Documentation")
+        self.setCentralWidget(tabs)
+
+    # -- helpers ---------------------------------------------------- #
+    def _run(self, func, slot):
+        worker = Worker(func)
+        self._workers.append(worker)
+
+        def _done(result):
+            slot(result)
+            self._workers.remove(worker)
+
+        def _failed(message):
+            QMessageBox.warning(self, "Operation failed",
+                                message)
+            self._workers.remove(worker)
+
+        worker.done.connect(_done)
+        worker.failed.connect(_failed)
+        worker.start()
+
+    @staticmethod
+    def _output():
+        edit = QPlainTextEdit()
+        edit.setReadOnly(True)
+        return edit
+
+    def _need_project(self):
+        if not self.project_dir:
+            QMessageBox.information(
+                self, "No project selected",
+                "Open a project directory (Project tab) or "
+                "create one from a template first.")
+            return False
+        return True
+
+    # -- SDK & Doctor ------------------------------------------------- #
+    def _build_overview(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.sdk_info = QLabel("Loading SDK information…")
+        self.sdk_info.setWordWrap(True)
+        layout.addWidget(self.sdk_info)
+        self.doctor_output = self._output()
+        layout.addWidget(self.doctor_output)
+        refresh = QPushButton("Run dayo doctor")
+        refresh.clicked.connect(self._refresh_doctor)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_doctor(self):
+        def work():
+            info = sdk_engine.sdk_info()
+            report = _doctor.run_doctor()
+            lines = [f"{info['name']} {info['version']} — "
+                     f"{info['detail']}", ""]
+            for tool in report["tools"]:
+                mark = "OK " if tool["present"] else "MISS"
+                lines.append(
+                    f"[{mark}] {tool['tool']:<18} "
+                    f"{tool['purpose']}"
+                    + (f"  -> {tool['hint']}"
+                       if not tool["present"] else ""))
+            lines.append("")
+            lines.append(report["detail"])
+            return "\n".join(lines)
+
+        def show(text):
+            self.sdk_info.setText(
+                f"Dayo SDK {sdk_engine.SDK_VERSION} — "
+                f"framework: Qt 6 (PyQt6). Templates: "
+                f"{len(sdk_engine.templates.list_templates())} "
+                f"official.")
+            self.doctor_output.setPlainText(text)
+        self._run(work, show)
+
+    # -- Project -------------------------------------------------------- #
+    def _build_project(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        row = QGridLayout()
+        self.project_path = QLineEdit()
+        self.project_path.setPlaceholderText(
+            "Project directory (contains dayo.json)…")
+        browse = QPushButton("Open project…")
+        browse.clicked.connect(self._browse_project)
+        load_btn = QPushButton("Load")
+        load_btn.clicked.connect(self._load_project)
+        row.addWidget(self.project_path, 0, 0)
+        row.addWidget(browse, 0, 1)
+        row.addWidget(load_btn, 0, 2)
+        layout.addLayout(row)
+        self.project_info = QLabel("No project loaded.")
+        self.project_info.setWordWrap(True)
+        layout.addWidget(self.project_info)
+        self.project_output = self._output()
+        layout.addWidget(self.project_output)
+        return page
+
+    def _browse_project(self):
+        chosen = QFileDialog.getExistingDirectory(
+            self, "Open project directory")
+        if chosen:
+            self.project_path.setText(chosen)
+            self._load_project()
+
+    def _load_project(self):
+        path = self.project_path.text().strip()
+        if not path:
+            return
+
+        def work():
+            data = _manifest.load_dayofile(path)
+            check = _manifest.validate_dayofile(data)
+            return {"path": path, "data": data,
+                    "valid": check["valid"],
+                    "errors": check["errors"],
+                    "warnings": check["warnings"]}
+
+        def show(result):
+            self.project_dir = result["path"]
+            data = result["data"]
+            state = "valid" if result["valid"] else "INVALID"
+            self.project_info.setText(
+                f"{data.get('name')} ({data.get('app_id')}) "
+                f"v{data.get('version')} — {state}"
+                + (f"\nErrors: {'; '.join(result['errors'])}"
+                   if result["errors"] else ""))
+            self.project_output.setPlainText(json.dumps(
+                result, indent=2, default=str))
+        self._run(work, show)
+
+    # -- Templates ------------------------------------------------------ #
+    def _build_templates(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.template_combo = QComboBox()
+        for t in _templates.list_templates():
+            self.template_combo.addItem(
+                f"{t['id']} — {t['label']}", t["id"])
+        layout.addWidget(self.template_combo)
+        self.template_name = QLineEdit()
+        self.template_name.setPlaceholderText(
+            "Application name (e.g. My First App)")
+        layout.addWidget(self.template_name)
+        create_btn = QPushButton("Create project…")
+        create_btn.clicked.connect(self._create_project)
+        layout.addWidget(create_btn)
+        self.template_output = self._output()
+        layout.addWidget(self.template_output)
+        return page
+
+    def _create_project(self):
+        name = self.template_name.text().strip()
+        if not name:
+            QMessageBox.information(
+                self, "Name needed",
+                "Type an application name first.")
+            return
+        template_id = self.template_combo.currentData()
+        parent, _ = QFileDialog.getExistingDirectory(
+            self, "Create project inside…"), None
+        if not parent:
+            return
+
+        def work():
+            return _templates.create_project(
+                name, template_id, dest_parent=parent)
+
+        def show(result):
+            self.template_output.setPlainText(json.dumps(
+                result, indent=2, default=str))
+            self.project_path.setText(result["path"])
+            self.project_dir = result["path"]
+            QMessageBox.information(
+                self, "Project created",
+                f"{result['path']}\n\nNext: validate, "
+                f"build and test from the other tabs.")
+        self._run(work, show)
+
+    # -- Build & Test --------------------------------------------------- #
+    def _build_build(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        buttons = QGridLayout()
+        for label, action in (
+                ("Validate", self._validate),
+                ("Build", self._build),
+                ("Test", self._test),
+                ("Run", self._run_app),
+                ("Clean", self._clean)):
+            button = QPushButton(label)
+            button.clicked.connect(action)
+            buttons.addWidget(button, 0, len(buttons))
+        layout.addLayout(buttons)
+        self.build_output = self._output()
+        layout.addWidget(self.build_output)
+        return page
+
+    def _validate(self):
+        if not self._need_project():
+            return
+
+        def work():
+            return _manifest.validate_project(
+                self.project_dir)
+        self._run(work, lambda r: self.build_output.setPlainText(
+            json.dumps({"valid": r["valid"],
+                        "errors": r["errors"],
+                        "warnings": r["warnings"]},
+                       indent=2, default=str)))
+        return
+
+    def _build(self):
+        if not self._need_project():
+            return
+
+        def work():
+            return _project.build(self.project_dir)
+        self._run(work, lambda r: self.build_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    def _test(self):
+        if not self._need_project():
+            return
+
+        def work():
+            return _project.test(self.project_dir)
+        self._run(work, lambda r: self.build_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    def _run_app(self):
+        if not self._need_project():
+            return
+
+        def work():
+            return _project.run_project(self.project_dir)
+        self._run(work, lambda r: self.build_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    def _clean(self):
+        if not self._need_project():
+            return
+
+        def work():
+            return _project.clean(self.project_dir)
+        self._run(work, lambda r: self.build_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+    # -- Package ---------------------------------------------------------- #
+    def _build_package(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        row = QGridLayout()
+        self.package_format = QComboBox()
+        self.package_format.addItems(
+            ["deb", "flatpak", "appimage"])
+        row.addWidget(self.package_format, 0, 0)
+        build_btn = QPushButton("Build package")
+        build_btn.clicked.connect(self._build_package_action)
+        row.addWidget(build_btn, 0, 1)
+        layout.addLayout(row)
+        note = QLabel(
+            "DEB builds run dpkg-deb for real. Flatpak/AppImage "
+            "generate manifests/metadata only and say so — they "
+            "never claim a built bundle. Nothing is published.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.package_output = self._output()
+        layout.addWidget(self.package_output)
+        return page
+
+    def _build_package_action(self):
+        if not self._need_project():
+            return
+        fmt = self.package_format.currentText()
+
+        def work():
+            if fmt == "deb":
+                return _pkg.build_deb(self.project_dir)
+            if fmt == "flatpak":
+                return _pkg.build_flatpak_manifest(
+                    self.project_dir)
+            return _pkg.stage_appimage_metadata(
+                self.project_dir)
+        self._run(work, lambda r: (
+            self.package_output.setPlainText(
+                json.dumps(r, indent=2, default=str))))
+
+    # -- Documentation ---------------------------------------------------- #
+    def _build_docs(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(QLabel(
+            "Dayo SDK documentation (repository docs/):"))
+        self.docs_output = self._output()
+        layout.addWidget(self.docs_output)
+        refresh = QPushButton("List documentation")
+        refresh.clicked.connect(self._list_docs)
+        layout.addWidget(refresh)
+        return page
+
+    def _list_docs(self):
+        def work():
+            docs = _cfg.docs_dir()
+            names = []
+            if docs.is_dir():
+                names = sorted(p.name for p in docs.glob("*.md"))
+            repo_docs = Path("docs")
+            if repo_docs.is_dir():
+                names += sorted(p.name for p in
+                                repo_docs.glob("DAYO_SDK_*.md"))
+                names += sorted(p.name for p in
+                                repo_docs.glob("*APPLICATION*.md"))
+            return {"docs_dir": str(docs),
+                    "installed": names,
+                    "detail": "Open these files in your "
+                              "editor/browser; the workbench "
+                              "never edits documentation."}
+        self._run(work, lambda r: self.docs_output.setPlainText(
+            json.dumps(r, indent=2, default=str)))
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = Workbench()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

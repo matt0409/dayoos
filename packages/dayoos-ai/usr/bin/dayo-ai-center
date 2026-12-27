@@ -1,0 +1,1481 @@
+#!/usr/bin/env python3
+"""Dayo AI Center (Phase 17) — native assistant window + settings.
+
+Assistant tab: conversation sidebar (search/new/delete), chat
+with provider/model provenance chips (LOCAL / CLOUD / built-in
+guide always visible), markdown rendering with confirmation-
+gated links, attachments with explicit cloud consent, push-to-
+talk voice, copy/edit/regenerate, streaming replies with Stop.
+
+Settings tab: Providers (enable/endpoint/key/test), Local Models
+(hardware-aware recommendations, consented installs, GGUF +
+llama-server), Voice (backends, devices, language), Privacy
+(cloud master switch, retention, audit log).
+
+    dayo-ai-center             assistant window
+    dayo-ai-center --settings  open on Settings
+    dayo-ai-center --launcher  floating launcher button only
+"""
+
+import re
+import subprocess
+import sys
+import threading
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QProcess, Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtGui import QAction, QDesktopServices, QKeySequence
+from PyQt6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog,
+    QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+    QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget,
+    QTextBrowser, QVBoxLayout, QWidget,
+)
+
+from dayo_ai import actions as ai_actions  # noqa: E402
+from dayo_ai import engine as ai_engine  # noqa: E402
+from dayo_ai import models as ai_models  # noqa: E402
+from dayo_ai import render as ai_render  # noqa: E402
+from dayo_ai import voice as ai_voice  # noqa: E402
+
+PROVIDER_ORDER = ["ollama", "llama_cpp", "openai", "openrouter",
+                  "gemini", "anthropic"]
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            result = self._func()
+        except Exception as exc:  # noqa: BLE001 - surfaced to user
+            self.failed.emit(str(exc))
+            return
+        self.done.emit(result)
+
+
+class ChatWorker(QThread):
+    token = pyqtSignal(str)
+    done = pyqtSignal(object)
+    failed = pyqtSignal(object)   # the exception object
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            result = self._func(self.token.emit)
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(exc)
+            return
+        self.done.emit(result)
+
+
+def _fix_linkify(html_text):
+    # Precise replacement only for our ext-link spans.
+    def repl(match):
+        return f'<a href="{match.group(1)}">{match.group(2)}</a>'
+    return re.sub(r'<span class="ext-link" data-url="([^"]+)">'
+                  r'(.*?)</span>', repl, html_text, flags=re.DOTALL)
+
+
+def _summarize_info_item(item):
+    if isinstance(item, dict):
+        bits = [f"{k}={v}" for k, v in item.items()
+                if v not in (None, "", [])]
+        return ", ".join(bits[:4]) or str(item)
+    return str(item)
+
+
+class DayoAI(QMainWindow):
+    def __init__(self, start_settings=False):
+        super().__init__()
+        self.setWindowTitle("Dayo AI")
+        self.resize(1080, 720)
+        self.assistant = ai_engine.Assistant()
+        self._workers = []
+        self._conv_id = None
+        self._attachments = []
+        self._msg_widgets = []      # aligned with conv messages
+        self._cancel_event = None
+        self._stream_bubble = None
+        self._recording = None
+        self._record_path = None
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_assistant_tab(), "Assistant")
+        self.tabs.addTab(self._build_settings_tab(), "Settings")
+        self.setCentralWidget(self.tabs)
+        if start_settings:
+            self.tabs.setCurrentIndex(1)
+        self._install_shortcuts()
+        self._refresh_conversations()
+        self._new_conversation()
+        self._refresh_provider_combos()
+        self._refresh_statuses()
+        self._refresh_models_tab()
+
+    # -- plumbing ----------------------------------------------------- #
+    def _run(self, func, on_done):
+        worker = Worker(func)
+        worker.done.connect(on_done)
+        worker.failed.connect(
+            lambda msg: QMessageBox.warning(self, "Dayo AI", msg))
+        worker.finished.connect(worker.deleteLater)
+        self._workers.append(worker)
+        worker.start()
+
+    def _confirm(self, title, text):
+        return QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No) \
+            == QMessageBox.StandardButton.Yes
+
+    def _install_shortcuts(self):
+        def add(seq, fn):
+            action = QAction(self)
+            action.setShortcut(QKeySequence(seq))
+            action.triggered.connect(fn)
+            self.addAction(action)
+        add("Ctrl+N", self._new_conversation)
+        add("Ctrl+F", lambda: self._search_box.setFocus())
+        add("Ctrl+Enter", self._send)
+        add("Ctrl+,", lambda: self.tabs.setCurrentIndex(1))
+        add("Escape", self._stop_generation)
+
+    # -- Assistant tab -------------------------------------------------- #
+    def _build_assistant_tab(self):
+        page = QWidget()
+        layout = QHBoxLayout(page)
+
+        sidebar = QWidget()
+        side = QVBoxLayout(sidebar)
+        self._search_box = QLineEdit()
+        self._search_box.setPlaceholderText("Search conversations…")
+        self._search_box.setAccessibleName("Search conversations")
+        self._search_box.textChanged.connect(
+            lambda _t: self._filter_conversations())
+        side.addWidget(self._search_box)
+        self._conv_list = QListWidget()
+        self._conv_list.setAccessibleName("Conversations")
+        self._conv_list.itemClicked.connect(self._open_selected)
+        side.addWidget(self._conv_list, 1)
+        row = QHBoxLayout()
+        new_btn = QPushButton("New (Ctrl+N)")
+        new_btn.clicked.connect(self._new_conversation)
+        del_btn = QPushButton("Delete")
+        del_btn.clicked.connect(self._delete_conversation)
+        row.addWidget(new_btn)
+        row.addWidget(del_btn)
+        side.addLayout(row)
+        export_btn = QPushButton("Export conversation (Markdown)…")
+        export_btn.clicked.connect(self._export_conversation)
+        side.addWidget(export_btn)
+        sidebar.setFixedWidth(250)
+        layout.addWidget(sidebar)
+
+        main = QWidget()
+        main_layout = QVBoxLayout(main)
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Provider:"))
+        self._provider_combo = QComboBox()
+        self._provider_combo.setAccessibleName("AI provider")
+        self._provider_combo.currentTextChanged.connect(
+            lambda _t: self._provider_changed())
+        top.addWidget(self._provider_combo)
+        top.addWidget(QLabel("Model:"))
+        self._model_combo = QComboBox()
+        self._model_combo.setEditable(True)
+        self._model_combo.setAccessibleName("AI model")
+        top.addWidget(self._model_combo, 1)
+        self._status_dot = QLabel("●")
+        self._status_label = QLabel("—")
+        top.addWidget(self._status_dot)
+        top.addWidget(self._status_label)
+        main_layout.addLayout(top)
+        self._cloud_banner = QLabel(
+            "⚠ Cloud provider active — messages (and any consented "
+            "attachments) leave this machine.")
+        self._cloud_banner.setStyleSheet("color: #B00020;")
+        self._cloud_banner.setVisible(False)
+        main_layout.addWidget(self._cloud_banner)
+
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._chat_host = QWidget()
+        self._chat_layout = QVBoxLayout(self._chat_host)
+        self._chat_layout.addStretch(1)
+        self._scroll.setWidget(self._chat_host)
+        main_layout.addWidget(self._scroll, 1)
+
+        self._attach_label = QLabel("")
+        self._attach_label.setVisible(False)
+        main_layout.addWidget(self._attach_label)
+
+        actions_row_top = QHBoxLayout()
+        actions_row_top.addWidget(QLabel("System actions:"))
+        self._action_combo = QComboBox()
+        self._action_combo.setAccessibleName("System action")
+        for row in self.assistant.available_actions():
+            suffix = "" if row["available"] else " (unavailable)"
+            self._action_combo.addItem(row["label"] + suffix, row["id"])
+        actions_row_top.addWidget(self._action_combo)
+        run_action_btn = QPushButton("Run…")
+        run_action_btn.setAccessibleName("Run selected system action")
+        run_action_btn.clicked.connect(self._run_selected_action)
+        actions_row_top.addWidget(run_action_btn)
+        actions_row_top.addStretch(1)
+        main_layout.addLayout(actions_row_top)
+
+        input_row = QHBoxLayout()
+        attach_btn = QPushButton("📎 Attach")
+        attach_btn.setAccessibleName("Attach files")
+        attach_btn.clicked.connect(self._pick_attachments)
+        input_row.addWidget(attach_btn)
+        self._mic_btn = QPushButton("🎙 Push-to-talk")
+        self._mic_btn.setAccessibleName(
+            "Push-to-talk microphone (records only while active)")
+        self._mic_btn.clicked.connect(self._toggle_recording)
+        input_row.addWidget(self._mic_btn)
+        self._input = QPlainTextEdit()
+        self._input.setAccessibleName("Message to Dayo AI")
+        self._input.setFixedHeight(64)
+        self._input.setPlaceholderText(
+            "Ask Dayo AI… (Enter sends, Shift+Enter = newline; "
+            "Ctrl+Enter also sends)")
+        input_row.addWidget(self._input, 1)
+        self._send_btn = QPushButton("Send")
+        self._send_btn.clicked.connect(self._send)
+        self._stop_btn = QPushButton("Stop")
+        self._stop_btn.setEnabled(False)
+        self._stop_btn.clicked.connect(self._stop_generation)
+        input_row.addWidget(self._send_btn)
+        input_row.addWidget(self._stop_btn)
+        main_layout.addLayout(input_row)
+        hint = QLabel(
+            "Guide questions (how-tos, storage, updates) are "
+            "answered locally from the built-in Dayo guide. "
+            "Local = Ollama/llama.cpp on this machine. Cloud "
+            "only if you enabled it in Settings.")
+        hint.setWordWrap(True)
+        main_layout.addWidget(hint)
+        layout.addWidget(main, 1)
+        return page
+
+    # -- conversation handling ------------------------------------------ #
+    def _refresh_conversations(self, results=None):
+        self._conv_list.clear()
+        rows = results if results is not None else \
+            self.assistant.store.list_summaries()
+        for row in rows:
+            item = QListWidgetItem(
+                f"{row['title']}\n{row['updated']} · "
+                f"{row['message_count']} msgs")
+            item.setData(256, row["id"])  # UserRole
+            if row.get("snippet"):
+                item.setToolTip(row["snippet"])
+            self._conv_list.addItem(item)
+
+    def _filter_conversations(self):
+        query = self._search_box.text().strip()
+        if not query:
+            self._refresh_conversations()
+            return
+        self._refresh_conversations(
+            self.assistant.store.search(query))
+
+    def _clear_chat(self):
+        for widget in self._msg_widgets:
+            widget.setParent(None)
+            widget.deleteLater()
+        self._msg_widgets = []
+
+    def _new_conversation(self):
+        conv = self.assistant.store.create()
+        self._conv_id = conv["id"]
+        self._attachments = []
+        self._update_attach_label()
+        self._clear_chat()
+        self._add_system_note(
+            "New conversation. Ask a Dayo OS how-to, check real "
+            "system info, or chat with a local/cloud model. "
+            "Nothing is uploaded unless you pick a cloud provider.")
+        self._refresh_conversations()
+        self._input.setFocus()
+
+    def _open_selected(self, item):
+        cid = item.data(256)
+        if not cid:
+            return
+        try:
+            conv = self.assistant.store.load(cid)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Dayo AI", str(exc))
+            return
+        self._conv_id = cid
+        self._attachments = []
+        self._update_attach_label()
+        self._clear_chat()
+        for idx, msg in enumerate(conv["messages"]):
+            self._add_message_widget(msg, idx, len(conv["messages"]))
+        self._scroll_to_bottom()
+
+    def _delete_conversation(self):
+        if not self._conv_id:
+            return
+        if not self._confirm(
+                "Delete conversation?",
+                "Delete this conversation permanently? This "
+                "cannot be undone."):
+            return
+        self.assistant.store.delete(self._conv_id)
+        ai_actions.audit_event("conversations",
+                               f"deleted {self._conv_id}", True)
+        self._new_conversation()
+
+    def _export_conversation(self):
+        if not self._conv_id:
+            return
+        try:
+            conv = self.assistant.store.load(self._conv_id)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Dayo AI", str(exc))
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export conversation", "dayo-ai-conversation.md",
+            "Markdown (*.md)")
+        if path:
+            Path(path).write_text(
+                self.assistant.store.export_markdown(conv))
+            QMessageBox.information(
+                self, "Dayo AI", f"Exported to {path}")
+
+    # -- message widgets -------------------------------------------------- #
+    def _scroll_to_bottom(self):
+        bar = self._scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _add_system_note(self, text):
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet("color: #666; font-style: italic;")
+        self._chat_layout.insertWidget(
+            self._chat_layout.count() - 1, label)
+        self._msg_widgets.append(label)
+        self._scroll_to_bottom()
+        return label
+
+    def _source_label(self, msg):
+        kind = msg.get("source_kind") or ""
+        provider = msg.get("provider") or ""
+        model = msg.get("model") or ""
+        if kind == "guide" or provider == "dayo-guide":
+            return "Dayo OS guide (built-in, offline)"
+        if kind == "cloud":
+            return f"CLOUD · {provider}" + (f" · {model}" if model else "")
+        if kind == "local":
+            return f"Local · {provider}" + (f" · {model}" if model else "")
+        return provider or "Dayo AI"
+
+    def _make_bubble(self, html_text, align_right=False):
+        browser = QTextBrowser()
+        browser.setOpenLinks(False)
+        browser.setOpenExternalLinks(False)
+        browser.anchorClicked.connect(self._anchor_clicked)
+        browser.setHtml(html_text)
+        browser.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        doc_h = int(browser.document().size().height()) + 12
+        browser.setFixedHeight(max(36, min(doc_h, 420)))
+        browser.setFrameShape(browser.Shape.NoFrame)
+        if align_right:
+            wrap = QWidget()
+            row = QHBoxLayout(wrap)
+            row.addStretch(1)
+            browser.setMaximumWidth(620)
+            row.addWidget(browser)
+            return wrap, browser
+        browser.setMaximumWidth(760)
+        return browser, browser
+
+    def _anchor_clicked(self, url):
+        # Links in model output are untrusted: always confirm.
+        if self._confirm("Open external link?",
+                         f"Dayo AI received this link in a reply:\n\n"
+                         f"{url.toString()}\n\nOpen it in your "
+                         f"browser?"):
+            QDesktopServices.openUrl(url)
+
+    def _add_message_widget(self, msg, index, total):
+        box = QWidget()
+        layout = QVBoxLayout(box)
+        is_user = msg["role"] == "user"
+        if not is_user:
+            meta = QLabel(self._source_label(msg))
+            meta.setStyleSheet("color: #555; font-size: 11px;")
+            if (msg.get("source_kind") == "cloud"):
+                meta.setStyleSheet("color: #B00020; font-size: 11px;")
+            layout.addWidget(meta)
+        if is_user:
+            html_text = ai_render.plain_to_html(msg["content"])
+            widget, browser = self._make_bubble(
+                html_text, align_right=True)
+            bg = ("background-color: rgba(8,123,255,0.12); "
+                  "border-radius: 10px;")
+        else:
+            html_text = _fix_linkify(
+                ai_render.markdown_to_html(msg["content"]))
+            widget, browser = self._make_bubble(html_text)
+            bg = "background-color: rgba(0,0,0,0.04); border-radius: 10px;"
+        browser.setStyleSheet(bg)
+        if msg.get("attachments"):
+            note = QLabel("📎 " + ", ".join(msg["attachments"]))
+            layout.addWidget(note)
+        layout.addWidget(widget)
+        actions_row = QHBoxLayout()
+        copy_btn = QPushButton("Copy")
+        copy_btn.clicked.connect(
+            lambda _c=False, t=msg["content"]:
+            QApplication.clipboard().setText(t))
+        actions_row.addWidget(copy_btn)
+        if not is_user and index == total - 1:
+            regen_btn = QPushButton("Regenerate")
+            regen_btn.clicked.connect(self._regenerate)
+            actions_row.addWidget(regen_btn)
+            listen_btn = QPushButton("🔊 Listen")
+            listen_btn.clicked.connect(
+                lambda _c=False, t=msg["content"]:
+                self._speak(t))
+            actions_row.addWidget(listen_btn)
+        if is_user and index == total - 1:
+            edit_btn = QPushButton("Edit & resend")
+            edit_btn.clicked.connect(
+                lambda _c=False, i=index, t=msg["content"]:
+                self._edit_message(i, t))
+            actions_row.addWidget(edit_btn)
+        actions_row.addStretch(1)
+        layout.addLayout(actions_row)
+        self._chat_layout.insertWidget(
+            self._chat_layout.count() - 1, box)
+        self._msg_widgets.append(box)
+        self._scroll_to_bottom()
+        return box
+
+    def _append_streaming_bubble(self):
+        box = QWidget()
+        layout = QVBoxLayout(box)
+        meta = QLabel("Generating…")
+        meta.setStyleSheet("color: #555; font-size: 11px;")
+        layout.addWidget(meta)
+        browser = QTextBrowser()
+        browser.setFrameShape(browser.Shape.NoFrame)
+        browser.setMaximumWidth(760)
+        browser.setStyleSheet(
+            "background-color: rgba(0,0,0,0.04); border-radius: 10px;")
+        layout.addWidget(browser)
+        self._chat_layout.insertWidget(
+            self._chat_layout.count() - 1, box)
+        self._msg_widgets.append(box)
+        self._stream_bubble = (box, meta, browser, [])
+        self._scroll_to_bottom()
+        return self._stream_bubble
+
+    def _on_token(self, delta):
+        if not self._stream_bubble:
+            return
+        _box, _meta, browser, parts = self._stream_bubble
+        parts.append(delta)
+        browser.setPlainText("".join(parts))
+        doc_h = int(browser.document().size().height()) + 12
+        browser.setFixedHeight(max(36, min(doc_h, 420)))
+        self._scroll_to_bottom()
+
+
+    def _run_selected_action(self):
+        action_id = self._action_combo.currentData()
+        if not action_id:
+            return
+        info = ai_actions.describe(action_id)
+        if info["kind"] == "open":
+            if not self._confirm(
+                    f"Run “{info['label']}”?",
+                    f"{info['description']}.\n\nDayo AI will only "
+                    f"launch the existing application — it changes "
+                    f"nothing itself. Continue?"):
+                ai_actions.audit_event(
+                    "action", f"{action_id} declined at confirmation",
+                    False)
+                return
+            confirmed = True
+        else:
+            confirmed = False
+
+        def work():
+            return self.assistant.perform_action(
+                action_id, confirmed=confirmed)
+
+        def done(result):
+            if result.get("needs_confirmation"):
+                if self._confirm(
+                        f"Run “{info['label']}”?",
+                        f"{result['description']}.\n\n"
+                        f"Command: {' '.join(result['command'])}"):
+                    self._run(
+                        lambda: self.assistant.perform_action(
+                            action_id, confirmed=True),
+                        lambda _r: QMessageBox.information(
+                            self, "Dayo AI",
+                            f"{info['label']} launched."))
+                return
+            payload = result.get("result") or {}
+            lines = ["System action result — " + info["label"] + ":"]
+            for key, value in payload.items():
+                if isinstance(value, list):
+                    for item in value:
+                        lines.append("- " + _summarize_info_item(item))
+                else:
+                    lines.append(f"- {key}: {value}")
+            self._add_system_note("\n".join(lines))
+
+        self._run(work, done)
+
+    # -- sending ---------------------------------------------------------- #
+    def _selected_provider(self):
+        data = self._provider_combo.currentData()
+        return data or None
+
+    def _pick_attachments(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Attach files (read locally)",
+            str(Path.home()),
+            "All files (*)")
+        if paths:
+            self._attachments = paths
+            self._update_attach_label()
+
+    def _update_attach_label(self):
+        if self._attachments:
+            self._attach_label.setText(
+                "Attached: " + ", ".join(
+                    Path(p).name for p in self._attachments)
+                + "  (sent only with your message; cloud requires "
+                  "explicit consent)")
+            self._attach_label.setVisible(True)
+        else:
+            self._attach_label.setVisible(False)
+
+    def _send(self):
+        text = self._input.toPlainText().strip()
+        if not text and not self._attachments:
+            return
+        provider_id = self._selected_provider()
+        model = self._model_combo.currentText().strip() or None
+        allow_upload = False
+        if self._attachments and provider_id:
+            provider = self.assistant.providers.get(provider_id)
+            if provider is not None and provider.kind == "cloud":
+                cfg_send = self.assistant.config.get(
+                    "privacy", {}).get(
+                        "send_attachments_to_cloud", False)
+                if cfg_send:
+                    allow_upload = True
+                elif self._confirm(
+                        "Send attachments to cloud provider?",
+                        f"{', '.join(Path(p).name for p in self._attachments)}"
+                        f"\nwill be sent to {provider.name}. "
+                        f"Files are never uploaded silently."):
+                    allow_upload = True
+                else:
+                    return
+        self._input.clear()
+        attachments = list(self._attachments)
+        self._attachments = []
+        self._update_attach_label()
+        self._ask(text, provider_id, model, attachments,
+                  allow_upload, replace_last_user=False)
+
+    def _ask(self, text, provider_id, model, attachments,
+             allow_upload, replace_last_user=False):
+        self._cancel_event = threading.Event()
+        self._append_streaming_bubble()
+        start_conv = self._conv_id
+
+        def work(emit):
+            return self.assistant.ask(
+                text, conversation_id=start_conv,
+                provider_id=provider_id, model=model,
+                attachments=attachments, on_token=emit,
+                cancel_event=self._cancel_event,
+                allow_cloud_upload=allow_upload,
+                use_guide=provider_id is None)
+
+        worker = ChatWorker(work)
+        worker.token.connect(self._on_token)
+        worker.done.connect(lambda res: self._ask_done(res))
+        worker.failed.connect(self._ask_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._workers.append(worker)
+        self._send_btn.setEnabled(False)
+        self._stop_btn.setEnabled(True)
+        worker.start()
+
+    def _finish_stream_ui(self):
+        self._send_btn.setEnabled(True)
+        self._stop_btn.setEnabled(False)
+        self._stream_bubble = None
+        self._cancel_event = None
+
+    def _ask_done(self, result):
+        self._conv_id = result["conversation_id"]
+        self._finish_stream_ui()
+        self._clear_chat()
+        try:
+            conv = self.assistant.store.load(self._conv_id)
+        except Exception:  # noqa: BLE001
+            return
+        for idx, msg in enumerate(conv["messages"]):
+            self._add_message_widget(msg, idx, len(conv["messages"]))
+        self._refresh_conversations()
+        self._scroll_to_bottom()
+
+    def _ask_failed(self, exc):
+        self._finish_stream_ui()
+        if isinstance(exc, ai_engine.NeedsCloudConsent):
+            if self._confirm("Send attachments to cloud?",
+                             str(exc) + "\n\nSend anyway?"):
+                pw = self._selected_provider()
+                self._ask(self._input.toPlainText().strip(), pw, None,
+                          list(self._attachments), True)
+            return
+        if "cancelled" in str(exc).lower():
+            self._clear_chat()
+            try:
+                conv = self.assistant.store.load(self._conv_id or "")
+                for idx, msg in enumerate(conv["messages"]):
+                    self._add_message_widget(
+                        msg, idx, len(conv["messages"]))
+            except Exception:  # noqa: BLE001
+                pass
+            QMessageBox.information(self, "Dayo AI",
+                                    "Generation stopped.")
+            return
+        QMessageBox.warning(self, "Dayo AI", str(exc))
+        # Re-render without the partial bubble.
+        if self._conv_id and self.assistant.store.exists(self._conv_id):
+            self._clear_chat()
+            try:
+                conv = self.assistant.store.load(self._conv_id)
+                for idx, msg in enumerate(conv["messages"]):
+                    self._add_message_widget(
+                        msg, idx, len(conv["messages"]))
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _stop_generation(self):
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+
+    def _regenerate(self):
+        if not self._conv_id:
+            return
+        self._cancel_event = threading.Event()
+        self._append_streaming_bubble()
+        conv_id = self._conv_id
+
+        def work(emit):
+            return self.assistant.regenerate(
+                conv_id, on_token=emit,
+                cancel_event=self._cancel_event)
+
+        worker = ChatWorker(work)
+        worker.token.connect(self._on_token)
+        worker.done.connect(self._ask_done)
+        worker.failed.connect(self._ask_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._workers.append(worker)
+        self._send_btn.setEnabled(False)
+        self._stop_btn.setEnabled(True)
+        worker.start()
+
+    def _edit_message(self, index, current):
+        new_text, ok = QInputDialog.getText(
+            self, "Edit message", "Edit and resend:",
+            text=current)
+        if not ok or not new_text.strip():
+            return
+        self._cancel_event = threading.Event()
+        self._append_streaming_bubble()
+        conv_id = self._conv_id
+
+        def work(emit):
+            return self.assistant.edit_and_resend(
+                conv_id, index, new_text.strip(), on_token=emit,
+                cancel_event=self._cancel_event)
+
+        worker = ChatWorker(work)
+        worker.token.connect(self._on_token)
+        worker.done.connect(self._ask_done)
+        worker.failed.connect(self._ask_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._workers.append(worker)
+        self._send_btn.setEnabled(False)
+        self._stop_btn.setEnabled(True)
+        worker.start()
+
+    # -- voice ------------------------------------------------------------ #
+    def _toggle_recording(self):
+        voice_cfg = self.assistant.config.get("voice", {}) or {}
+        if self._recording is not None:
+            proc = self._recording
+            ai_voice.stop_recording(proc)
+            self._recording = None
+            self._mic_btn.setText("🎙 Push-to-talk")
+            path = self._record_path
+            self._mic_btn.setEnabled(False)
+
+            def done(text):
+                self._mic_btn.setEnabled(True)
+                if text:
+                    self._input.setPlainText(text)
+                    QMessageBox.information(
+                        self, "Dayo AI",
+                        "Transcribed into the message box — review "
+                        "before sending.")
+            self._run(
+                lambda: ai_voice.transcribe(
+                    path,
+                    model_path=voice_cfg.get("stt_model", ""),
+                    language=voice_cfg.get("language", "en")),
+                done)
+            return
+        status = ai_voice.recorder_status()
+        if not voice_cfg.get("enabled", False):
+            QMessageBox.warning(
+                self, "Dayo AI",
+                "Voice is disabled. Enable it in Settings → Voice. "
+                "Nothing records while voice is off.")
+            return
+        if not status["available"]:
+            QMessageBox.warning(self, "Dayo AI", status["detail"])
+            return
+        tmpdir = Path(tempfile.mkdtemp(prefix="dayo-ai-voice-"))
+        self._record_path = str(tmpdir / "push-to-talk.wav")
+        try:
+            self._recording = ai_voice.start_recording(
+                self._record_path,
+                device=voice_cfg.get("microphone", ""))
+        except ai_voice.VoiceError as exc:
+            QMessageBox.warning(self, "Dayo AI", str(exc))
+            return
+        self._mic_btn.setText("⏹ Recording… click to stop")
+
+    def _speak(self, text):
+        voice_cfg = self.assistant.config.get("voice", {}) or {}
+
+        def work():
+            return ai_voice.speak(
+                text, piper_voice=voice_cfg.get("piper_voice", ""))
+        self._run(work, lambda _r: None)
+
+    # -- provider combo / statuses --------------------------------------- #
+    def _refresh_provider_combos(self, statuses=None):
+        statuses = statuses or self.assistant.provider_statuses()
+        by_id = {s.id: s for s in statuses}
+        current = self._selected_provider()
+        self._provider_combo.clear()
+        self._provider_combo.addItem("Auto (guide → default)", "")
+        for pid in PROVIDER_ORDER:
+            st = by_id.get(pid)
+            provider = self.assistant.providers.get(pid)
+            label = provider.name if provider else pid
+            suffix = "" if (st and st.available) else " (unavailable)"
+            self._provider_combo.addItem(label + suffix, pid)
+        if current:
+            idx = self._provider_combo.findData(current)
+            if idx >= 0:
+                self._provider_combo.setCurrentIndex(idx)
+        self._provider_changed()
+
+    def _provider_changed(self):
+        pid = self._selected_provider()
+        self._model_combo.clear()
+        cloud = False
+        if pid:
+            provider = self.assistant.providers.get(pid)
+            cloud = provider is not None and provider.kind == "cloud"
+            try:
+                models = provider.list_models()
+            except Exception:  # noqa: BLE001
+                models = []
+            configured = (provider.cfg.get("default_model") or "").strip()
+            if configured and configured not in models:
+                models = [configured] + models
+            self._model_combo.addItems(models)
+            if configured:
+                self._model_combo.setCurrentText(configured)
+        self._cloud_banner.setVisible(cloud)
+        self._update_status_label(pid)
+
+    def _update_status_label(self, pid=None):
+        pid = pid or self._selected_provider() or \
+            self.assistant.config.get("default_provider", "ollama")
+        provider = self.assistant.providers.get(pid)
+        if provider is None:
+            self._status_dot.setText("○")
+            self._status_label.setText("no provider")
+            return
+
+        def done(status):
+            if status.available:
+                self._status_dot.setText("●")
+                self._status_dot.setStyleSheet("color: #2E7D32;")
+            else:
+                self._status_dot.setText("○")
+                self._status_dot.setStyleSheet("color: #B00020;")
+            self._status_label.setText(
+                f"{provider.name}: {status.detail}")
+        self._run(provider.status, done)
+
+    def _refresh_statuses(self):
+        self._update_status_label()
+
+    # -- Settings tab ------------------------------------------------------ #
+    def _build_settings_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        inner = QTabWidget()
+        inner.addTab(self._build_providers_settings(), "Providers")
+        inner.addTab(self._build_models_settings(), "Local models")
+        inner.addTab(self._build_voice_settings(), "Voice")
+        inner.addTab(self._build_privacy_settings(), "Privacy")
+        layout.addWidget(inner, 1)
+        save_row = QHBoxLayout()
+        note = QLabel(
+            "Settings apply on Save. API keys go to the credential "
+            "store only (Secret Service or a 0600 file) — never "
+            "into this config file.")
+        note.setWordWrap(True)
+        save_row.addWidget(note, 1)
+        save_btn = QPushButton("Save settings")
+        save_btn.clicked.connect(self._save_settings)
+        save_row.addWidget(save_btn)
+        layout.addLayout(save_row)
+        self._settings_inner = inner
+        return page
+
+    def _build_providers_settings(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._cloud_master = QCheckBox(
+            "Enable cloud providers (master switch)")
+        self._cloud_master.setAccessibleName(
+            "Enable cloud providers master switch")
+        layout.addWidget(self._cloud_master)
+        warn = QLabel(
+            "With cloud OFF, local models and the built-in guide "
+            "work fully offline and nothing is transmitted. Cloud "
+            "providers additionally need their own checkbox below "
+            "and a stored API key.")
+        warn.setWordWrap(True)
+        layout.addWidget(warn)
+        self._provider_rows = {}
+        for pid in PROVIDER_ORDER:
+            provider = self.assistant.providers[pid]
+            box = QGroupBox(f"{provider.name} "
+                            f"[{provider.kind}]")
+            form = QFormLayout(box)
+            enabled = QCheckBox("Enabled")
+            enabled.setChecked(provider.enabled)
+            enabled.setAccessibleName(f"Enable {provider.name}")
+            form.addRow(enabled)
+            base_url = QLineEdit(provider.base_url)
+            base_url.setAccessibleName(f"{provider.name} endpoint")
+            form.addRow("Endpoint:", base_url)
+            default_model = QLineEdit(
+                provider.cfg.get("default_model", ""))
+            form.addRow("Default model:", default_model)
+            status_label = QLabel("…")
+            form.addRow("Status:", status_label)
+            test_btn = QPushButton("Test connection / list models")
+            test_btn.clicked.connect(
+                lambda _c=False, p=pid: self._test_provider(p))
+            form.addRow(test_btn)
+            key_layout = QHBoxLayout()
+            key_field = QLineEdit()
+            key_field.setEchoMode(QLineEdit.EchoMode.Password)
+            key_field.setPlaceholderText(
+                "API key (stored securely, never shown again)")
+            key_field.setAccessibleName(
+                f"{provider.name} API key")
+            set_btn = QPushButton("Store key")
+            set_btn.clicked.connect(
+                lambda _c=False, p=pid: self._store_key(p))
+            del_btn = QPushButton("Delete key")
+            del_btn.clicked.connect(
+                lambda _c=False, p=pid: self._delete_key(p))
+            key_layout.addWidget(key_field, 1)
+            key_layout.addWidget(set_btn)
+            key_layout.addWidget(del_btn)
+            if provider.kind == "cloud":
+                form.addRow("API key:", key_layout)
+            layout.addWidget(box)
+            self._provider_rows[pid] = {
+                "enabled": enabled, "base_url": base_url,
+                "default_model": default_model,
+                "status": status_label, "key": key_field}
+        layout.addStretch(1)
+        return page
+
+    def _test_provider(self, pid):
+        provider = self.assistant.providers[pid]
+        row = self._provider_rows[pid]
+
+        def done(status):
+            mark = "●" if status.available else "○"
+            row["status"].setText(f"{mark} {status.detail}")
+            if status.models and pid == self._selected_provider():
+                self._model_combo.clear()
+                self._model_combo.addItems(status.models)
+        self._run(provider.status, done)
+
+    def _store_key(self, pid):
+        field = self._provider_rows[pid]["key"]
+        key = field.text().strip()
+        if not key:
+            QMessageBox.warning(self, "Dayo AI", "Enter a key first.")
+            return
+        try:
+            self.assistant.credentials.set(pid, key)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Dayo AI", str(exc))
+            return
+        field.clear()
+        ai_actions.audit_event("credential", f"key stored for {pid}",
+                               True)
+        QMessageBox.information(
+            self, "Dayo AI",
+            f"Key stored via {self.assistant.credentials.backend}. "
+            f"It is never displayed again.")
+        self._refresh_statuses()
+
+    def _delete_key(self, pid):
+        if not self._confirm("Delete API key?",
+                             f"Delete the stored API key for "
+                             f"{pid}?"):
+            return
+        self.assistant.credentials.delete(pid)
+        ai_actions.audit_event("credential", f"key deleted for {pid}",
+                               True)
+        self._refresh_statuses()
+
+    def _build_models_settings(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._hw_label = QLabel("Detecting hardware…")
+        self._hw_label.setWordWrap(True)
+        layout.addWidget(self._hw_label)
+        self._ollama_label = QLabel("…")
+        layout.addWidget(self._ollama_label)
+        self._installed_label = QLabel("")
+        self._installed_label.setWordWrap(True)
+        layout.addWidget(self._installed_label)
+        self._rec_table = QTableWidget(0, 4)
+        self._rec_table.setHorizontalHeaderLabels(
+            ["Model", "Download", "RAM needed", "Fit on this machine"])
+        self._rec_table.setSelectionBehavior(
+            self._rec_table.SelectionBehavior.SelectRows)
+        layout.addWidget(self._rec_table, 1)
+        row = QHBoxLayout()
+        install_btn = QPushButton("Install selected model (Ollama)…")
+        install_btn.clicked.connect(self._install_model)
+        remove_btn = QPushButton("Remove selected installed model…")
+        remove_btn.clicked.connect(self._remove_model)
+        refresh_btn = QPushButton("Refresh")
+        refresh_btn.clicked.connect(self._refresh_models_tab)
+        row.addWidget(install_btn)
+        row.addWidget(remove_btn)
+        row.addWidget(refresh_btn)
+        row.addStretch(1)
+        layout.addLayout(row)
+        note = QLabel(
+            "Downloads happen only after you confirm the size/RAM "
+            "requirements. GPU layers for llama-server are your "
+            "setting — Dayo AI never claims GPU acceleration that "
+            "isn't verified. llama-server binds to loopback only.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        gguf_box = QGroupBox("llama.cpp (GGUF files)")
+        gguf_layout = QVBoxLayout(gguf_box)
+        self._gguf_list = QListWidget()
+        gguf_layout.addWidget(self._gguf_list)
+        server_row = QHBoxLayout()
+        self._llama_port = QSpinBox()
+        self._llama_port.setRange(1024, 65535)
+        self._llama_ctx = QSpinBox()
+        self._llama_ctx.setRange(512, 131072)
+        self._llama_ctx.setSingleStep(512)
+        self._llama_gpu = QSpinBox()
+        self._llama_gpu.setRange(0, 999)
+        server_row.addWidget(QLabel("Port:"))
+        server_row.addWidget(self._llama_port)
+        server_row.addWidget(QLabel("Context:"))
+        server_row.addWidget(self._llama_ctx)
+        server_row.addWidget(QLabel("GPU layers (0 = CPU):"))
+        server_row.addWidget(self._llama_gpu)
+        launch_btn = QPushButton("Start llama-server for selected GGUF")
+        launch_btn.clicked.connect(self._launch_llama_server)
+        server_row.addWidget(launch_btn)
+        gguf_layout.addLayout(server_row)
+        layout.addWidget(gguf_box, 1)
+        return page
+
+    def _refresh_models_tab(self):
+        def work():
+            hw = ai_models.hardware_summary()
+            recs = ai_models.recommend(hw)
+            ollama = ai_models.ollama_status()
+            installed = []
+            if ollama["available"]:
+                try:
+                    installed = ai_models.list_ollama_models()
+                except Exception:  # noqa: BLE001
+                    installed = []
+            models_dir = self.assistant.config.get(
+                "local_models", {}).get("models_dir") or ""
+            gguf = ai_models.list_gguf_models(models_dir or None)
+            return hw, recs, ollama, installed, gguf
+
+        def done(data):
+            hw, recs, ollama, installed, gguf = data
+            ram = hw.get("total_ram_gb")
+            gpus = ", ".join(g["name"] for g in hw["gpus"]) or "none detected"
+            self._hw_label.setText(
+                f"This machine: {ram if ram else '?'} GB RAM · "
+                f"{hw.get('cpu_count') or '?'} CPU cores · GPUs: {gpus}")
+            self._ollama_label.setText(f"Ollama: {ollama['detail']}")
+            self._installed_label.setText(
+                "Installed Ollama models: "
+                + (", ".join(installed) if installed
+                   else "(none)"))
+            self._rec_table.setRowCount(len(recs))
+            for i, rec in enumerate(recs):
+                self._rec_table.setItem(
+                    i, 0, QTableWidgetItem(rec["name"]))
+                self._rec_table.setItem(
+                    i, 1, QTableWidgetItem(f"~{rec['size_gb']:g} GB"))
+                self._rec_table.setItem(
+                    i, 2, QTableWidgetItem(f"~{rec['ram_gb']:g} GB"))
+                self._rec_table.setItem(
+                    i, 3, QTableWidgetItem(
+                        f"{rec['verdict']} — {rec['reason']}"))
+            self._gguf_list.clear()
+            for item in gguf:
+                lst = QListWidgetItem(
+                    f"{item['name']}  ({item['size_gb']:g} GB)")
+                lst.setData(256, item["path"])
+                self._gguf_list.addItem(lst)
+            lm = self.assistant.config.get("local_models", {}) or {}
+            self._llama_port.setValue(
+                int(lm.get("llama_server_port", 8080)))
+            self._llama_ctx.setValue(int(lm.get("llama_ctx", 4096)))
+            self._llama_gpu.setValue(
+                int(lm.get("llama_gpu_layers", 0)))
+        self._run(work, done)
+
+    def _selected_recommendation(self):
+        row = self._rec_table.currentRow()
+        if row < 0:
+            return None
+        name = self._rec_table.item(row, 0).text()
+        for rec in ai_models.recommend():
+            if rec["name"] == name:
+                return rec
+        return None
+
+    def _install_model(self):
+        rec = self._selected_recommendation()
+        if rec is None:
+            QMessageBox.warning(self, "Dayo AI",
+                                "Select a model row first.")
+            return
+        if not ai_models.ollama_status()["available"]:
+            QMessageBox.warning(
+                self, "Dayo AI",
+                "Ollama is not installed. See docs/LOCAL-MODELS.md "
+                "for installation instructions.")
+            return
+        if not self._confirm(
+                "Install local model?",
+                f"{rec['name']} ({rec['id']})\n\n"
+                f"Download: ~{rec['size_gb']:g} GB\n"
+                f"RAM needed: ~{rec['ram_gb']:g} GB\n"
+                f"Fit: {rec['verdict']} — {rec['reason']}\n\n"
+                f"{rec['note']}\n\nDownload now?"):
+            return
+        argv = ai_models.ollama_pull_argv(rec["id"])
+        ai_actions.audit_event("model-fetch",
+                               f"ollama pull {rec['id']}", True)
+
+        def work():
+            proc = subprocess.run(argv, capture_output=True, text=True)
+            return proc.returncode, (proc.stderr or proc.stdout or "")[-500:]
+        def _done(res):
+            QMessageBox.information(
+                self, "Dayo AI",
+                f"ollama pull finished (exit {res[0]})."
+                + (f"\n{res[1]}" if res[0] else ""))
+            self._refresh_models_tab()
+        self._run(work, _done)
+
+    def _remove_model(self):
+        text = self._installed_label.text()
+        installed = []
+        if "models:" in text:
+            installed = [p.strip() for p in
+                         text.split("models:", 1)[1].split(",")
+                         if p.strip() and p.strip() != "(none)"]
+        if not installed:
+            QMessageBox.information(self, "Dayo AI",
+                                    "No installed Ollama models.")
+            return
+        choice, ok = QInputDialog.getItem(
+            self, "Remove model", "Installed model:", installed,
+            editable=False)
+        if not ok:
+            return
+        if not self._confirm(
+                "Remove model?",
+                f"Remove {choice} from this machine?"):
+            return
+        argv = ai_models.ollama_remove_argv(choice)
+        ai_actions.audit_event("model-remove", f"ollama rm {choice}",
+                               True)
+
+        def work():
+            proc = subprocess.run(argv, capture_output=True, text=True)
+            return proc.returncode
+        def _done(rc):
+            QMessageBox.information(
+                self, "Dayo AI", f"Removal finished (exit {rc}).")
+            self._refresh_models_tab()
+        self._run(work, _done)
+
+    def _launch_llama_server(self):
+        item = self._gguf_list.currentItem()
+        if item is None:
+            QMessageBox.warning(self, "Dayo AI",
+                                "Select a GGUF model first.")
+            return
+        path = item.data(256)
+        try:
+            argv = ai_models.llama_server_argv(
+                path, port=self._llama_port.value(),
+                ctx=self._llama_ctx.value(),
+                gpu_layers=self._llama_gpu.value())
+        except ValueError as exc:
+            QMessageBox.warning(self, "Dayo AI", str(exc))
+            return
+        ai_actions.audit_event(
+            "llama-server", f"launch {Path(path).name} port "
+                            f"{self._llama_port.value()} ctx "
+                            f"{self._llama_ctx.value()} gpu_layers "
+                            f"{self._llama_gpu.value()}", True)
+        if QProcess.startDetached(argv[0], argv[1:]):
+            QMessageBox.information(
+                self, "Dayo AI",
+                "llama-server started on loopback. Choose provider "
+                "“llama.cpp server (local)” in the Assistant tab.")
+        else:
+            QMessageBox.warning(
+                self, "Dayo AI",
+                "Could not start llama-server (is llama.cpp "
+                "installed?).")
+
+    def _build_voice_settings(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._voice_enabled = QCheckBox("Enable voice (push-to-talk)")
+        layout.addWidget(self._voice_enabled)
+        note = QLabel(
+            "Voice is off by default and push-to-talk only: the "
+            "microphone records solely while you hold the "
+            "record action, with an on-screen recording indicator. "
+            "Wake-word detection is NOT supported in Dayo AI v1 — "
+            "no continuous listening ever happens.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._stt_label = QLabel("…")
+        self._tts_label = QLabel("…")
+        self._rec_label = QLabel("…")
+        layout.addWidget(self._stt_label)
+        layout.addWidget(self._tts_label)
+        layout.addWidget(self._rec_label)
+        form = QFormLayout()
+        self._voice_lang = QComboBox()
+        self._voice_lang.setEditable(True)
+        self._voice_lang.addItems(["en", "de", "es", "fr", "tl", "auto"])
+        form.addRow("Language:", self._voice_lang)
+        self._stt_model = QLineEdit()
+        form.addRow("Whisper model file:", self._stt_model)
+        self._piper_voice = QLineEdit()
+        form.addRow("Piper voice (.onnx):", self._piper_voice)
+        self._mic_combo = QComboBox()
+        self._mic_combo.setEditable(True)
+        form.addRow("Microphone:", self._mic_combo)
+        self._speaker_combo = QComboBox()
+        self._speaker_combo.setEditable(True)
+        form.addRow("Speaker:", self._speaker_combo)
+        layout.addLayout(form)
+        row = QHBoxLayout()
+        test_btn = QPushButton("Test speaker")
+        test_btn.clicked.connect(
+            lambda: self._speak("Dayo AI voice test."))
+        refresh_btn = QPushButton("Refresh devices/status")
+        refresh_btn.clicked.connect(self._refresh_voice_tab)
+        row.addWidget(test_btn)
+        row.addWidget(refresh_btn)
+        row.addStretch(1)
+        layout.addLayout(row)
+        layout.addStretch(1)
+        return page
+
+    def _refresh_voice_tab(self):
+        voice_cfg = self.assistant.config.get("voice", {}) or {}
+        self._voice_enabled.setChecked(
+            bool(voice_cfg.get("enabled", False)))
+        self._voice_lang.setCurrentText(
+            voice_cfg.get("language", "en") or "en")
+        self._stt_model.setText(voice_cfg.get("stt_model", ""))
+        self._piper_voice.setText(voice_cfg.get("piper_voice", ""))
+
+        def work():
+            status = ai_voice.voice_status(self.assistant.config)
+            mics = ai_voice.list_devices("source")
+            speakers = ai_voice.list_devices("sink")
+            return status, mics, speakers
+
+        def done(data):
+            status, mics, speakers = data
+            self._stt_label.setText(
+                f"Speech-to-text: {status['stt']['detail']}")
+            self._tts_label.setText(
+                f"Text-to-speech: {status['tts']['detail']}")
+            self._rec_label.setText(
+                f"Recorder: {status['recorder']['detail']}")
+            for combo, listing, current in (
+                    (self._mic_combo, mics,
+                     voice_cfg.get("microphone", "")),
+                    (self._speaker_combo, speakers,
+                     voice_cfg.get("speaker", ""))):
+                combo.clear()
+                combo.addItem("System default", "")
+                for dev in listing["devices"]:
+                    combo.addItem(dev["label"], dev["id"])
+                idx = combo.findData(current)
+                if idx >= 0:
+                    combo.setCurrentIndex(idx)
+        self._run(work, done)
+
+    def _build_privacy_settings(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        info = QLabel(
+            f"Credential backend: "
+            f"{self.assistant.credentials.backend} — keys are never "
+            f"shown, logged, or stored in config files.\n"
+            f"Conversations live in ~/.local/share/dayoos-ai/ and "
+            f"are never transmitted except as part of a cloud "
+            f"message you send.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self._attach_cloud_policy = QCheckBox(
+            "Remember my consent to send attachments to cloud "
+            "providers (future sends)")
+        self._attach_cloud_policy.setAccessibleName(
+            "Remember cloud attachment consent")
+        layout.addWidget(self._attach_cloud_policy)
+        form = QFormLayout()
+        self._retention_combo = QComboBox()
+        self._retention_combo.addItems(
+            ["keep_all", "last_n", "age_days"])
+        form.addRow("Conversation retention:", self._retention_combo)
+        self._retention_num = QSpinBox()
+        self._retention_num.setRange(0, 100000)
+        form.addRow("Keep last N / max age days:", self._retention_num)
+        layout.addLayout(form)
+        launcher_row = QHBoxLayout()
+        self._launcher_check = QCheckBox(
+            "Floating launcher at login (small AI button)")
+        self._launcher_check.toggled.connect(self._toggle_launcher)
+        launcher_row.addWidget(self._launcher_check)
+        layout.addLayout(launcher_row)
+        danger = QPushButton("Delete ALL conversations…")
+        danger.clicked.connect(self._delete_all_conversations)
+        layout.addWidget(danger)
+        layout.addWidget(QLabel("Audit log (Dayo AI actions):"))
+        self._audit_view = QPlainTextEdit()
+        self._audit_view.setReadOnly(True)
+        layout.addWidget(self._audit_view, 1)
+        refresh_audit = QPushButton("Refresh audit log")
+        refresh_audit.clicked.connect(self._refresh_audit)
+        layout.addWidget(refresh_audit)
+        self._refresh_audit()
+        return page
+
+    def _toggle_launcher(self, on):
+        autostart = Path.home() / ".config" / "autostart" / \
+            "dayo-ai-launcher.desktop"
+        if on:
+            autostart.parent.mkdir(parents=True, exist_ok=True)
+            autostart.write_text(
+                "[Desktop Entry]\nType=Application\n"
+                "Name=Dayo AI launcher\n"
+                "Exec=dayo-ai-center --launcher\n"
+                "Icon=dayoos-ai\nCategories=Utility;\n"
+                "X-GNOME-Autostart-enabled=true\n")
+        else:
+            try:
+                autostart.unlink()
+            except OSError:
+                pass
+
+    def _delete_all_conversations(self):
+        if not self._confirm(
+                "Delete ALL conversations?",
+                "Permanently delete every Dayo AI conversation on "
+                "this machine?"):
+            return
+        count = self.assistant.store.delete_all()
+        ai_actions.audit_event("conversations",
+                               f"deleted all ({count})", True)
+        self._new_conversation()
+        self._refresh_audit()
+
+    def _refresh_audit(self):
+        rows = ai_actions.read_audit(200)
+        self._audit_view.setPlainText(
+            "\n".join(rows) if rows else "(audit log empty)")
+
+    # -- save ------------------------------------------------------------- #
+    def _save_settings(self):
+        config = self.assistant.config
+        config["cloud_enabled"] = self._cloud_master.isChecked()
+        for pid, row in self._provider_rows.items():
+            entry = config["providers"].setdefault(pid, {})
+            entry["enabled"] = row["enabled"].isChecked()
+            entry["base_url"] = row["base_url"].text().strip()
+            entry["default_model"] = row["default_model"].text().strip()
+        voice_cfg = config.setdefault("voice", {})
+        voice_cfg["enabled"] = self._voice_enabled.isChecked()
+        voice_cfg["language"] = self._voice_lang.currentText().strip() \
+            or "en"
+        voice_cfg["stt_model"] = self._stt_model.text().strip()
+        voice_cfg["piper_voice"] = self._piper_voice.text().strip()
+        voice_cfg["microphone"] = self._mic_combo.currentData() or ""
+        voice_cfg["speaker"] = self._speaker_combo.currentData() or ""
+        voice_cfg["wake_word"] = False  # unsupported in v1, always off
+        privacy = config.setdefault("privacy", {})
+        privacy["send_attachments_to_cloud"] = \
+            self._attach_cloud_policy.isChecked()
+        privacy["retention"] = self._retention_combo.currentText()
+        retention = self._retention_combo.currentText()
+        if retention == "last_n":
+            privacy["max_conversations"] = self._retention_num.value()
+        elif retention == "age_days":
+            privacy["retention_days"] = self._retention_num.value()
+        lm = config.setdefault("local_models", {})
+        lm["llama_server_port"] = self._llama_port.value()
+        lm["llama_ctx"] = self._llama_ctx.value()
+        lm["llama_gpu_layers"] = self._llama_gpu.value()
+        self.assistant.save_config()
+        self._refresh_provider_combos()
+        self._refresh_statuses()
+        self._refresh_voice_tab()
+        self._refresh_audit()
+        QMessageBox.information(self, "Dayo AI",
+                                "Settings saved.")
+
+    def _refresh_settings_from_config(self):
+        config = self.assistant.config
+        self._cloud_master.setChecked(
+            bool(config.get("cloud_enabled", False)))
+        for pid, row in self._provider_rows.items():
+            entry = (config.get("providers", {}) or {}).get(pid, {})
+            row["enabled"].setChecked(bool(entry.get("enabled", True)))
+            row["base_url"].setText(entry.get("base_url", ""))
+            row["default_model"].setText(
+                entry.get("default_model", ""))
+        privacy = config.get("privacy", {}) or {}
+        self._attach_cloud_policy.setChecked(bool(
+            privacy.get("send_attachments_to_cloud", False)))
+        retention = privacy.get("retention", "keep_all")
+        idx = self._retention_combo.findText(retention)
+        if idx >= 0:
+            self._retention_combo.setCurrentIndex(idx)
+        self._retention_num.setValue(int(
+            privacy.get("max_conversations")
+            or privacy.get("retention_days") or 0))
+        self._refresh_voice_tab()
+
+
+class FloatingLauncher(QWidget):
+    """Small always-on-top button that raises the Dayo AI window."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo AI")
+        self.setStyleSheet("background: transparent;")
+        btn = QPushButton("AI")
+        btn.setAccessibleName("Open Dayo AI")
+        btn.setToolTip("Dayo AI — click to open")
+        btn.setFixedSize(56, 56)
+        btn.setStyleSheet(
+            "QPushButton { border-radius: 28px; font-size: 20px;"
+            " font-weight: bold; background-color: #087BFF;"
+            " color: white; }")
+        btn.clicked.connect(self._open)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(btn)
+        self.setFixedSize(56, 56)
+        self._window = None
+
+    def _open(self):
+        if self._window is None:
+            self._window = DayoAI()
+        self._window.show()
+        self._window.raise_()
+        self._window.activateWindow()
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    app = QApplication([sys.argv[0]])
+    if "--launcher" in argv:
+        launcher = FloatingLauncher()
+        launcher.setWindowFlags(
+            launcher.windowFlags()
+            | launcher.windowFlags().__class__(0x08000000)  # WindowStaysOnTopHint
+            | launcher.windowFlags().__class__(0x00000800))  # Tool
+        launcher.show()
+        return app.exec()
+    window = DayoAI(start_settings="--settings" in argv)
+    window._refresh_settings_from_config()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

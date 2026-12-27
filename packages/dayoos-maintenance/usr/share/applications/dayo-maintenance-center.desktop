@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Maintenance Center
+GenericName=System Maintenance & Recovery
+Comment=System health, automated maintenance, guided recovery, boot recovery and diagnostics
+Exec=dayo-maintenance-center
+Icon=dayoos-maintenance
+Terminal=false
+Categories=System;Monitor;
+Keywords=maintenance;health;recovery;diagnostics;boot;cleanup;scheduler;support;
+StartupNotify=true

@@ -1,0 +1,29 @@
+Source: dayoos-ai
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-ai
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-devices, dayoos-updates, dayoos-performance
+Suggests: espeak-ng, pipewire-utils, pulseaudio-utils
+Description: Dayo AI — native on-device assistant for Dayo OS
+ Native AI assistant integrated into the Dayo OS desktop
+ (Phase 17): chat window with conversation history/search/export,
+ an offline Dayo OS guide answering how-to questions with live
+ data from the Device Manager/Update Center engines, allowlisted
+ system actions (open Dayo tools, read-only diagnostics — never
+ arbitrary commands, confirmation-gated, audit-logged), explicit
+ file attachments treated as untrusted data, and push-to-talk
+ voice via whisper.cpp/Piper when installed.
+ .
+ Local-first: Ollama and llama.cpp (loopback) run entirely on
+ the machine. Cloud providers (OpenAI, Google Gemini, Anthropic,
+ OpenRouter) are disabled by default and only work after the user
+ enables them and stores their own API key in the system Secret
+ Service (keyring) or an owner-only credential file — keys are
+ never shipped, logged, or committed. Local model downloads
+ require explicit confirmation showing size/RAM requirements;
+ GPU acceleration is never claimed without verification.

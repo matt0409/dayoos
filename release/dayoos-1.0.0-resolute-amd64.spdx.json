@@ -5,7 +5,7 @@
   "name": "dayoos-1.0.0-resolute-amd64",
   "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-resolute-amd64-ea82f7cc-be11-5d6a-9129-9ab763d39163",
   "creationInfo": {
-    "created": "2026-12-27T00:00:00Z",
+    "created": "2026-12-27T12:27:15Z",
     "creators": [
       "Tool: dayoos-make-sbom (tools/make_sbom.py)",
       "Organization: DAYO OS Project"
@@ -329,6 +329,26 @@
       "comment": "Upstream Debian component; see /usr/share/doc/curl/copyright in the image."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-ai",
+      "name": "dayoos-ai",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-ai@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-appcenter",
       "name": "dayoos-appcenter",
       "versionInfo": "NOASSERTION",
@@ -449,6 +469,26 @@
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-gaming",
+      "name": "dayoos-gaming",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-gaming@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-installer",
       "name": "dayoos-installer",
       "versionInfo": "NOASSERTION",
@@ -489,6 +529,26 @@
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-maintenance",
+      "name": "dayoos-maintenance",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-maintenance@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-performance",
       "name": "dayoos-performance",
       "versionInfo": "NOASSERTION",
@@ -504,6 +564,26 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:deb/debian/dayoos-performance@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-sdk",
+      "name": "dayoos-sdk",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-sdk@?arch=amd64&distro=resolute"
         }
       ],
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
@@ -2191,6 +2271,11 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-ai"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-appcenter"
     },
     {
@@ -2221,6 +2306,11 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-gaming"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-installer"
     },
     {
@@ -2231,7 +2321,17 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-maintenance"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-performance"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-sdk"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

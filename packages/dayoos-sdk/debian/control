@@ -1,0 +1,26 @@
+Source: dayoos-sdk
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-sdk
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dpkg-dev, dayoos-appcenter, dayoos-updates
+Suggests: flatpak, flatpak-builder, bubblewrap, qt6-base-dev, cmake, gdb, cargo
+Description: Dayo SDK — developer platform for Dayo OS
+ Official Dayo OS developer platform (Phase 20): the dayo
+ CLI (doctor/create/validate/build/test/run/package/install/
+ clean/sdk-info), the dayo_sdk Python library (System
+ Information, Notification, Settings and File APIs;
+ AppStream manifest generation and validation; permission
+ linting mapped to Flatpak sandbox arguments; DEB packaging
+ via dpkg-deb, Flatpak-manifest and AppImage-metadata
+ generation), 12 official application templates (Qt/PyQt6
+ GUI, CLI utility, settings, media, file manager,
+ notification, AI-powered, developer tool, background
+ service, C++ Qt6 and Rust-experimental scaffolds), and the
+ Dayo Developer Workbench GUI. Framework is Qt 6 on the
+ KDE Plasma base. Heavy toolchains are detected by
+ `dayo doctor`, never bundled.
