@@ -1,0 +1,99 @@
+{
+  "format": "dayo-design",
+  "version": 1,
+  "window": {
+    "title": "Settings Utility",
+    "width": 560,
+    "height": 360
+  },
+  "components": [
+    {
+      "id": "heading",
+      "type": "label",
+      "x": 24,
+      "y": 18,
+      "width": 400,
+      "height": 28,
+      "parent": null,
+      "properties": {
+        "text": "{{APP_NAME}}"
+      }
+    },
+    {
+      "id": "autostart_check",
+      "type": "checkbox",
+      "x": 24,
+      "y": 64,
+      "width": 140,
+      "height": 24,
+      "parent": null,
+      "properties": {
+        "text": "Start with Dayo OS",
+        "checked": false
+      }
+    },
+    {
+      "id": "notify_check",
+      "type": "checkbox",
+      "x": 24,
+      "y": 96,
+      "width": 140,
+      "height": 24,
+      "parent": null,
+      "properties": {
+        "text": "Show notifications",
+        "checked": true
+      }
+    },
+    {
+      "id": "refresh_spin",
+      "type": "spinbox",
+      "x": 24,
+      "y": 140,
+      "width": 110,
+      "height": 28,
+      "parent": null,
+      "properties": {
+        "min": 1,
+        "max": 60,
+        "value": 5
+      }
+    },
+    {
+      "id": "refresh_label",
+      "type": "label",
+      "x": 150,
+      "y": 142,
+      "width": 260,
+      "height": 24,
+      "parent": null,
+      "properties": {
+        "text": "Refresh interval (seconds)"
+      }
+    },
+    {
+      "id": "save_button",
+      "type": "button",
+      "x": 24,
+      "y": 196,
+      "width": 120,
+      "height": 34,
+      "parent": null,
+      "properties": {
+        "text": "Save"
+      }
+    },
+    {
+      "id": "saved_label",
+      "type": "label",
+      "x": 24,
+      "y": 248,
+      "width": 420,
+      "height": 24,
+      "parent": null,
+      "properties": {
+        "text": ""
+      }
+    }
+  ]
+}

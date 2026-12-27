@@ -1,0 +1,22 @@
+Source: dayoos-studio
+Section: devel
+Priority: optional
+Maintainer: Dayo OS Team <team@dayoos.local>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Homepage: https://github.com/matt0409/dayoos
+
+Package: dayoos-studio
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-sdk
+Recommends: git, dpkg-dev
+Description: Dayo OS Application Development Studio & Visual App Builder
+ Dayo Development Studio is the native development environment for
+ Dayo OS: project creation from Phase 20 SDK templates, a visual
+ UI designer that generates editable PyQt6 source (manual edits
+ protected), a confined source editor, build/test/run supervision
+ delegated to the Dayo SDK, safe git operations, packaging
+ validation (.deb via dpkg-deb, Flatpak/AppImage manifests),
+ dependency and permission inspection, extension manifests, and
+ local-first AI code assistance. No bundled mega-IDE; builds run
+ unprivileged and nothing is published or signed automatically.

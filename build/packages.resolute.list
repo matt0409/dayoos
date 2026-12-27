@@ -30,6 +30,9 @@ dayoos-smarthome
 dayoos-accessibility
 dayoos-localization
 dayoos-network
+dayoos-files
+dayoos-diagnostics
+dayoos-studio
 nftables
 clamav
 clamav-freshclam

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Development Studio
+Name[fil]=Dayo Development Studio
+Comment=Create, design, build and package Dayo OS applications
+Exec=dayo-studio-center
+Icon=org.dayostudio.Center
+Terminal=false
+Categories=Development;IDE;Utility;
+Keywords=dayo;studio;ide;visual builder;qt;python;debugging;
+StartupNotify=true

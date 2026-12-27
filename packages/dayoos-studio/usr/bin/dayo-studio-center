@@ -1,0 +1,1091 @@
+#!/usr/bin/env python3
+"""Dayo Development Studio GUI (Phase 28).
+
+Native PyQt6 workbench over the `dayo_studio` engine:
+Welcome/recent projects + New Project wizard, project
+explorer with confined editor, visual designer canvas
+(clearly labelled PREVIEW — generated code is the real
+deliverable), build/test/run/stop supervision, problems
+panel, packaging/validation, safe git operations,
+extension management, and consent-gated AI assistance.
+Builds/packaging delegate to the Phase 20 SDK; nothing
+is simulated.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    _dev_lib = Path(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from PyQt6.QtCore import Qt, QThread, pyqtSignal  # noqa: E402
+from PyQt6.QtGui import QAction, QKeySequence  # noqa: E402
+from PyQt6.QtWidgets import (  # noqa: E402
+    QApplication, QCheckBox, QComboBox, QDialog,
+    QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QInputDialog, QLabel, QLineEdit, QListWidget,
+    QMainWindow, QMessageBox, QPlainTextEdit,
+    QPushButton, QSpinBox, QSplitter, QTabWidget,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+)
+
+from dayo_studio import aiassist  # noqa: E402
+from dayo_studio import buildrun  # noqa: E402
+from dayo_studio import config as _cfg  # noqa: E402
+from dayo_studio import designer  # noqa: E402
+from dayo_studio import deps as _deps  # noqa: E402
+from dayo_studio import editor  # noqa: E402
+from dayo_studio import engine  # noqa: E402
+from dayo_studio import extensions  # noqa: E402
+from dayo_studio import gitops  # noqa: E402
+from dayo_studio import packaging as _pkg  # noqa: E402
+from dayo_studio import workspace  # noqa: E402
+
+APP_ID = "org.dayostudio.Center"
+
+
+class _Worker(QThread):
+    done = pyqtSignal(object, object)
+
+    def __init__(self, fn):
+        super().__init__()
+        self._fn = fn
+
+    def run(self):
+        try:
+            self.done.emit(self._fn(), None)
+        except Exception as exc:  # noqa: BLE001
+            self.done.emit(None, str(exc))
+
+
+class StudioWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Development Studio")
+        self.resize(1240, 800)
+        self.project = None
+        self.session = None
+        self.design = None
+        self.current_file = None
+        self._workers = []
+        self._proxies = {}
+        self._build_ui()
+        self._refresh_welcome()
+
+    # ------------------------------------------------ #
+    def _build_ui(self):
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        bar = QHBoxLayout()
+        for label, slot in (
+                ("New Project…", self._new_project),
+                ("Open Folder…", self._open_folder),
+                ("Build", self._do_build),
+                ("Run", self._do_run),
+                ("Stop", self._do_stop),
+                ("Test", self._do_test),
+                ("Clean", self._do_clean)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            bar.addWidget(btn)
+        self.project_label = QLabel("No project open")
+        bar.addWidget(self.project_label)
+        bar.addStretch(1)
+        layout.addLayout(bar)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._welcome_tab(), "Welcome")
+        self.tabs.addTab(self._editor_tab(), "Explorer & Editor")
+        self.tabs.addTab(self._designer_tab(), "Designer")
+        self.tabs.addTab(self._build_tab(), "Build & Output")
+        self.tabs.addTab(self._packaging_tab(), "Packaging")
+        self.tabs.addTab(self._git_tab(), "Git")
+        self.tabs.addTab(self._ai_tab(), "AI Assistant")
+        layout.addWidget(self.tabs, 1)
+
+        self.status = QLabel("Ready")
+        layout.addWidget(self.status)
+        self.setCentralWidget(central)
+
+        save = QAction("Save file", self)
+        save.setShortcut(QKeySequence("Ctrl+S"))
+        save.triggered.connect(self._save_current)
+        self.addAction(save)
+
+    # ---------------- Welcome ----------------------- #
+    def _welcome_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "<b><big>Dayo Development Studio</big></b><br>"
+            "Create projects from Phase 20 SDK templates, "
+            "design interfaces visually, and build/run/"
+            "package real Dayo apps. The designer canvas "
+            "is a preview — generated Python source is "
+            "the deliverable."))
+        row = QHBoxLayout()
+        new_btn = QPushButton("New Project…")
+        new_btn.clicked.connect(self._new_project)
+        open_btn = QPushButton("Open Folder…")
+        open_btn.clicked.connect(self._open_folder)
+        row.addWidget(new_btn)
+        row.addWidget(open_btn)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addWidget(QLabel("Recent projects"))
+        self.recent_list = QListWidget()
+        self.recent_list.itemDoubleClicked.connect(
+            lambda item: self._open(item.text()))
+        lay.addWidget(self.recent_list)
+        lay.addWidget(QLabel("Templates (SDK + Studio visual)"))
+        self.template_list = QListWidget()
+        lay.addWidget(self.template_list, 1)
+        return page
+
+    def _refresh_welcome(self):
+        state = _cfg.load_state()
+        self.recent_list.clear()
+        for path in state.get("recent_projects") or []:
+            self.recent_list.addItem(path)
+        try:
+            templates = engine.list_templates() \
+                .get("templates") or []
+        except Exception:  # noqa: BLE001
+            templates = []
+        self.template_list.clear()
+        for tpl in templates:
+            if tpl.get("id"):
+                self.template_list.addItem(
+                    f"{tpl['id']}  [{tpl.get('source')}]"
+                    f" — {tpl.get('description', '')}")
+
+    # ---------------- Explorer/Editor --------------- #
+    def _editor_tab(self):
+        page = QWidget()
+        root = QHBoxLayout(page)
+        left = QVBoxLayout()
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabel("Project files")
+        self.tree.itemClicked.connect(self._tree_clicked)
+        left.addWidget(self.tree, 1)
+        search_row = QHBoxLayout()
+        self.search_edit = QLineEdit()
+        self.search_edit.setPlaceholderText(
+            "Search project text…")
+        search_btn = QPushButton("Search")
+        search_btn.clicked.connect(self._do_search)
+        search_row.addWidget(self.search_edit)
+        search_row.addWidget(search_btn)
+        left.addLayout(search_row)
+        self.search_results = QListWidget()
+        self.search_results.itemDoubleClicked.connect(
+            lambda item: self._open_search_hit(item))
+        left.addWidget(self.search_results, 1)
+        root.addLayout(left, 1)
+
+        right = QVBoxLayout()
+        self.file_label = QLabel("No file selected")
+        right.addWidget(self.file_label)
+        self.editor_edit = QPlainTextEdit()
+        self.editor_edit.setTabChangesFocus(False)
+        right.addWidget(self.editor_edit, 1)
+        btn_row = QHBoxLayout()
+        save_btn = QPushButton("Save (Ctrl+S)")
+        save_btn.clicked.connect(self._save_current)
+        fmt_btn = QPushButton("Format")
+        fmt_btn.clicked.connect(self._format_current)
+        diag_btn = QPushButton("Check syntax")
+        diag_btn.clicked.connect(self._diagnose_current)
+        btn_row.addWidget(save_btn)
+        btn_row.addWidget(fmt_btn)
+        btn_row.addWidget(diag_btn)
+        btn_row.addStretch(1)
+        right.addLayout(btn_row)
+        self.outline_list = QListWidget()
+        right.addWidget(self.outline_list, 1)
+        root.addLayout(right, 2)
+        return page
+
+    # ---------------- Designer ---------------------- #
+    def _designer_tab(self):
+        page = QWidget()
+        root = QVBoxLayout(page)
+        banner = QLabel(
+            "PREVIEW ONLY — this canvas shows the design; "
+            "it is not the running app. Generate Code "
+            "writes real PyQt6 source that your main.py "
+            "imports. Manual edits to generated files "
+            "are detected and never silently overwritten.")
+        banner.setStyleSheet("color: #b45309;")
+        root.addWidget(banner)
+        palette = QHBoxLayout()
+        for ctype in sorted(designer.COMPONENT_TYPES):
+            btn = QPushButton(ctype)
+            btn.setProperty("ctype", ctype)
+            btn.clicked.connect(self._palette_clicked)
+            palette.addWidget(btn)
+        palette.addStretch(1)
+        root.addLayout(palette)
+
+        split = QSplitter(Qt.Orientation.Horizontal)
+        self.canvas = QFrame()
+        self.canvas.setFrameShape(QFrame.Shape.StyledPanel)
+        self.canvas.setMinimumSize(560, 380)
+        self.canvas.setStyleSheet(
+            "background: #f8fafc;")
+        self.canvas.mousePressEvent = self._canvas_click
+        split.addWidget(self.canvas)
+
+        side = QWidget()
+        side_lay = QVBoxLayout(side)
+        self.hierarchy = QTreeWidget()
+        self.hierarchy.setHeaderLabel("Hierarchy")
+        self.hierarchy.itemClicked.connect(
+            self._hierarchy_clicked)
+        side_lay.addWidget(self.hierarchy, 1)
+        props = QGridLayout()
+        self.prop_x = QSpinBox()
+        self.prop_x.setMaximum(4096)
+        self.prop_y = QSpinBox()
+        self.prop_y.setMaximum(4096)
+        self.prop_w = QSpinBox()
+        self.prop_w.setMaximum(4096)
+        self.prop_h = QSpinBox()
+        self.prop_h.setMaximum(4096)
+        self.prop_text = QLineEdit()
+        for row, (label, widget) in enumerate((
+                ("X", self.prop_x), ("Y", self.prop_y),
+                ("Width", self.prop_w),
+                ("Height", self.prop_h),
+                ("Text", self.prop_text))):
+            props.addWidget(QLabel(label), row, 0)
+            props.addWidget(widget, row, 1)
+        side_lay.addLayout(props)
+        apply_btn = QPushButton("Apply properties")
+        apply_btn.clicked.connect(self._apply_props)
+        side_lay.addWidget(apply_btn)
+        save_btn = QPushButton("Save design")
+        save_btn.clicked.connect(self._save_design)
+        gen_btn = QPushButton("Generate code")
+        gen_btn.clicked.connect(self._generate_code)
+        side_lay.addWidget(save_btn)
+        side_lay.addWidget(gen_btn)
+        split.addWidget(side)
+        root.addWidget(split, 1)
+        return page
+
+    # ---------------- Build ------------------------- #
+    def _build_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        self.session_label = QLabel("No running app")
+        lay.addWidget(self.session_label)
+        self.output_edit = QPlainTextEdit()
+        self.output_edit.setReadOnly(True)
+        lay.addWidget(self.output_edit, 1)
+        self.problems_list = QListWidget()
+        lay.addWidget(QLabel("Problems"))
+        lay.addWidget(self.problems_list, 1)
+        refresh = QPushButton("Refresh problems")
+        refresh.clicked.connect(self._refresh_problems)
+        lay.addWidget(refresh)
+        return page
+
+    # ---------------- Packaging --------------------- #
+    def _packaging_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "Validation runs the Phase 20 SDK gates; "
+            ".deb builds for real via dpkg-deb. Flatpak/"
+            "AppImage produce validated manifests/"
+            "staging (final binaries need tools not "
+            "present here) — nothing is published or "
+            "signed by Studio."))
+        self.pkg_output = QPlainTextEdit()
+        self.pkg_output.setReadOnly(True)
+        lay.addWidget(self.pkg_output, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Validate", self._pkg_validate),
+                ("Build .deb", lambda: self._pkg_build("deb")),
+                ("Flatpak manifest", lambda: self._pkg_build("flatpak")),
+                ("AppImage staging", lambda: self._pkg_build("appimage")),
+                ("SBOM", self._pkg_sbom),
+                ("Dependencies", self._pkg_deps),
+                ("Permissions", self._pkg_perms),
+                ("Licenses", self._pkg_licenses)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        return page
+
+    # ---------------- Git --------------------------- #
+    def _git_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "Safe git over structured commands. Studio "
+            "never force-pushes, never handles tokens, "
+            "and has no push operation — use your "
+            "terminal with your own credentials."))
+        self.git_list = QListWidget()
+        lay.addWidget(self.git_list, 1)
+        self.git_output = QPlainTextEdit()
+        self.git_output.setReadOnly(True)
+        lay.addWidget(self.git_output, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Init", self._git_init),
+                ("Status", self._git_status),
+                ("Stage all", self._git_add),
+                ("Commit…", self._git_commit),
+                ("Log", self._git_log),
+                ("Diff", self._git_diff),
+                ("New branch…", self._git_branch),
+                ("Remotes", self._git_remotes)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        return page
+
+    # ---------------- AI ---------------------------- #
+    def _ai_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(QLabel(
+            "Local explanations (AST) run offline and "
+            "send nothing. LLM explanation is optional: "
+            "it uses your Phase 17 AI provider only when "
+            "you tick consent below, and the exact text "
+            "is shown first. AI output is reviewable "
+            "text — Studio never applies or runs it."))
+        self.ai_consent = QCheckBox(
+            "I consent to sending the text below to my "
+            "configured AI provider")
+        lay.addWidget(self.ai_consent)
+        self.ai_input = QPlainTextEdit()
+        self.ai_input.setPlaceholderText(
+            "Paste a build error, or press "
+            "'Explain current file'…")
+        lay.addWidget(self.ai_input, 1)
+        self.ai_output = QPlainTextEdit()
+        self.ai_output.setReadOnly(True)
+        lay.addWidget(self.ai_output, 1)
+        row = QHBoxLayout()
+        for label, slot in (
+                ("Explain current file", self._ai_explain_file),
+                ("Explain pasted text (local)", self._ai_explain_text),
+                ("Ask AI provider (consent)", self._ai_ask),
+                ("Review permissions", self._ai_perms),
+                ("Scaffold tests for file", self._ai_scaffold)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        lay.addLayout(row)
+        ext_row = QHBoxLayout()
+        ext_install = QPushButton("Install extension…")
+        ext_install.clicked.connect(self._ext_install)
+        ext_list = QPushButton("List extensions")
+        ext_list.clicked.connect(self._ext_list)
+        ext_row.addWidget(ext_install)
+        ext_row.addWidget(ext_list)
+        ext_row.addStretch(1)
+        lay.addLayout(ext_row)
+        return page
+
+    # ------------------------------------------------ #
+    def _run_bg(self, fn, on_done):
+        worker = _Worker(fn)
+
+        def finish(result, error):
+            if error:
+                self._say(f"Failed: {error}")
+            else:
+                on_done(result)
+
+        worker.done.connect(finish)
+        self._workers.append(worker)
+        worker.start()
+
+    def _say(self, text):
+        self.status.setText(str(text)[:220])
+
+    def _need_project(self):
+        if not self.project:
+            QMessageBox.information(
+                self, "No project",
+                "Open a project first (Welcome tab).")
+            return False
+        return True
+
+    # ---------------- project ----------------------- #
+    def _new_project(self):
+        name, ok = QInputDialog.getText(
+            self, "New Project", "Application name:")
+        if not ok or not name.strip():
+            return
+        try:
+            templates = [t["id"] for t in
+                         engine.list_templates()
+                         ["templates"] if t.get("id")]
+        except Exception:  # noqa: BLE001
+            templates = ["visual-qt-app"]
+        choice, ok2 = QInputDialog.getItem(
+            self, "Template", "Template:", templates)
+        if not ok2:
+            return
+        parent = QFileDialog.getExistingDirectory(
+            self, "Parent folder for the project")
+        if not parent:
+            return
+
+        def create():
+            return engine.create_project(
+                name.strip(), template_id=choice,
+                dest_parent=parent)
+
+        self._run_bg(create, lambda r: self._after_create(r))
+
+    def _after_create(self, result):
+        root = result.get("created") if result else None
+        self._say(f"Created {root}")
+        if root:
+            self._open(root)
+
+    def _open_folder(self):
+        path = QFileDialog.getExistingDirectory(
+            self, "Open project folder")
+        if path:
+            self._open(path)
+
+    def _open(self, path):
+        self.project = str(path)
+        try:
+            info = engine.open_project(path)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Cannot open",
+                                str(exc))
+            return
+        self.project_label.setText(
+            f"{info['root']}  "
+            f"({'Dayo project' if info['is_dayo_project'] else 'plain folder'})")
+        self._refresh_tree()
+        self.design = info.get("design") \
+            or designer.new_design("Untitled")
+        self._redraw_designer()
+        self._refresh_problems()
+        self._cfg_remember()
+        self._say("Opened " + info["root"])
+
+    def _cfg_remember(self):
+        try:
+            _cfg.remember_project(self.project)
+        except Exception:  # noqa: BLE001
+            pass
+
+    # ---------------- explorer/editor --------------- #
+    def _refresh_tree(self):
+        self.tree.clear()
+        if not self.project:
+            return
+        try:
+            tree = workspace.file_tree(self.project)
+        except Exception as exc:  # noqa: BLE001
+            self._say(str(exc))
+            return
+        nodes = {(): self.tree.invisibleRootItem()}
+        for entry in tree["entries"]:
+            parts = Path(entry["path"]).parts
+            parent = self.tree.invisibleRootItem()
+            for depth, part in enumerate(parts):
+                key = parts[: depth + 1]
+                found = None
+                for idx in range(parent.childCount()):
+                    child = parent.child(idx)
+                    if child.text(0) == part:
+                        found = child
+                        break
+                if found is None:
+                    found = QTreeWidgetItem([part])
+                    found.setData(0, Qt.ItemDataRole.UserRole,
+                                  "/".join(key))
+                    parent.addChild(found)
+                parent = found
+        self.tree.expandAll()
+
+    def _tree_clicked(self, item, _col=0):
+        rel = item.data(0, Qt.ItemDataRole.UserRole)
+        if not rel:
+            return
+        path = Path(self.project) / rel
+        if path.is_dir():
+            return
+        try:
+            data = workspace.read_file(self.project, rel)
+        except Exception as exc:  # noqa: BLE001
+            self._say(str(exc))
+            return
+        self.current_file = data["path"]
+        self.file_label.setText(self.current_file)
+        self.editor_edit.setPlainText(data["content"])
+        self._refresh_outline(data["content"])
+
+    def _refresh_outline(self, source):
+        self.outline_list.clear()
+        result = editor.outline_python(source)
+        for item in result.get("items") or []:
+            self.outline_list.addItem(
+                f"{item['kind']} {item['name']} "
+                f"(line {item['line']})")
+
+    def _open_search_hit(self, item):
+        text = item.text()
+        rel = text.split(":", 1)[0]
+        try:
+            data = workspace.read_file(self.project, rel)
+        except Exception as exc:  # noqa: BLE001
+            self._say(str(exc))
+            return
+        self.current_file = data["path"]
+        self.file_label.setText(self.current_file)
+        self.editor_edit.setPlainText(data["content"])
+
+    def _do_search(self):
+        if not self._need_project():
+            return
+        query = self.search_edit.text().strip()
+        if not query:
+            return
+        result = workspace.search_project(
+            self.project, query)
+        self.search_results.clear()
+        for hit in result["matches"]:
+            self.search_results.addItem(
+                f"{hit['path']}:{hit['line']}: "
+                f"{hit['text']}")
+        self._say(f"{len(result['matches'])} hit(s) "
+                  f"in {result['scanned_files']} file(s)")
+
+    def _save_current(self):
+        if not self.current_file:
+            self._say("No file open")
+            return
+        try:
+            workspace.write_file(
+                self.project, self.current_file,
+                self.editor_edit.toPlainText())
+        except Exception as exc:  # noqa: BLE001
+            self._say(str(exc))
+            return
+        self._say(f"Saved {self.current_file}")
+        self._diagnose_current()
+        self._refresh_problems()
+
+    def _format_current(self):
+        if not self.current_file:
+            return
+        source = self.editor_edit.toPlainText()
+        result = editor.format_python(source)
+        self.editor_edit.setPlainText(result["formatted"])
+        self._say(f"Formatter: {result['formatter']} "
+                  f"(unsaved — press Save)")
+
+    def _diagnose_current(self):
+        if not self.current_file:
+            return
+        result = editor.diagnose_python(
+            self.editor_edit.toPlainText())
+        if result["ok"]:
+            self._say("Syntax OK")
+        else:
+            prob = result["problems"][0]
+            self._say(f"Line {prob['line']}: "
+                      f"{prob['message']}")
+        self._refresh_outline(
+            self.editor_edit.toPlainText())
+
+    # ---------------- designer ---------------------- #
+    def _palette_clicked(self):
+        if not self._need_project():
+            return
+        ctype = self.sender().property("ctype")
+        self.design, comp = designer.add_component(
+            self.design or designer.new_design(), ctype)
+        self._redraw_designer(select=comp["id"])
+        self._say(f"Added {ctype} ({comp['id']}) — "
+                  f"drag on canvas or edit X/Y")
+
+    def _canvas_click(self, event):
+        if not self.design:
+            return
+        pos = event.pos()
+        nearest, best = None, None
+        for comp in self.design["components"]:
+            cx, cy = comp["x"] + comp["width"] // 2, \
+                comp["y"] + comp["height"] // 2
+            dist = abs(cx - pos.x()) + abs(cy - pos.y())
+            if best is None or dist < best:
+                best, nearest = dist, comp
+        if nearest is not None and best < 400:
+            self._select_component(nearest["id"])
+
+    def _select_component(self, cid):
+        comp = next((c for c in self.design["components"]
+                     if c["id"] == cid), None)
+        if not comp:
+            return
+        self._selected = cid
+        self.prop_x.setValue(comp["x"])
+        self.prop_y.setValue(comp["y"])
+        self.prop_w.setValue(comp["width"])
+        self.prop_h.setValue(comp["height"])
+        props = comp.get("properties") or {}
+        self.prop_text.setText(str(props.get("text", "")))
+        self._hierarchy_clicked_by_id(cid)
+
+    def _hierarchy_clicked_by_id(self, cid):
+        def walk(item):
+            if item.text(0) == cid:
+                self.hierarchy.setCurrentItem(item)
+                return True
+            for idx in range(item.childCount()):
+                if walk(item.child(idx)):
+                    return True
+            return False
+
+        for idx in range(self.hierarchy.topLevelItemCount()):
+            if walk(self.hierarchy.topLevelItem(idx)):
+                break
+
+    def _hierarchy_clicked(self, item, _col=0):
+        self._select_component(item.text(0))
+
+    def _apply_props(self):
+        cid = getattr(self, "_selected", None)
+        if not cid or not self.design:
+            self._say("Select a component first")
+            return
+        props = {}
+        if self.prop_text.text():
+            props["text"] = self.prop_text.text()
+        try:
+            self.design = designer.update_component(
+                self.design, cid,
+                x=self.prop_x.value(),
+                y=self.prop_y.value(),
+                width=self.prop_w.value(),
+                height=self.prop_h.value(),
+                properties=props)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Invalid", str(exc))
+            return
+        self._redraw_designer(select=cid)
+        self._say(f"Updated {cid}")
+
+    def _redraw_designer(self, select=None):
+        for widget in list(self._proxies.values()):
+            widget.setParent(None)
+            widget.deleteLater()
+        self._proxies.clear()
+        self.hierarchy.clear()
+        if not self.design:
+            return
+        for comp in self.design["components"]:
+            label = comp.get("properties", {}).get(
+                "text") or comp["type"]
+            widget = QLabel(
+                f"{comp['id']}\n{label}", self.canvas)
+            widget.setFrameShape(QFrame.Shape.Box)
+            widget.setGeometry(
+                comp["x"], comp["y"], comp["width"],
+                comp["height"])
+            widget.show()
+            self._proxies[comp["id"]] = widget
+
+        def build(parent_item, parent_id):
+            for comp in self.design["components"]:
+                if comp.get("parent") != parent_id:
+                    continue
+                item = QTreeWidgetItem(
+                    [comp["id"]])
+                item.setData(0, Qt.ItemDataRole.UserRole,
+                             comp["type"])
+                (parent_item.addChild(item)
+                 if parent_item is not None else
+                 self.hierarchy.addTopLevelItem(item))
+                build(item, comp["id"])
+
+        build(None, None)
+        if select:
+            self._select_component(select)
+
+    def _save_design(self):
+        if not self._need_project():
+            return
+        try:
+            designer.save_design(self.project, self.design)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Save failed",
+                                str(exc))
+            return
+        self._say("Design saved (design.json)")
+
+    def _generate_code(self):
+        if not self._need_project():
+            return
+        self._save_design()
+
+        def generate(force=False):
+            return designer.generate_to_project(
+                self.project, design=self.design,
+                force=force)
+
+        def done(result):
+            self._say(f"Generated {result['file']} "
+                      f"(USER block preserved: "
+                      f"{result['preserved_user_block']})")
+            self._refresh_tree()
+
+        def attempt(force):
+            try:
+                result = generate(force)
+            except designer.ManualEditConflict:
+                if force:
+                    raise
+                answer = QMessageBox.question(
+                    self, "Manual edits detected",
+                    "The generated file was edited by "
+                    "hand. Regenerate anyway? Your "
+                    "current version is kept as .bak "
+                    "and the USER block is preserved.")
+                if answer == QMessageBox.StandardButton.Yes:
+                    result = generate(True)
+                else:
+                    self._say("Generation cancelled — "
+                              "manual edits untouched")
+                    return
+            done(result)
+
+        try:
+            attempt(False)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Generate failed",
+                                str(exc))
+
+    # ---------------- build/run --------------------- #
+    def _do_build(self):
+        if not self._need_project():
+            return
+        self.tabs.setCurrentWidget(self._build_page())
+        self._run_bg(lambda: buildrun.build(self.project),
+                     self._build_done)
+
+    def _build_page(self):
+        return self.tabs.widget(3)
+
+    def _build_done(self, result):
+        self.output_edit.setPlainText(json.dumps(
+            result, indent=2, default=str))
+        ok = result.get('built', result.get('passed'))
+        self._say(f"Result: {'OK' if ok else 'FAILED'}")
+        self._refresh_problems()
+
+    def _do_test(self):
+        if not self._need_project():
+            return
+        self._run_bg(lambda: buildrun.test(self.project),
+                     self._build_done)
+
+    def _do_clean(self):
+        if not self._need_project():
+            return
+        self._run_bg(lambda: buildrun.clean(self.project),
+                     lambda r: self._say(
+                         f"Cleaned: {r.get('removed') if isinstance(r, dict) else r}"))
+
+    def _do_run(self):
+        if not self._need_project():
+            return
+        try:
+            self.session = engine.start_session(
+                self.project)
+            started = self.session.start()
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Run failed",
+                                str(exc))
+            return
+        self.session_label.setText(
+            f"Running pid {started['pid']}: "
+            f"{' '.join(started['argv'][:2])}")
+        self._say("App launched (supervised)")
+
+    def _do_stop(self):
+        if self.session is None:
+            self._say("Nothing running")
+            return
+        result = self.session.stop()
+        out = self.session.output()
+        self.output_edit.setPlainText(out["output"])
+        self.session_label.setText(
+            f"Stopped (rc={result.get('returncode')})")
+        self._say("App stopped")
+
+    def _refresh_problems(self):
+        self.problems_list.clear()
+        if not self.project:
+            return
+        try:
+            check = editor.compile_check_tree(self.project)
+            for prob in check["problems"]:
+                self.problems_list.addItem(
+                    f"{prob['path']}:{prob['line']}: "
+                    f"{prob['message']}")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            report = _pkg.validate_package(self.project)
+            for err in report["errors"]:
+                self.problems_list.addItem(f"manifest: {err}")
+            for warn in report["warnings"]:
+                self.problems_list.addItem(
+                    f"manifest warning: {warn}")
+        except Exception:  # noqa: BLE001
+            pass
+
+    # ---------------- packaging --------------------- #
+    def _pkg_show(self, result):
+        self.pkg_output.setPlainText(json.dumps(
+            result, indent=2, default=str))
+
+    def _pkg_validate(self):
+        if self._need_project():
+            self._run_bg(
+                lambda: _pkg.validate_package(self.project),
+                self._pkg_show)
+
+    def _pkg_build(self, fmt):
+        if not self._need_project():
+            return
+        fns = {"deb": lambda: _pkg.build_deb(self.project),
+               "flatpak": lambda: _pkg.build_flatpak_manifest(self.project),
+               "appimage": lambda: _pkg.stage_appimage(self.project)}
+        self._run_bg(fns[fmt], self._pkg_show)
+
+    def _pkg_sbom(self):
+        if self._need_project():
+            self._pkg_show(_pkg.build_sbom(self.project))
+
+    def _pkg_deps(self):
+        if self._need_project():
+            self._pkg_show(_deps.inspect_dependencies(
+                self.project))
+
+    def _pkg_perms(self):
+        if self._need_project():
+            self._pkg_show(_deps.review_permissions(
+                self.project))
+
+    def _pkg_licenses(self):
+        if self._need_project():
+            self._pkg_show(_deps.license_inventory(
+                self.project))
+
+    # ---------------- git --------------------------- #
+    def _git_show(self, result):
+        self.git_output.setPlainText(json.dumps(
+            result, indent=2, default=str))
+
+    def _git_status(self):
+        if not self._need_project():
+            return
+        result = gitops.status(self.project)
+        self.git_show_status(result)
+        self._git_show(result)
+
+    def git_show_status(self, result):
+        self.git_list.clear()
+        if not result.get("is_repo"):
+            self.git_list.addItem(result.get("detail", ""))
+            return
+        if result.get("clean"):
+            self.git_list.addItem("(clean working tree)")
+        for entry in result.get("entries") or []:
+            self.git_list.addItem(
+                f"{entry['status']}  {entry['path']}")
+
+    def _git_init(self):
+        if not self._need_project():
+            return
+        if QMessageBox.question(
+                self, "Initialize repository?",
+                "Create a git repository in this "
+                "project?") != QMessageBox.StandardButton.Yes:
+            return
+        self._git_show(gitops.init_repo(
+            self.project, confirm=True))
+
+    def _git_add(self):
+        if self._need_project():
+            self._git_show(gitops.add_all(self.project))
+
+    def _git_commit(self):
+        if not self._need_project():
+            return
+        message, ok = QInputDialog.getText(
+            self, "Commit", "Commit message:")
+        if not ok or not message.strip():
+            return
+        if QMessageBox.question(
+                self, "Commit?",
+                f"Commit with message:\n{message}"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self._git_show(gitops.commit(
+            self.project, message, confirm=True))
+        self._git_status()
+
+    def _git_log(self):
+        if self._need_project():
+            self._git_show(gitops.log(self.project))
+
+    def _git_diff(self):
+        if self._need_project():
+            result = gitops.diff(self.project)
+            self.git_output.setPlainText(
+                result.get("diff") or "(no diff)")
+
+    def _git_branch(self):
+        if not self._need_project():
+            return
+        name, ok = QInputDialog.getText(
+            self, "New branch", "Branch name:")
+        if not ok or not name.strip():
+            return
+        if QMessageBox.question(
+                self, "Create branch?",
+                f"Create and switch to {name}?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self._git_show(gitops.create_branch(
+            self.project, name, confirm=True))
+
+    def _git_remotes(self):
+        if self._need_project():
+            self._git_show(gitops.remotes(self.project))
+
+    # ---------------- AI ---------------------------- #
+    def _ai_show(self, result):
+        if isinstance(result, str):
+            self.ai_output.setPlainText(result)
+        else:
+            self.ai_output.setPlainText(json.dumps(
+                result, indent=2, default=str))
+
+    def _ai_explain_file(self):
+        if not self.current_file:
+            self._say("Open a file first")
+            return
+        self._ai_show(aiassist.explain_code(
+            self.editor_edit.toPlainText(),
+            self.current_file))
+
+    def _ai_explain_text(self):
+        self._ai_show(aiassist.explain_build_error(
+            self.ai_input.toPlainText()))
+
+    def _ai_ask(self):
+        text = self.ai_input.toPlainText().strip()
+        if not text:
+            self._say("Nothing to send")
+            return
+        if not self.ai_consent.isChecked():
+            QMessageBox.information(
+                self, "Consent required",
+                "Tick the consent box first — the "
+                "text below would be sent to your "
+                "configured AI provider.")
+            return
+        self.ai_input.setPlainText(text)
+        result = aiassist.explain_with_ai(
+            text, consent=True)
+        self._ai_show(result)
+
+    def _ai_perms(self):
+        if self._need_project():
+            self._ai_show(
+                aiassist.review_permissions_plain(
+                    self.project))
+
+    def _ai_scaffold(self):
+        if not self.current_file:
+            self._say("Open a file first")
+            return
+        result = aiassist.scaffold_tests(
+            self.editor_edit.toPlainText(),
+            Path(self.current_file).stem)
+        self._ai_show(result)
+
+    # ---------------- extensions -------------------- #
+    def _ext_install(self):
+        path, _chosen = QFileDialog.getOpenFileName(
+            self, "Extension manifest (extension.json)",
+            "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            data = json.loads(Path(path).read_text())
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Unreadable",
+                                str(exc))
+            return
+        check = extensions.validate_manifest(data)
+        review = (
+            f"Extension: {data.get('id')} "
+            f"({data.get('name')})\n"
+            f"Kind: {data.get('kind')}\n"
+            f"Permissions: {data.get('permissions') or []}\n"
+            f"Executes code: {bool(data.get('executes_code'))}\n\n"
+            + ("\n".join(check["warnings"])
+               or "No warnings."))
+        perms_ok = QMessageBox.question(
+            self, "Review permissions", review + "\n\n"
+            "Install with these permissions?")
+        if perms_ok != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = extensions.install_extension(
+                path, confirm=True,
+                confirm_permissions=True)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Install failed",
+                                str(exc))
+            return
+        self.ai_output.setPlainText(json.dumps(
+            result, indent=2))
+        self._say(f"Extension installed: "
+                  f"{result['installed']}")
+
+    def _ext_list(self):
+        self.ai_output.setPlainText(json.dumps(
+            extensions.list_extensions(), indent=2))
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = StudioWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

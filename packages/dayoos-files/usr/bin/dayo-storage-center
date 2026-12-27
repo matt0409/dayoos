@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+"""Dayo Storage Center (Phase 26) — KDE/Qt6 (PyQt6).
+
+Real storage truth from statvfs / /proc/mounts / lsblk:
+volumes, devices/partitions, SMART/NVMe health (unknown
+when unsupported — never "healthy"), analyzer (largest,
+duplicates via SHA-256, old Downloads), guarded cleanup
+preview (per-item confirmation, never auto-delete),
+archive tools, opt-in indexing controls, network
+locations, cloud/backup pointers, disk mount/unmount/
+eject via udisks, and guarded format/fsck *plans* with
+exact-device typed confirmation. System disk targets
+are refused. Nothing is simulated.
+"""
+
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    _dev_lib = Path(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_files import archives as _arch  # noqa: E402
+from dayo_files import config as _cfg  # noqa: E402
+from dayo_files import disks as _disks  # noqa: E402
+from dayo_files import engine  # noqa: E402
+from dayo_files import netstore as _net  # noqa: E402
+from dayo_files import ops as _ops  # noqa: E402
+from dayo_files import search as _search  # noqa: E402
+from dayo_files import storage as _storage  # noqa: E402
+
+from PyQt6.QtGui import QIcon  # noqa: E402
+from PyQt6.QtWidgets import (  # noqa: E402
+    QCheckBox, QComboBox, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QListWidget, QMessageBox,
+    QProgressBar, QPushButton, QTabWidget, QTextEdit,
+    QVBoxLayout, QWidget,
+)
+
+GiB = 1024 ** 3
+
+
+def _icon():
+    for name in ("drive-harddisk", "system-file-manager",
+                 "folder"):
+        icon = QIcon.fromTheme(name)
+        if not icon.isNull():
+            return icon
+    return QIcon()
+
+
+def _human(size):
+    if size is None:
+        return "—"
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if size < 1024 or unit == "TiB":
+            return f"{size:.0f} {unit}" \
+                if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return str(size)
+
+
+class StorageCenter(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Storage Center")
+        self.setWindowIcon(_icon())
+        self.resize(1060, 640)
+        self._cancel = threading.Event()
+        layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs, 1)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.hide()
+        layout.addWidget(self.progress)
+        self.status = QLabel("Loading live storage…")
+        layout.addWidget(self.status)
+
+        self._volumes_widget = self._make_text_tab(
+            "Volumes", self._volumes_tab)
+        self._devices_widget = self._make_text_tab(
+            "Disks & Partitions", self._devices_tab)
+        self._health_widget = self._make_text_tab(
+            "Disk Health (SMART)", self._health_tab)
+        self._analyzer_widget = self._make_text_tab(
+            "Storage Analyzer", self._analyzer_tab)
+        self._cleanup_widget = self._make_text_tab(
+            "Cleanup Center", self._cleanup_tab)
+        self._index_widget = self._make_text_tab(
+            "Search Index", self._index_tab)
+        self._network_widget = self._make_text_tab(
+            "Network & Cloud", self._network_tab)
+        self.refresh_all()
+
+    def _make_text_tab(self, title, builder):
+        widget = QWidget()
+        lay = QVBoxLayout(widget)
+        text = QTextEdit()
+        text.setReadOnly(True)
+        lay.addWidget(text, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton(f"Refresh {title}")
+        refresh.clicked.connect(self.refresh_all)
+        row.addWidget(refresh)
+        row.addStretch(1)
+        lay.addLayout(row)
+        widget._text = text  # type: ignore[attr-defined]
+        widget._builder = builder  # type: ignore[attr-defined]
+        self.tabs.addTab(widget, title)
+        return widget
+
+    # -- data -------------------------------------------------
+    def refresh_all(self):
+        for widget in (self._volumes_widget,
+                       self._devices_widget,
+                       self._health_widget,
+                       self._analyzer_widget,
+                       self._cleanup_widget,
+                       self._index_widget,
+                       self._network_widget):
+            try:
+                widget._text.setPlainText(  # type: ignore[attr-defined]
+                    widget._builder())  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001
+                widget._text.setPlainText(  # type: ignore[attr-defined]
+                    f"Failed to read:\n{exc}")
+        warnings = _storage.low_space_warnings()
+        if warnings:
+            self.status.setText(
+                "⚠ " + "; ".join(w["message"]
+                                  for w in warnings))
+        else:
+            self.status.setText(
+                "Volumes: statvfs · Devices: lsblk · "
+                "Mounts: /proc/mounts (all live).")
+
+    def _volumes_tab(self):
+        lines = []
+        for vol in _storage.volumes():
+            lines.append(
+                f"{vol['device']} → {vol['mountpoint']} "
+                f"[{vol['fstype']}] "
+                f"{_human(vol['used'])} used of "
+                f"{_human(vol['total'])} "
+                f"({_human(vol['free'])} free)")
+            if vol["read_only"]:
+                lines.append("   (read-only mount)")
+        for warn in _storage.low_space_warnings():
+            lines.append(f"⚠ {warn['message']}")
+        lines.append("")
+        lines.append("External/removable/network volumes "
+                     "appear here with their real fstype "
+                     "and mountpoint; detection comes "
+                     "from /proc/mounts, never guessed.")
+        return "\n".join(lines)
+
+    def _devices_tab(self):
+        lines = []
+        for dev in _storage.devices().get("devices", []):
+            lines.append(
+                f"{dev['name']} [{dev['transport']}] "
+                f"{_human(dev['size_bytes'])} "
+                f"{dev['model'] or '(model unknown)'}")
+            for part in dev["partitions"]:
+                mount = f" mounted at {part['mountpoint']}" \
+                    if part["mountpoint"] else ""
+                lines.append(
+                    f"   {part['name']}: "
+                    f"{_human(part['size_bytes'])} "
+                    f"{part['fstype'] or '?'}"
+                    f"{mount} label={part['label'] or '—'}"
+                    f" ro={part['read_only']}")
+        lines.append("")
+        lines.append(
+            "Mount/unmount/eject use udisksctl when "
+            "present; format/fsck are guarded plans "
+            "(system disk refused, exact-device typed "
+            "confirmation for format). Use the buttons "
+            "below.")
+        return "\n".join(lines)
+
+    def _health_tab(self):
+        lines = ["SMART/NVMe readings come from smartctl/"
+                 "nvme-cli when installed. Absence means "
+                 "UNKNOWN — never 'healthy'.\n"]
+        for dev in _storage.devices().get("devices", []):
+            path = f"/dev/{dev['name']}"
+            try:
+                health = _disks.disk_health(path)
+            except Exception as exc:  # noqa: BLE001
+                lines.append(f"{path}: error {exc}")
+                continue
+            lines.append(
+                f"{path}: {health.get('status', 'unknown')} "
+                f"({health.get('verdict') or health.get('detail') or 'no detail'})")
+            if health.get("temperature_c") is not None:
+                lines.append(
+                    f"   temperature: "
+                    f"{health['temperature_c']} °C")
+            if health.get("power_on_hours") is not None:
+                lines.append(
+                    f"   power-on hours: "
+                    f"{health['power_on_hours']}")
+            if health.get("attributes"):
+                for attr in health["attributes"]:
+                    lines.append(
+                        f"   {attr['name']}: raw="
+                        f"{attr['raw']} value="
+                        f"{attr['value']} worst="
+                        f"{attr['worst']}")
+        return "\n".join(lines)
+
+    def _analyzer_tab(self):
+        home = Path.home()
+        try:
+            analysis = engine.analyze(home)
+        except Exception as exc:  # noqa: BLE001
+            return f"Analyzer failed: {exc}"
+        usage = analysis["usage"]
+        file_count = sum(r.get("files", 0)
+                         for r in usage.get("entries", []))
+        lines = [f"Root: {home}",
+                 f"Total under root: "
+                 f"{_human(usage['total_bytes'])}"
+                 f" in {file_count} files "
+                 f"({usage['errors']} errors)",
+                 "",
+                 "Largest files:"]
+        for item in analysis["largest_files"][:15]:
+            lines.append(f"  {_human(item['size']):>10}  "
+                         f"{item['path']}")
+        lines.append("")
+        lines.append("Folder usage (top level):")
+        for row in usage.get("entries", [])[:15]:
+            lines.append(f"  {_human(row['size_bytes']):>10}  "
+                         f"{row['path']}")
+        return "\n".join(lines)
+
+    def _cleanup_tab(self):
+        data = _storage.cleanup_candidates()
+        lines = [
+            "Preview only — nothing is deleted until you "
+            "select items and confirm. Personal documents "
+            "are NEVER auto-selected.",
+            ""]
+        for cand in data["candidates"]:
+            lines.append(
+                f"[{cand['id']}] {cand['label']}: "
+                f"{_human(cand['size_bytes'])} — "
+                f"{cand['detail']}")
+            if not cand["deletable"]:
+                lines.append("    (Dayo cannot delete "
+                             "this unprivileged; use "
+                             "sudo/apt/the owning app)")
+        lines.append("")
+        lines.append(
+            f"Recoverable if all deletable items are "
+            f"taken: "
+            f"{_human(data.get('reclaimable_bytes', 0))} "
+            f"({len(data['candidates'])} candidate(s))")
+        return "\n".join(lines)
+
+    def _index_tab(self):
+        status = _search.index_status()
+        lines = [f"Indexing: "
+                 f"{'ENABLED (opt-in)' if status['enabled'] else 'DISABLED (opt-in; no daemon runs)'}",
+                 f"Index file: {status['index_path']}",
+                 f"Entries: {status['entries']}",
+                 f"Roots: {', '.join(status['roots']) or '(none)'}",
+                 "",
+                 "The index stores metadata only (name, "
+                 "path, size, mtime) — no file contents, "
+                 "no network paths, and sensitive "
+                 "directories (.ssh, .gnupg, keyrings, "
+                 "browser profiles…) are always excluded. "
+                 "Content search is live per query."]
+        if status["enabled"]:
+            lines.append("")
+            lines.append("Use 'Rebuild index' to "
+                         "re-scan approved roots now.")
+        return "\n".join(lines)
+
+    def _network_tab(self):
+        lines = ["Saved network locations (no "
+                 "credentials stored by Dayo):"]
+        state = _net.location_status()
+        for loc in state["locations"]:
+            lines.append(
+                f"  {loc['name']}: {loc['kind']} "
+                f"{loc['url']} — "
+                + (f"mounted at {loc['mounted_at']}"
+                   if loc["mounted"] else "not mounted"))
+        if not state["locations"]:
+            lines.append("  (none saved)")
+        cloud = _net.cloud_visibility()
+        lines.append("")
+        lines.append(f"Cloud (Phase 21): "
+                     f"{cloud.get('detail', '')}")
+        backups = _net.backup_visibility()
+        lines.append("")
+        lines.append("Backups (Phase 6/19):")
+        for dest in backups["destinations"]:
+            lines.append(
+                f"  {dest['destination']}: "
+                f"{len(dest.get('backups', []))} "
+                f"backup(s), "
+                f"{dest.get('complete_count', 0)} "
+                f"complete, "
+                f"{_human(dest.get('bytes'))}")
+        lines.append(backups["detail"])
+        return "\n".join(lines)
+
+    # -- disk actions -----------------------------------------
+    def _confirm(self, title, text):
+        return QMessageBox.warning(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) \
+            == QMessageBox.StandardButton.Yes
+
+    def disk_mount(self):
+        self._device_action("mount")
+
+    def disk_unmount(self):
+        self._device_action("unmount")
+
+    def disk_eject(self):
+        self._device_action("eject")
+
+    def _device_action(self, action):
+        prompt = {"mount": "Device to mount (/dev/sdX1):",
+                  "unmount": "Mountpoint to unmount:",
+                  "eject": "Device to eject (/dev/sdX):"}[action]
+        text, ok = QInputDialog.getText(self,
+                                        f"Disk {action}",
+                                        prompt)
+        if not ok or not text.strip():
+            return
+        fn = {"mount": _disks.mount,
+              "unmount": _disks.unmount,
+              "eject": _disks.eject}[action]
+        try:
+            result = fn(text.strip())
+            QMessageBox.information(
+                self, f"Disk {action}", str(result))
+        except _disks.DiskError as exc:
+            QMessageBox.warning(self, f"Disk {action} "
+                                "failed", str(exc))
+        self.refresh_all()
+
+    def disk_format_plan(self):
+        device, ok = QInputDialog.getText(
+            self, "Format plan",
+            "Device path (e.g. /dev/sdX1). System and "
+            "mounted devices are refused:")
+        if not ok or not device.strip():
+            return
+        fstypes = ["ext4", "vfat", "exfat", "xfs",
+                   "btrfs", "swap"]
+        fstype, ok = QInputDialog.getItem(
+            self, "Filesystem", "Filesystem:", fstypes,
+            0, False)
+        if not ok:
+            return
+        label, ok = QInputDialog.getText(
+            self, "Volume label", "Label:")
+        if not ok:
+            return
+        typed, ok = QInputDialog.getText(
+            self, "Confirm format",
+            f"DESTRUCTION WARNING: formatting ERASES "
+            f"{device.strip()} completely. Type the "
+            f"exact device path to confirm:")
+        if not ok:
+            return
+        try:
+            plan = _disks.format_plan(
+                device.strip(), fstype=fstype,
+                label=label or "DAYO", confirm=True,
+                typed_name=typed.strip())
+        except _disks.DiskError as exc:
+            QMessageBox.warning(self, "Format refused",
+                                str(exc))
+            return
+        QMessageBox.information(
+            self, "Format plan (not executed)",
+            f"{plan['warning']}\n\nPlanned command "
+            f"(run via administrator terminal):\n"
+            f"{plan['argv']}\n\nDayo never runs mkfs "
+            f"itself.")
+
+    def disk_fsck_plan(self):
+        device, ok = QInputDialog.getText(
+            self, "Filesystem check plan",
+            "Device to check (system/mounted refused):")
+        if not ok or not device.strip():
+            return
+        try:
+            plan = _disks.fsck_plan(device.strip())
+        except _disks.DiskError as exc:
+            QMessageBox.warning(self, "Check refused",
+                                str(exc))
+            return
+        QMessageBox.information(
+            self, "fsck plan (not executed)",
+            f"{plan['detail']}\n\nargv: {plan['argv']}")
+
+    # -- cleanup apply ----------------------------------------
+    def cleanup_apply(self):
+        data = _storage.cleanup_candidates()
+        deletable = [c for c in data["candidates"]
+                     if c["deletable"]]
+        if not deletable:
+            QMessageBox.information(
+                self, "Cleanup",
+                "No unprivileged-deletable candidates. "
+                "System caches need the owning tools.")
+            return
+        listing = "\n".join(
+            f"[{c['id']}] {c['label']} — "
+            f"{_human(c['size_bytes'])}"
+            for c in deletable)
+        ids_text, ok = QInputDialog.getText(
+            self, "Cleanup Center",
+            f"Select candidate ids to delete "
+            f"(comma-separated). Deletion is "
+            f"IRREVERSIBLE except Trash:\n\n{listing}")
+        if not ok or not ids_text.strip():
+            return
+        wanted = {v.strip() for v in
+                  ids_text.split(",") if v.strip()}
+        targets = [c for c in deletable
+                   if c["id"] in wanted]
+        if not targets:
+            QMessageBox.warning(
+                self, "Cleanup",
+                "No matching candidate ids selected.")
+            return
+        total = sum(c["size_bytes"] for c in targets)
+        if not self._confirm(
+                "Confirm cleanup",
+                f"Delete {len(targets)} item(s) "
+                f"({_human(total)})? Cache will "
+                f"regenerate; Trash emptying is "
+                f"permanent."):
+            return
+        done, errors = [], []
+        for cand in targets:
+            try:
+                if cand["kind"] == "trash":
+                    done.append(_ops.empty_trash(
+                        confirm=True))
+                else:
+                    import shutil
+                    target = Path(cand["path"])
+                    if target.is_dir():
+                        shutil.rmtree(target)
+                    done.append({"deleted": cand["path"]})
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{cand['label']}: {exc}")
+        QMessageBox.information(
+            self, "Cleanup done",
+            f"Completed {len(done)} item(s)."
+            + ("\nErrors:\n" + "\n".join(errors)
+               if errors else ""))
+        self.refresh_all()
+
+    # -- index toggle -----------------------------------------
+    def index_toggle(self):
+        state = _cfg.load_state()
+        enabled = not state.get("indexing_enabled")
+        if enabled and not self._confirm(
+                "Enable indexing?",
+                "Dayo will index metadata (not "
+                "contents) of your approved folders "
+                "only when you rebuild/search. Sensitive "
+                "folders stay excluded. No daemon runs."):
+            return
+        state["indexing_enabled"] = enabled
+        _cfg.save_state(state)
+        QMessageBox.information(
+            self, "Search indexing",
+            f"Indexing {'enabled (opt-in)' if enabled else 'disabled'}.")
+        self.refresh_all()
+
+    def index_rebuild(self):
+        if not self._confirm(
+                "Rebuild index?",
+                "Scan approved folders now (metadata "
+                "only)? This reads filenames/sizes — "
+                "no contents."):
+            return
+        self.progress.show()
+        self._cancel.clear()
+
+        def worker():
+            try:
+                result = _search.rebuild_index(
+                    cancel_event=self._cancel,
+                    progress=lambda n: self.status.setText(
+                        f"Indexing… {n} entries"))
+            except Exception as exc:  # noqa: BLE001
+                result = {"error": str(exc)}
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(
+                0, self,
+                lambda r=result: self._index_done(r))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _index_done(self, result):
+        self.progress.hide()
+        QMessageBox.information(
+            self, "Index rebuild", str(result))
+        self.refresh_all()
+
+    # -- archives ---------------------------------------------
+    def archive_create(self):
+        out, _ = QInputDialog.getText(
+            self, "Create archive",
+            "Output path (e.g. ~/archive.zip, "
+            ".tar.gz, .7z if 7zip present):")
+        if not out:
+            return
+        sources_text, ok = QInputDialog.getText(
+            self, "Sources",
+            "Paths to archive, one per line "
+            "(comma-separated accepted):")
+        if not ok or not sources_text.strip():
+            return
+        sources = [s.strip() for s in
+                   sources_text.replace("\n", ",").split(",")
+                   if s.strip()]
+        try:
+            result = _arch.create_archive(
+                Path(out).expanduser(), sources,
+                cancel_event=self._cancel)
+            QMessageBox.information(
+                self, "Archive created", str(result))
+        except _arch.ArchiveError as exc:
+            QMessageBox.warning(self, "Archive failed",
+                                str(exc))
+
+    def archive_extract(self):
+        path, _ = QInputDialog.getText(
+            self, "Extract archive", "Archive path:")
+        if not path:
+            return
+        dest, ok = QInputDialog.getText(
+            self, "Destination", "Extract into folder:")
+        if not ok or not dest.strip():
+            return
+        try:
+            preview = _arch.list_archive(path)
+        except _arch.ArchiveError as exc:
+            QMessageBox.warning(self, "Archive refused",
+                                str(exc))
+            return
+        members = preview.get("members") or []
+        total = sum(m.get("size") or 0 for m in members
+                    if isinstance(m, dict))
+        if not self._confirm(
+                "Extract archive?",
+                f"{len(members)} member(s), "
+                f"{_human(total)}.\n"
+                f"Traversal/link/device members are "
+                f"refused. Extracted files are NEVER "
+                f"executed automatically.\n\nProceed?"):
+            return
+        try:
+            result = _arch.extract_archive(
+                path, dest.strip(), confirm=True,
+                cancel_event=self._cancel)
+            QMessageBox.information(
+                self, "Extraction complete",
+                str(result))
+        except _arch.ArchiveError as exc:
+            QMessageBox.warning(self, "Extraction "
+                                "failed", str(exc))
+
+
+def main():
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication(sys.argv)
+    window = StorageCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

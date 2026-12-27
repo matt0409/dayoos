@@ -1,0 +1,69 @@
+{
+  "format": "dayo-design",
+  "version": 1,
+  "window": {
+    "title": "File Utility",
+    "width": 640,
+    "height": 420
+  },
+  "components": [
+    {
+      "id": "heading",
+      "type": "label",
+      "x": 24,
+      "y": 16,
+      "width": 400,
+      "height": 26,
+      "parent": null,
+      "properties": {
+        "text": "{{APP_NAME}}"
+      }
+    },
+    {
+      "id": "path_edit",
+      "type": "lineedit",
+      "x": 24,
+      "y": 52,
+      "width": 420,
+      "height": 30,
+      "parent": null,
+      "properties": {
+        "placeholder": "/home/you"
+      }
+    },
+    {
+      "id": "browse_button",
+      "type": "button",
+      "x": 456,
+      "y": 52,
+      "width": 120,
+      "height": 30,
+      "parent": null,
+      "properties": {
+        "text": "List"
+      }
+    },
+    {
+      "id": "entries_list",
+      "type": "list",
+      "x": 24,
+      "y": 100,
+      "width": 552,
+      "height": 220,
+      "parent": null,
+      "properties": {}
+    },
+    {
+      "id": "status_label",
+      "type": "label",
+      "x": 24,
+      "y": 332,
+      "width": 552,
+      "height": 24,
+      "parent": null,
+      "properties": {
+        "text": "Enter a folder path and press List."
+      }
+    }
+  ]
+}

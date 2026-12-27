@@ -94,7 +94,7 @@ find "$SRC/packages" -name '*.deb' -exec cp {} "$ROOTFS/dayoos-debs/" \; 2>/dev/
 # the remote apt line and install the .debs separately below.
 PKGS=$(grep -v '^[[:space:]#]' "$PACKAGES_LIST" \
     | grep -v '^[[:space:]]*$' \
-    | grep -v -E '^[[:space:]]*dayoos-(base|desktop|live|backup|compat|appcenter|devices|installer|updates|performance|security|ai|gaming|maintenance|sdk|cloud|smarthome|accessibility|localization|network)[[:space:]]*$' \
+    | grep -v -E '^[[:space:]]*dayoos-(base|desktop|live|backup|compat|appcenter|devices|installer|updates|performance|security|ai|gaming|maintenance|sdk|cloud|smarthome|accessibility|localization|network|files|diagnostics|studio)[[:space:]]*$' \
     | tr '\n' ' ')
 # Ubuntu kernel meta-package name differs (also on amd64).
 if [ "$DISTRO" = ubuntu ]; then

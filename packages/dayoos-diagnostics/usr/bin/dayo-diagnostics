@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""`dayo-diagnostics` — Dayo System Diagnostics CLI (Phase 27).
+
+  dayo-diagnostics dashboard
+  dayo-diagnostics monitor [--window SECONDS]
+  dayo-diagnostics processes [--top N] | process <pid> | tree
+  dayo-diagnostics signal <pid> <TERM|INT|HUP|STOP|CONT|KILL> --yes [--force]
+  dayo-diagnostics renice <pid> <nice> --yes
+  dayo-diagnostics services [--failed] | service <unit>
+  dayo-diagnostics service-act <start|stop|restart|enable|disable> <unit> --yes
+  dayo-diagnostics service-deps <unit>
+  dayo-diagnostics logs [--priority err] [--unit NAME] [--since TEXT] [--boot]
+  dayo-diagnostics kernel-log [--lines N] | log-files | log-tail <file>
+  dayo-diagnostics log-groups [--severity err]
+  dayo-diagnostics boot | blame | boots
+  dayo-diagnostics hardware | sensors | battery | cpu | memory
+  dayo-diagnostics health | health-history
+  dayo-diagnostics crashes
+  dayo-diagnostics report [--format txt|json|html|pdf] [--out FILE]
+                          [--sections os,boot,errors]
+  dayo-diagnostics alerts-check
+  dayo-diagnostics intent "<text>" | explain "<error text>"
+  dayo-diagnostics history
+
+Exit codes: 0 ok · 1 failed/refused · 2 usage · 3 needs
+confirmation. No numeric health score is ever printed;
+unknown means unknown. Service actions go through
+systemctl (bus+polkit); without those they refuse
+honestly. Reports are previewed/printed locally and
+never uploaded.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    _dev_lib = Path(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_diag import alerts as _alerts  # noqa: E402
+from dayo_diag import audit as _audit  # noqa: E402
+from dayo_diag import boot as _boot  # noqa: E402
+from dayo_diag import config as _cfg  # noqa: E402
+from dayo_diag import crash as _crash  # noqa: E402
+from dayo_diag import engine  # noqa: E402
+from dayo_diag import health as _health  # noqa: E402
+from dayo_diag import logs as _logs  # noqa: E402
+from dayo_diag import processes as _procs  # noqa: E402
+from dayo_diag import reports as _reports  # noqa: E402
+from dayo_diag import sensors as _sensors  # noqa: E402
+from dayo_diag import services as _services  # noqa: E402
+from dayo_diag import sysinfo as _sys  # noqa: E402
+
+USAGE = __doc__
+ERRORS = (_procs.ProcessError, _services.ServiceError,
+          _logs.LogError, _boot.BootError,
+          _health.HealthError, _reports.ReportError,
+          _cfg.ConfigError, ValueError, OSError)
+
+
+def _print(obj):
+    print(obj if isinstance(obj, str)
+          else json.dumps(obj, indent=2, default=str))
+
+
+def _opts(args):
+    out, pos = {}, []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.startswith("--") and i + 1 < len(args) \
+                and not args[i + 1].startswith("--"):
+            out[arg] = args[i + 1]
+            i += 2
+        elif arg.startswith("--"):
+            out[arg] = True
+            i += 1
+        else:
+            pos.append(arg)
+            i += 1
+    return pos, out
+
+
+def _yes(opts, what):
+    if "--yes" not in opts:
+        print(f"refused: {what} needs --yes confirmation",
+              file=sys.stderr)
+        return False
+    return True
+
+
+def _csv(value):
+    return [v.strip() for v in str(value or "").split(",")
+            if v.strip()]
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-diagnostics {engine.ENGINE_VERSION}")
+        return 0
+    cmd, rest = args[0], args[1:]
+    pos, opts = _opts(rest)
+    try:
+        if cmd == "dashboard":
+            _print(engine.dashboard())
+            return 0
+        if cmd == "monitor":
+            window = float(opts.get("--window") or 1.0)
+            _print(engine.monitor(window=window))
+            return 0
+        if cmd == "processes":
+            top = int(opts.get("--top") or 25)
+            measured = _procs.measure_processes(0.5)
+            rows = measured["processes"][:top]
+            _print({"window_seconds": 0.5,
+                    "count": measured["count"],
+                    "processes": rows})
+            return 0
+        if cmd == "process":
+            if not pos:
+                return 2
+            _print(_procs.process_details(int(pos[0])))
+            return 0
+        if cmd == "tree":
+            listing = _procs.list_processes()
+            by_pid = {p["pid"]: p
+                      for p in listing["processes"]}
+            lines = []
+            for proc in listing["processes"]:
+                parent = by_pid.get(proc["ppid"])
+                lines.append(
+                    f"{proc['pid']:>7} "
+                    f"{proc['comm']:<24} "
+                    f"ppid={proc['ppid']}"
+                    + (f" ({parent['comm']})"
+                       if parent else "")
+                    + (" [critical]" if proc["critical"]
+                       else ""))
+            _print("\n".join(lines))
+            return 0
+        if cmd == "signal":
+            if len(pos) < 2:
+                print("usage: dayo-diagnostics signal "
+                      "<pid> <SIG> --yes [--force]",
+                      file=sys.stderr)
+                return 2
+            if not _yes(opts, "send signal"):
+                return 3
+            _print(_procs.send_signal(
+                int(pos[0]), pos[1], confirm=True,
+                force=bool(opts.get("--force"))))
+            return 0
+        if cmd == "renice":
+            if len(pos) < 2:
+                return 2
+            if not _yes(opts, "renice"):
+                return 3
+            _print(_procs.renice(int(pos[0]),
+                                 int(pos[1]),
+                                 confirm=True))
+            return 0
+        if cmd == "services":
+            if opts.get("--failed"):
+                _print(_services.failed_units())
+            else:
+                _print(_services.list_units())
+            return 0
+        if cmd == "service":
+            if not pos:
+                return 2
+            _print(_services.unit_status(pos[0]))
+            return 0
+        if cmd == "service-act":
+            if len(pos) < 2:
+                print("usage: dayo-diagnostics "
+                      "service-act <action> <unit> "
+                      "--yes", file=sys.stderr)
+                return 2
+            if not _yes(opts, f"{pos[0]} {pos[1]}"):
+                return 3
+            _print(_services.perform_action(
+                pos[0], pos[1], confirm=True))
+            return 0
+        if cmd == "service-deps":
+            if not pos:
+                return 2
+            _print(_services.dependencies(pos[0]))
+            return 0
+        if cmd == "logs":
+            result = _logs.query_journal(
+                priority=opts.get("--priority"),
+                unit=opts.get("--unit"),
+                since=opts.get("--since"),
+                boot=True if opts.get("--boot") else None,
+                grep=opts.get("--grep"),
+                lines=int(opts.get("--lines") or 200))
+            _print(result)
+            return 0 if result.get("available") else 1
+        if cmd == "kernel-log":
+            _print(_logs.kernel_log(
+                limit=int(opts.get("--lines") or 300)))
+            return 0
+        if cmd == "log-files":
+            _print(_logs.log_files())
+            return 0
+        if cmd == "log-tail":
+            if not pos:
+                return 2
+            _print(_logs.read_log_tail(pos[0]))
+            return 0
+        if cmd == "log-groups":
+            result = _logs.query_journal(
+                priority=opts.get("--priority"),
+                lines=int(opts.get("--lines") or 500))
+            _print(_logs.group_entries(
+                result.get("entries") or [],
+                severity=opts.get("--severity")))
+            return 0
+        if cmd == "boot":
+            _print(_boot.boot_report())
+            return 0
+        if cmd == "blame":
+            _print(_boot.blame())
+            return 0
+        if cmd == "boots":
+            _print(_boot.journal_boot_summary())
+            return 0
+        if cmd == "hardware":
+            _print(engine.hardware())
+            return 0
+        if cmd == "sensors":
+            _print(_sensors.all_sensors())
+            return 0
+        if cmd == "battery":
+            _print(_sys.batteries())
+            return 0
+        if cmd == "cpu":
+            _print({"model": _sys.cpu_model(),
+                    "load": _sys.load_average(),
+                    "frequencies": _sys.cpu_frequencies(),
+                    "snapshot": _sys.cpu_snapshot()})
+            return 0
+        if cmd == "memory":
+            mem, source = engine._meminfo()
+            _print({"memory": mem, "source": source,
+                    "psi": _sys.psi_pressure(),
+                    "oom": _sys.oom_counters()})
+            return 0
+        if cmd == "health":
+            _print(_health.run_health_check())
+            return 0
+        if cmd == "health-history":
+            _print(_health.read_history())
+            return 0
+        if cmd == "crashes":
+            _print(_crash.analyze())
+            return 0
+        if cmd == "report":
+            sections = _csv(opts.get("--sections")) or None
+            payload = engine.build_report_payload()
+            report = _reports.build_report(
+                payload, selected=sections)
+            fmt = str(opts.get("--format") or "txt")
+            if opts.get("--out"):
+                _print(_reports.export(
+                    report, opts["--out"], fmt=fmt))
+                return 0
+            rendered = _reports.render(report, fmt)
+            if fmt == "pdf" and not rendered.get(
+                    "available"):
+                _print(rendered)
+                return 1
+            print(rendered["content"])
+            return 0
+        if cmd == "alerts-check":
+            _print(_alerts.evaluate())
+            return 0
+        if cmd == "intent":
+            text = " ".join(pos)
+            if not text:
+                print("usage: dayo-diagnostics intent "
+                      "\"<text>\"", file=sys.stderr)
+                return 2
+            result = engine.handle_intent(text)
+            _print(result)
+            return 1 if result.get("intent") \
+                == "unknown" else 0
+        if cmd == "explain":
+            text = " ".join(pos)
+            _print(engine.explain_error(text))
+            return 0
+        if cmd == "history":
+            _print(_audit.read(50))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

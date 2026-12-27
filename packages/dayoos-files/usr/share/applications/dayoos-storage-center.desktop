@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Storage Center
+Comment=Real volumes, disks, analyzer, cleanup preview, SMART health, archives and search indexing
+Exec=dayo-storage-center
+Icon=dayoos-storage-center
+Terminal=false
+Categories=System;Monitor;Utility;
+X-Dayo-Phase=26

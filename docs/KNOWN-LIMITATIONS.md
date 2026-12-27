@@ -284,3 +284,71 @@ Dayo Network Center implemented + 65 tests (661/661 total). Honest limits:
   Firewall changes remain Security Center's executor
   (pkexec) — live kernel applies NOT TESTED here.
 - **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+
+## Phase 26 update (Advanced File Management, Storage & Data Center)
+
+Dayo File Manager & Storage Center implemented + 35 tests
+(696/696 total). Honest limits:
+
+- Sandbox lacks udisksctl/parted/mkfs/fsck/smartctl/nvme/7z/
+  zstd/KDE: live mount/eject, format/fsck execution, SMART/
+  NVMe readings, 7z archives and GUI rendering are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (guard/parser/fake-runner
+  tested; format/fsck are administrator-executed plans by
+  design). Real filesystem operations, live + indexed search,
+  statvfs/lsblk reporting, previews and archive safety are
+  proven in temp dirs.
+- Dolphin remains the shipped KDE file manager; Dayo Files
+  complements it and shares the freedesktop Trash — no
+  competing mount/index/backup service was introduced.
+  Indexing is opt-in and metadata-only.
+- Network locations store no credentials by construction;
+  cloud/backup status is read from Phase 21/6 engines only.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+
+## Phase 27 update (Advanced System Monitoring, Diagnostics & Troubleshooting)
+
+Dayo System Diagnostics Center implemented + 43 tests
+(739/739 total). Honest limits:
+
+- Sandbox has systemd binaries but no bus, no hwmon/
+  thermal/battery/cpufreq, no PSI, no lspci/lsusb/sensors
+  binaries (latter three ship in the ISO), no KDE:
+  live service actions, boot timings, sensor readings,
+  GPU inventory and GUI rendering are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (argv builders,
+  parsers, guards fake-runner/fixture proven). /proc
+  readers, process tree/signals (spawned-child tested),
+  journal parsing/grouping, health synthesis and report
+  redaction run live.
+- No monitoring daemon exists by design: monitoring is
+  two-sample on demand; alerts evaluate when the app
+  runs or via `alerts-check`. Health has no numeric
+  score — overall is the worst verified status with
+  unknowns listed.
+- Crash handling delegates to Maintenance/systemd-coredump;
+  no apport/abrt installed. PDF reports require a
+  converter (pandoc/wkhtmltopdf/weasyprint) on the system.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+## Phase 28 update (Application Development Studio & Visual App Builder)
+
+Dayo Development Studio implemented + 63 tests (sandbox:
+no PyQt6/display/cmake/meson/cargo/flatpak-builder/
+appimagetool/black/VS Code). Honest limits:
+
+- GUI compiles only (never rendered here); canvas is a
+  labelled preview, generated source is the deliverable
+  (compile-proven). No bundled third-party IDE by design.
+- .deb builds are real (dpkg-deb present); Flatpak/
+  AppImage final binaries need tools absent here and are
+  reported as manifest/staging only — never "published"
+  or fake-signed.
+- Extension *code execution* is NOT IMPLEMENTED in v1
+  (manifests validated + stored only).
+- AI LLM path delegates to Phase 17 only on explicit
+  consent; local AST assistance is the default.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+

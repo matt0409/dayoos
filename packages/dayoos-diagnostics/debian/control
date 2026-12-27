@@ -1,0 +1,23 @@
+Source: dayoos-diagnostics
+Section: utils
+Priority: optional
+Maintainer: Dayo OS Contributors <dayo-os@localhost>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.0
+
+Package: dayoos-diagnostics
+Architecture: all
+Depends: ${misc:Depends}, python3, python3:any, systemd, procps, pciutils, usbutils, lm-sensors, smartmontools
+Description: Dayo OS Advanced System Monitoring, Diagnostics and Troubleshooting (Phase 27)
+ Dayo System Diagnostics Center and CLI over live kernel
+ interfaces (/proc, /sys), systemd tools and the Phase
+ 19/20/25/26 engines: unified dashboard with honest
+ normal/warning/critical/unknown statuses, real-time
+ CPU/memory/GPU/storage/network/battery monitoring,
+ process manager with protected signal actions, systemd
+ service manager, journal/kernel log center with error
+ grouping, boot diagnostics via systemd-analyze, hardware
+ and sensor inventories, crash analysis via coredump,
+ transparent health checks (no score from missing data),
+ redacted diagnostic reports (TXT/JSON/HTML), configurable
+ alerts and AI troubleshooting intents over verified facts.
