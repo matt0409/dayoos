@@ -302,7 +302,8 @@ registerApp('settings', {
     function renderPersonalization() {
       const activePreset = PRESET_IDS.includes(settings.preset) ? settings.preset : (settings.theme === 'dark' ? 'midnight-glass' : 'pure-light');
       pageEl.innerHTML = `
-        <h2>Personalization</h2><div class="sp-sub">Make Dayo OS yours.</div>
+        <h2>Personalization</h2><div class="sp-sub">Make Dayo OS yours. For themes, wallpapers, fonts, icons and every visual detail in one place, open the dedicated app:</div>
+        <div style="margin:2px 0 14px;"><button class="btn-primary" data-a="open-studio">Open Theme Studio</button></div>
         <div class="set-group"><h3>Theme</h3>
           <div class="seg" data-s="theme">
             <button data-v="light" class="${settings.theme === 'light' ? 'active' : ''}">Light</button>
@@ -359,9 +360,11 @@ registerApp('settings', {
           </div></div>`;
       pageEl.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => {
         settings[seg.dataset.s] = b.dataset.v;
-        if (seg.dataset.s === 'theme') settings.preset = b.dataset.v === 'dark' ? 'midnight-glass' : 'pure-light';
+        if (seg.dataset.s === 'theme') { settings.preset = b.dataset.v === 'dark' ? 'midnight-glass' : 'pure-light'; settings.appearance = b.dataset.v; }
         applySettings(); render();
       }));
+      const studioBtn = pageEl.querySelector('[data-a="open-studio"]');
+      if (studioBtn) studioBtn.onclick = () => openApp('themestudio');
       pageEl.querySelectorAll('.preset-card').forEach(card => card.onclick = () => {
         const preset = PRESETS.find(p => p.id === card.dataset.preset);
         if (!preset) return;
@@ -369,9 +372,14 @@ registerApp('settings', {
         settings.theme = preset.theme;
         settings.accent = preset.accent;
         settings.wallpaper = preset.wallpaper;
+        settings.appearance = 'theme';
         applySettings(); render();
       });
-      pageEl.querySelectorAll('.swatch').forEach(s => s.onclick = () => { settings.accent = s.dataset.a; applySettings(); render(); });
+      pageEl.querySelectorAll('.swatch').forEach(s => s.onclick = () => {
+        if (settings.preset === 'custom' && typeof setThemeToken === 'function') setThemeToken('primary', s.dataset.a);
+        else { settings.accent = s.dataset.a; applySettings(); }
+        render();
+      });
       pageEl.querySelectorAll('.wp-card').forEach(c => c.onclick = () => { settings.wallpaper = c.dataset.w; applySettings(); render(); });
     }
     function renderShortcuts() {
@@ -452,7 +460,7 @@ registerApp('settings', {
           <button class="btn-ghost" data-a="reset" style="color:#e81123;">Reset Dayo OS (clear all data)</button></div>`;
       pageEl.querySelectorAll('.seg button').forEach(b => b.onclick = () => { settings.wifi = b.dataset.v === 'true'; applySettings(); renderTray(); render(); });
       pageEl.querySelector('[data-a="reset"]').onclick = () => {
-        ['dayo_fs','dayo_settings','dayo_notes','dayo_recent','dayo_iconpos','dayo_iconimg','dayo_welcomed','dayo_calendar','dayo_mail','dayo_mail_sent','dayo_pinned','dayo_shortcuts','dayo_installed','dayo_runtimes','dayo_desks','dayo_labels','dayo_lp_folders','dayo_notifications','dayo_wallpaper','dayo_after_restore','dayo_hidden'].forEach(k => store.del(k));
+        ['dayo_fs','dayo_settings','dayo_notes','dayo_recent','dayo_iconpos','dayo_iconimg','dayo_welcomed','dayo_calendar','dayo_mail','dayo_mail_sent','dayo_pinned','dayo_shortcuts','dayo_installed','dayo_runtimes','dayo_desks','dayo_labels','dayo_lp_folders','dayo_notifications','dayo_wallpaper','dayo_after_restore','dayo_hidden','dayo_wingeom','dayo_searches','dayo_appicons'].forEach(k => store.del(k));
         location.reload();
       };
     }

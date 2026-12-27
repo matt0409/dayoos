@@ -59,6 +59,16 @@
   --motion-med:220ms;
   --motion-slow:340ms;
   --ease-out:cubic-bezier(.2,.8,.2,1);
+  /* Phase 4 personalization tokens (Theme Studio drives these live) */
+  --success:#16a34a; --warning:#b45309; --error:#dc2626;
+  --app-bg:#000;
+  --font-ui:"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-title:"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-head:"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-size:14px; --ui-weight:400; --line-height:1.45; --letter-spacing:0em;
+  --win-opacity:100%; --border-intensity:100%;
+  --dock-blur:28px; --dock-opacity:100%;
+  --lock-dim:.25;
   --z-taskbar:5000;
   --z-dock:5100;
   --z-panel:6000;
@@ -85,10 +95,11 @@
 }
 html,body { height:100%; overflow:hidden; }
 body {
-  font-family:"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  color:var(--text); background:#000;
+  font-family:var(--font-ui);
+  color:var(--text); background:var(--app-bg,#000);
   user-select:none; -webkit-user-select:none;
-  font-size:14px;
+  font-size:var(--ui-font-size,14px); font-weight:var(--ui-weight,400);
+  line-height:var(--line-height,1.45); letter-spacing:var(--letter-spacing,0em);
 }
 body.dragging, body.dragging * { user-select:none !important; cursor:inherit !important; }
 button { font-family:inherit; color:inherit; background:none; border:none; cursor:pointer; font-size:inherit; }
@@ -163,7 +174,7 @@ svg { display:block; }
 .titlebar { height:42px; flex:none; display:flex; align-items:center; padding:0 6px 0 12px; gap:9px; }
 .titlebar .win-icon { width:20px; height:20px; flex:none; }
 .titlebar .win-icon svg { width:100%; height:100%; }
-.titlebar .win-title { flex:1; font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.titlebar .win-title { flex:1; font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:var(--font-title); }
 .win-controls { display:flex; gap:2px; }
 .win-controls button { width:44px; height:32px; border-radius:6px; display:flex; align-items:center; justify-content:center; }
 .win-controls button:hover { background:var(--hover); }
@@ -421,6 +432,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .preset-minimal-pro { background:linear-gradient(135deg,#f8fafc,#e2e8f0 55%,#cbd5e1); }
 .preset-crystal { background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(53,216,255,.55) 52%,rgba(163,75,255,.45)); }
 .preset-retro-wave { background:linear-gradient(135deg,#2d1b4e,#a34bff 48%,#ff71ce 78%,#35d8ff); }
+.preset-violet-dreams { background:linear-gradient(135deg,#2a1450,#a34bff 52%,#ff71ce); }
+.preset-aurora { background:linear-gradient(135deg,#05091b,#0b1e3a 45%,#35d8ff 80%,#5eead4); }
+.preset-deep-space { background:linear-gradient(135deg,#020617,#0f172a 55%,#6366f1); }
+.preset-ocean-breeze { background:linear-gradient(135deg,#082f49,#0ea5e9 55%,#2dd4bf); }
 
 /* Phase 3 — calendar popover, badges, search groups, dock variants, mission groups */
 .tray-btn { position:relative; }
@@ -519,7 +534,7 @@ body.dock-material-minimal #dock { background:transparent; border-color:transpar
   --hover:rgba(17,24,39,.06); --active:rgba(17,24,39,.11);
   --radius:10px; --radius-lg:14px; --glass-blur:12px;
 }
-:root[data-preset="crystal"] {
+:root[data-preset="crystal"], :root[data-preset="crystal-blue"] {
   --text:#172554; --text-dim:#536a8a; --text-faint:#8498b5;
   --border:rgba(255,255,255,.46); --border-strong:rgba(8,123,255,.24);
   --window-bg:rgba(255,255,255,.62); --window-bg-translucent:rgba(255,255,255,.58);
@@ -536,6 +551,42 @@ body.dock-material-minimal #dock { background:transparent; border-color:transpar
   --sidebar-bg:rgba(255,113,206,.08); --input-bg:rgba(255,255,255,.09);
   --hover:rgba(255,113,206,.13); --active:rgba(163,75,255,.24);
   --radius:18px; --radius-lg:24px; --glass-blur:22px;
+}
+:root[data-preset="violet-dreams"] {
+  --text:#fff5ff; --text-dim:#d8b4fe; --text-faint:#a78bca;
+  --border:rgba(216,180,254,.22); --border-strong:rgba(255,113,206,.34);
+  --window-bg:#2a1450; --window-bg-translucent:rgba(42,20,80,.82);
+  --panel-bg:rgba(36,18,67,.86); --taskbar-bg:rgba(29,16,53,.78);
+  --sidebar-bg:rgba(163,75,255,.10); --input-bg:rgba(255,255,255,.09);
+  --hover:rgba(163,75,255,.16); --active:rgba(255,113,206,.20);
+  --radius:20px; --radius-lg:26px; --glass-blur:26px; --glass-saturate:1.65;
+}
+:root[data-preset="aurora"] {
+  --text:#f0fdff; --text-dim:#a5f3fc; --text-faint:#67a8b8;
+  --border:rgba(53,216,255,.20); --border-strong:rgba(94,234,212,.32);
+  --window-bg:#0b1e3a; --window-bg-translucent:rgba(11,30,58,.80);
+  --panel-bg:rgba(8,20,38,.85); --taskbar-bg:rgba(5,9,27,.76);
+  --sidebar-bg:rgba(94,234,212,.08); --input-bg:rgba(255,255,255,.08);
+  --hover:rgba(94,234,212,.12); --active:rgba(53,216,255,.20);
+  --radius:16px; --radius-lg:22px; --glass-blur:28px; --glass-saturate:1.7;
+}
+:root[data-preset="deep-space"] {
+  --text:#e2e8f0; --text-dim:#94a3b8; --text-faint:#64748b;
+  --border:rgba(148,163,184,.18); --border-strong:rgba(129,140,248,.34);
+  --window-bg:#0b1120; --window-bg-translucent:rgba(11,17,32,.84);
+  --panel-bg:rgba(15,23,42,.88); --taskbar-bg:rgba(2,6,23,.80);
+  --sidebar-bg:rgba(99,102,241,.08); --input-bg:rgba(255,255,255,.07);
+  --hover:rgba(129,140,248,.12); --active:rgba(99,102,241,.20);
+  --radius:14px; --radius-lg:20px; --glass-blur:20px;
+}
+:root[data-preset="ocean-breeze"] {
+  --text:#ecfeff; --text-dim:#a5f3fc; --text-faint:#6fb3c9;
+  --border:rgba(45,212,191,.22); --border-strong:rgba(56,189,248,.34);
+  --window-bg:#06283d; --window-bg-translucent:rgba(6,40,61,.82);
+  --panel-bg:rgba(12,58,91,.86); --taskbar-bg:rgba(8,47,73,.80);
+  --sidebar-bg:rgba(45,212,191,.09); --input-bg:rgba(255,255,255,.08);
+  --hover:rgba(45,212,191,.13); --active:rgba(14,165,233,.22);
+  --radius:17px; --radius-lg:23px; --glass-blur:24px; --glass-saturate:1.6;
 }
 
 /* Dock position and size variants (consumed by expSync in 11-experience.js). */
@@ -1169,7 +1220,14 @@ const APP_ICONS = {
   bin:     appIconSvg('#9ca3af','#6b7280', GLYPH.trash, 'g_bin'),
   videos:  appIconSvg('#f87171','#7c3aed', GLYPH.video, 'g_videos'),
 };
-function appIcon(id) { return APP_ICONS[id] || APP_ICONS.files; }
+let appCustomIcons = loadJSON('dayo_appicons', {}) || {};
+function appIcon(id) {
+  const c = appCustomIcons[id];
+  if (typeof c === 'string' && c.length < 950000 && /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(c)) {
+    return `<img class="app-custom-icon" alt="" src="${c}">`;
+  }
+  return APP_ICONS[id] || APP_ICONS.files;
+}
 const LOGO_TEMPLATE = `<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dayo OS logo"><defs><linearGradient id="dlBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6edf8"/></linearGradient><linearGradient id="dlD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="0.5" stop-color="#2563eb"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="256" height="256" rx="56" fill="url(#dlBg)"/><path fill="url(#dlD)" fill-rule="evenodd" d="M70 50 H148 C198 50 206 96 206 128 C206 160 198 206 148 206 H70 Z M100 82 V174 H144 C168 174 176 152 176 128 C176 104 168 82 144 82 Z"/><path fill="#ffffff" opacity="0.3" d="M100 82 H144 C168 82 176 104 176 128 C170 112 160 110 144 110 H100 Z"/></svg>`;
 // Each copy of the logo gets its own gradient ids. Duplicate ids break gradients when one copy is hidden.
 let _logoN = 0;
@@ -1264,17 +1322,22 @@ const WALLPAPERS = [
   { id:'grape', name:'Grape' }, { id:'mono', name:'Mono' },
 ];
 const PRESETS = [
-  { id:'midnight-glass', name:'Midnight Glass', theme:'dark', accent:'#087bff', wallpaper:'aurora' },
-  { id:'pure-light', name:'Pure Light', theme:'light', accent:'#087bff', wallpaper:'dayo-blue' },
-  { id:'cyber-neon', name:'Cyber Neon', theme:'dark', accent:'#087bff', wallpaper:'aurora' },
-  { id:'minimal-pro', name:'Minimal Pro', theme:'light', accent:'#334155', wallpaper:'mono' },
-  { id:'crystal', name:'Crystal', theme:'light', accent:'#0891b2', wallpaper:'bloom' },
-  { id:'retro-wave', name:'Retro Wave', theme:'dark', accent:'#a34bff', wallpaper:'grape' },
+  { id:'midnight-glass', name:'Midnight Glass', desc:'Deep midnight surfaces with electric blue and cyan glass.', theme:'dark', accent:'#087bff', wallpaper:'aurora', tokens:{ primary:'#087bff', secondary:'#35d8ff', accent:'#a34bff', background:'#05091b', surface:'#0a1020', window:'#081226', border:'#94c5ff', text:'#f4f7ff', muted:'#a8b3c7', success:'#22c55e', warning:'#f59e0b', error:'#ef4444' } },
+  { id:'pure-light', name:'Pure Light', desc:'Bright, clean surfaces with the Dayo blue accent.', theme:'light', accent:'#087bff', wallpaper:'dayo-blue', tokens:{ primary:'#087bff', secondary:'#38bdf8', accent:'#7c3aed', background:'#eef4ff', surface:'#ffffff', window:'#ffffff', border:'#101828', text:'#101828', muted:'#667085', success:'#16a34a', warning:'#b45309', error:'#dc2626' } },
+  { id:'cyber-neon', name:'Cyber Neon', desc:'Near-black canvas, cyan glow, violet highlights.', theme:'dark', accent:'#087bff', wallpaper:'aurora', tokens:{ primary:'#087bff', secondary:'#35d8ff', accent:'#a34bff', background:'#020617', surface:'#020617', window:'#030712', border:'#35d8ff', text:'#eefcff', muted:'#9be8ff', success:'#22c55e', warning:'#f59e0b', error:'#ff4d6d' } },
+  { id:'crystal', name:'Crystal Blue', desc:'Frosted translucent whites and icy blues.', theme:'light', accent:'#0891b2', wallpaper:'bloom', tokens:{ primary:'#0891b2', secondary:'#35d8ff', accent:'#a34bff', background:'#dbeafe', surface:'#ffffff', window:'#ffffff', border:'#bcd7f5', text:'#172554', muted:'#536a8a', success:'#16a34a', warning:'#b45309', error:'#dc2626' } },
+  { id:'violet-dreams', name:'Violet Dreams', desc:'Rich violet plum with magenta-pink energy.', theme:'dark', accent:'#a34bff', wallpaper:'grape', tokens:{ primary:'#a34bff', secondary:'#ff71ce', accent:'#35d8ff', background:'#1d1035', surface:'#241243', window:'#2a1450', border:'#d8b4fe', text:'#fff5ff', muted:'#d8b4fe', success:'#4ade80', warning:'#fbbf24', error:'#f87171' } },
+  { id:'minimal-pro', name:'Minimal Pro', desc:'Quiet neutrals and restrained contrast for focus.', theme:'light', accent:'#334155', wallpaper:'mono', tokens:{ primary:'#334155', secondary:'#64748b', accent:'#0f172a', background:'#f8fafc', surface:'#ffffff', window:'#f9fafb', border:'#111827', text:'#111827', muted:'#6b7280', success:'#16a34a', warning:'#b45309', error:'#dc2626' } },
+  { id:'aurora', name:'Aurora', desc:'Northern-light teals and cyans over deep navy.', theme:'dark', accent:'#35d8ff', wallpaper:'aurora', tokens:{ primary:'#35d8ff', secondary:'#5eead4', accent:'#a34bff', background:'#05091b', surface:'#081426', window:'#0b1e3a', border:'#35d8ff', text:'#f0fdff', muted:'#a5f3fc', success:'#34d399', warning:'#fbbf24', error:'#fb7185' } },
+  { id:'retro-wave', name:'Retro Wave', desc:'Synthwave magenta and violet on dark plum.', theme:'dark', accent:'#a34bff', wallpaper:'grape', tokens:{ primary:'#ff71ce', secondary:'#a34bff', accent:'#35d8ff', background:'#12061f', surface:'#1d1035', window:'#1d1035', border:'#ff71ce', text:'#fff5ff', muted:'#e9b8ff', success:'#4ade80', warning:'#f59e0b', error:'#f87171' } },
+  { id:'deep-space', name:'Deep Space', desc:'Calm indigo depths with soft starlight accents.', theme:'dark', accent:'#6366f1', wallpaper:'midnight', tokens:{ primary:'#6366f1', secondary:'#22d3ee', accent:'#818cf8', background:'#020617', surface:'#0f172a', window:'#0b1120', border:'#94a3b8', text:'#e2e8f0', muted:'#94a3b8', success:'#22c55e', warning:'#f59e0b', error:'#ef4444' } },
+  { id:'ocean-breeze', name:'Ocean Breeze', desc:'Sea-glass teals and sky blues, cool and airy.', theme:'dark', accent:'#0ea5e9', wallpaper:'ocean', tokens:{ primary:'#0ea5e9', secondary:'#2dd4bf', accent:'#38bdf8', background:'#082f49', surface:'#0c3a5b', window:'#06283d', border:'#2dd4bf', text:'#ecfeff', muted:'#a5f3fc', success:'#34d399', warning:'#fbbf24', error:'#fb7185' } },
 ];
 const PRESET_IDS = PRESETS.map(p => p.id);
 function applySettings() {
   const root = document.documentElement;
-  if (!PRESET_IDS.includes(settings.preset)) settings.preset = settings.theme === 'dark' ? 'midnight-glass' : 'pure-light';
+  if (!PRESET_IDS.includes(settings.preset) && settings.preset !== 'custom') settings.preset = settings.theme === 'dark' ? 'midnight-glass' : 'pure-light';
+  if (!/^#[0-9a-f]{6}$/i.test(settings.accent || '')) settings.accent = '#087bff';
   root.dataset.theme = settings.theme;
   root.dataset.preset = settings.preset;
   document.body.dataset.taskbarPos = settings.taskbarPos;
@@ -1394,7 +1457,7 @@ function addRecent(name, appId, opts) {
 
 // ---------- App registry ----------
 const APPS = {};
-const PINNED = ['files','write','tables','slides','notes','browser','music','photos','paint','terminal','calculator','calendar','mail','store','clock','settings'];
+const PINNED = ['files','write','tables','slides','notes','browser','music','photos','paint','terminal','calculator','calendar','mail','store','clock','settings','themestudio'];
 function registerApp(id, def) { APPS[id] = Object.assign({ id, name:id, width:760, height:520, single:false }, def); }
 function openApp(appId, opts) { return WM.open(appId, opts || {}); }
 
@@ -1704,7 +1767,7 @@ const APP_INFO = {
   browser:{ d:'Dayo internal web pages', c:'Web' }, store:{ d:'Featured Dayo apps', c:'Web' },
   appcenter:{ d:'Web apps and packages', c:'Web' }, calculator:{ d:'Calculator', c:'Utilities' },
   clock:{ d:'Clock, timer and stopwatch', c:'Utilities' }, terminal:{ d:'Simulated Dayo shell', c:'System' },
-  settings:{ d:'Personalization and system settings', c:'System' }, security:{ d:'Account, sessions and permissions', c:'System' },
+  settings:{ d:'Personalization and system settings', c:'System' }, themestudio:{ d:'Themes, wallpapers, fonts and desktop styling', c:'System' }, security:{ d:'Account, sessions and permissions', c:'System' },
   runtime:{ d:'Package runtimes', c:'System' }, monitor:{ d:'Performance and app health', c:'System' },
   diagnostics:{ d:'System checks and error log', c:'System' },
 };
@@ -3143,7 +3206,8 @@ registerApp('settings', {
     function renderPersonalization() {
       const activePreset = PRESET_IDS.includes(settings.preset) ? settings.preset : (settings.theme === 'dark' ? 'midnight-glass' : 'pure-light');
       pageEl.innerHTML = `
-        <h2>Personalization</h2><div class="sp-sub">Make Dayo OS yours.</div>
+        <h2>Personalization</h2><div class="sp-sub">Make Dayo OS yours. For themes, wallpapers, fonts, icons and every visual detail in one place, open the dedicated app:</div>
+        <div style="margin:2px 0 14px;"><button class="btn-primary" data-a="open-studio">Open Theme Studio</button></div>
         <div class="set-group"><h3>Theme</h3>
           <div class="seg" data-s="theme">
             <button data-v="light" class="${settings.theme === 'light' ? 'active' : ''}">Light</button>
@@ -3200,9 +3264,11 @@ registerApp('settings', {
           </div></div>`;
       pageEl.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => {
         settings[seg.dataset.s] = b.dataset.v;
-        if (seg.dataset.s === 'theme') settings.preset = b.dataset.v === 'dark' ? 'midnight-glass' : 'pure-light';
+        if (seg.dataset.s === 'theme') { settings.preset = b.dataset.v === 'dark' ? 'midnight-glass' : 'pure-light'; settings.appearance = b.dataset.v; }
         applySettings(); render();
       }));
+      const studioBtn = pageEl.querySelector('[data-a="open-studio"]');
+      if (studioBtn) studioBtn.onclick = () => openApp('themestudio');
       pageEl.querySelectorAll('.preset-card').forEach(card => card.onclick = () => {
         const preset = PRESETS.find(p => p.id === card.dataset.preset);
         if (!preset) return;
@@ -3210,9 +3276,14 @@ registerApp('settings', {
         settings.theme = preset.theme;
         settings.accent = preset.accent;
         settings.wallpaper = preset.wallpaper;
+        settings.appearance = 'theme';
         applySettings(); render();
       });
-      pageEl.querySelectorAll('.swatch').forEach(s => s.onclick = () => { settings.accent = s.dataset.a; applySettings(); render(); });
+      pageEl.querySelectorAll('.swatch').forEach(s => s.onclick = () => {
+        if (settings.preset === 'custom' && typeof setThemeToken === 'function') setThemeToken('primary', s.dataset.a);
+        else { settings.accent = s.dataset.a; applySettings(); }
+        render();
+      });
       pageEl.querySelectorAll('.wp-card').forEach(c => c.onclick = () => { settings.wallpaper = c.dataset.w; applySettings(); render(); });
     }
     function renderShortcuts() {
@@ -3293,7 +3364,7 @@ registerApp('settings', {
           <button class="btn-ghost" data-a="reset" style="color:#e81123;">Reset Dayo OS (clear all data)</button></div>`;
       pageEl.querySelectorAll('.seg button').forEach(b => b.onclick = () => { settings.wifi = b.dataset.v === 'true'; applySettings(); renderTray(); render(); });
       pageEl.querySelector('[data-a="reset"]').onclick = () => {
-        ['dayo_fs','dayo_settings','dayo_notes','dayo_recent','dayo_iconpos','dayo_iconimg','dayo_welcomed','dayo_calendar','dayo_mail','dayo_mail_sent','dayo_pinned','dayo_shortcuts','dayo_installed','dayo_runtimes','dayo_desks','dayo_labels','dayo_lp_folders','dayo_notifications','dayo_wallpaper','dayo_after_restore','dayo_hidden'].forEach(k => store.del(k));
+        ['dayo_fs','dayo_settings','dayo_notes','dayo_recent','dayo_iconpos','dayo_iconimg','dayo_welcomed','dayo_calendar','dayo_mail','dayo_mail_sent','dayo_pinned','dayo_shortcuts','dayo_installed','dayo_runtimes','dayo_desks','dayo_labels','dayo_lp_folders','dayo_notifications','dayo_wallpaper','dayo_after_restore','dayo_hidden','dayo_wingeom','dayo_searches','dayo_appicons'].forEach(k => store.del(k));
         location.reload();
       };
     }
@@ -4552,10 +4623,533 @@ document.head.appendChild(designStyle);
 // More wallpapers (appear in Settings → Wallpaper)
 WALLPAPERS.push({ id:'aurora', name:'Aurora' }, { id:'dune', name:'Dune' }, { id:'graphite', name:'Graphite' });
 
+/* ================= Phase 4: Personalization engine =================
+   One centralized source of truth: settings + the token helpers below.
+   applyPersonalization() runs at the end of every applySettings() call
+   (see the nav wrapper) and pushes values into CSS variables / body
+   classes / inline shell styles, so every compatible surface updates
+   live without a reload. Imported themes are data only: token keys are
+   allow-listed and every value must be a hex color. */
+for (let i = WALLPAPERS.length - 1; i >= 0; i--) {
+  if (WALLPAPERS.findIndex(w => w.id === WALLPAPERS[i].id) < i) WALLPAPERS.splice(i, 1);
+}
+WALLPAPERS.push(
+  { id:'solid-midnight', name:'Midnight Solid' }, { id:'solid-white', name:'White Solid' },
+  { id:'solid-black', name:'Black Solid' }, { id:'gradient-dayo', name:'Dayo Gradient' },
+  { id:'gradient-dawn', name:'Dawn Gradient' },
+);
+
+const persStyle = document.createElement('style');
+persStyle.textContent = `
+.wallpaper-solid-midnight { background:#05091b; }
+.wallpaper-solid-white { background:#f8fafc; }
+.wallpaper-solid-black { background:#000; }
+.wallpaper-gradient-dayo { background:linear-gradient(135deg,#05091b 0%,#087bff 55%,#35d8ff 85%,#a34bff 115%); }
+.wallpaper-gradient-dawn { background:linear-gradient(180deg,#fef3c7 0%,#fda4af 45%,#a78bfa 100%); }
+.wallpaper-custom { background:radial-gradient(900px 600px at 18% 8%, rgba(56,189,248,.35), transparent 60%), linear-gradient(135deg,#05091b 0%, #087bff 60%, #35d8ff 100%); }
+.window { background:color-mix(in srgb, var(--window-bg) var(--win-opacity,100%), transparent); }
+.window, .panel, #taskbar, #dock, #start-menu, #quick-settings, #notif-panel { border-color:color-mix(in srgb, var(--border) var(--border-intensity,100%), transparent); }
+body.corners-square .window { border-radius:5px; }
+body.corners-square .panel { border-radius:6px; }
+body.shadow-none .window { box-shadow:none; }
+body.shadow-soft .window { box-shadow:var(--shadow-sm); }
+body.glass-off .panel, body.glass-off #taskbar, body.glass-off #dock, body.glass-off #menubar { backdrop-filter:none; -webkit-backdrop-filter:none; }
+body.density-compact { --space-4:12px; --space-5:15px; --space-6:18px; }
+body.density-compact .titlebar { height:37px; }
+body.anim-subtle *, body.anim-subtle *::before, body.anim-subtle *::after { transition-duration:.06s !important; animation-duration:.06s !important; }
+body.anim-off *, body.anim-off *::before, body.anim-off *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
+body[data-cursor="pointer"] { cursor:pointer; }
+body[data-cursor="crosshair"] { cursor:crosshair; }
+body[data-cursor="text"] { cursor:text; }
+body[data-cursor="move"] { cursor:move; }
+body[data-cursor="grab"] { cursor:grab; }
+body.px-hover .btn-ghost:hover, body.px-hover .btn-primary:hover { transform:translateY(-1px); }
+body.px-click .btn-ghost:active, body.px-click .btn-primary:active { transform:scale(.96); }
+body.px-no-btnanim .tbtn, body.px-no-btnanim .btn-ghost, body.px-no-btnanim .btn-primary { transition:none; }
+body.px-focus-strong :focus-visible { outline-width:3px; outline-offset:2px; }
+body.icon-rounded .dicon-ic svg, body.icon-rounded .tb-app > svg, body.icon-rounded .dock-item > svg { border-radius:26%; overflow:hidden; }
+body.icon-minimal .dicon-ic, body.icon-minimal .tb-app, body.icon-minimal .dock-item { filter:saturate(.55) contrast(.96); opacity:.94; }
+body.icon-mono .dicon-ic, body.icon-mono .tb-app, body.icon-mono .dock-item { filter:grayscale(1) contrast(1.08); }
+.app-custom-icon { width:100%; height:100%; object-fit:cover; border-radius:22%; display:block; }
+.tb-app .app-custom-icon { width:calc(24px * var(--taskbar-icon-scale,1)); height:calc(24px * var(--taskbar-icon-scale,1)); }
+.dock-item .app-custom-icon { width:calc(46px * var(--dock-icon-scale,1)); height:calc(46px * var(--dock-icon-scale,1)); }
+.win-icon .app-custom-icon { width:20px; height:20px; border-radius:5px; }
+body.dicon-size-small .dicon { width:76px; }
+body.dicon-size-small .dicon-ic { width:36px; height:36px; }
+body.dicon-size-large .dicon { width:104px; }
+body.dicon-size-large .dicon-ic { width:56px; height:56px; }
+.tb-app > svg { width:calc(24px * var(--taskbar-icon-scale,1)); height:calc(24px * var(--taskbar-icon-scale,1)); }
+.dock-item > svg { width:calc(46px * var(--dock-icon-scale,1)); height:calc(46px * var(--dock-icon-scale,1)); }
+body.tb-no-clock #clock-btn { display:none; }
+body.tb-no-date #tray-date { display:none; }
+body.tb-no-tray #tray-icons { display:none; }
+body.tb-start-label #start-btn { width:auto; padding:0 10px; gap:6px; }
+body.tb-start-accent #start-btn { background:var(--accent); border-radius:10px; }
+body.tb-no-indicators .tb-dot { display:none; }
+body.dock-no-indicators .dock-dot { display:none !important; }
+body.dock-running-only .dock-item.active .dock-dot { background:var(--text-dim); }
+body.dock-no-hover-anim .dock-item { transition:none; }
+body.dock-no-hover-anim .dock-item:hover { transform:none; }
+[data-taskbar-pos="top"] #taskbar { top:0; bottom:auto; border-top:none; border-bottom:1px solid var(--border); }
+[data-taskbar-pos="top"] #windows { top:var(--tb-h); }
+#lock-screen::after { content:''; position:absolute; inset:0; background:#000; opacity:var(--lock-dim,.25); pointer-events:none; }
+.lock-clock, .lock-hint { z-index:1; }
+body.lock-compact #lock-time { font-size:52px; }
+body.lock-compact .lock-clock { top:12%; }
+body.lock-date-hidden #lock-date { display:none; }
+body.lock-accent .lock-hint { color:var(--accent-2); }
+body.lock-accent #lock-time { text-shadow:0 4px 28px var(--accent); }
+.chip.ok { color:var(--success); }
+.chip.warn { color:var(--warning); }
+.win-title { font-family:var(--font-title); }
+.settings-page h2, .set-group > h3, .mc-title { font-family:var(--font-head); }
+`;
+document.head.appendChild(persStyle);
+
+function normHex(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(s)) return '#' + s.slice(1).split('').map(c => c + c).join('').toLowerCase();
+  return null;
+}
+const THEME_TOKEN_KEYS = ['primary','secondary','accent','background','surface','window','border','text','muted','success','warning','error'];
+const THEME_TOKEN_LABELS = { primary:'Primary color', secondary:'Secondary color', accent:'Accent color', background:'Background color', surface:'Surface color', window:'Window color', border:'Border color', text:'Text color', muted:'Muted text color', success:'Success color', warning:'Warning color', error:'Error color' };
+const FONT_STACKS = {
+  system:     { label:'Dayo Sans (system)', css:'"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif' },
+  rounded:    { label:'Rounded', css:'ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif' },
+  serif:      { label:'Serif', css:'Georgia, "Times New Roman", serif' },
+  mono:       { label:'Monospace', css:'ui-monospace, "SF Mono", Menlo, Consolas, monospace' },
+  accessible: { label:'Accessible', css:'Verdana, Tahoma, Arial, sans-serif' },
+  classic:    { label:'Classic', css:'"Helvetica Neue", Helvetica, Arial, sans-serif' },
+};
+function numClamp(v, def, min, max) { const n = parseFloat(v); return isFinite(n) ? clamp(n, min, max) : def; }
+function sanitizePersonalization() {
+  const d = {
+    appearance:'theme', corners:'rounded', shadowStyle:'default', glass:'on', winOpacity:100, blur:22,
+    borderIntensity:100, density:'comfortable', animIntensity:80,
+    iconStyle:'colorful', desktopIconSize:'standard', desktopIconGap:'standard',
+    dockBlur:28, dockOpacity:100, dockRadius:'pill', dockIconScale:100, dockIndicators:'all', dockHoverAnim:'on',
+    taskbarMaterial:'glass', taskbarOpacity:100, taskbarBlur:22, taskbarHeight:0, taskbarIconScale:100,
+    showClock:'on', showDate:'on', showTray:'on', startStyle:'logo', taskbarIndicators:'on',
+    fontUI:'system', fontTitle:'system', fontHead:'system', fontSize:14, fontWeight:400, lineHeight:1.45, letterSpacing:0,
+    lockWallpaper:'match', lockClockStyle:'large', lockDate:'show', lockBlur:0, lockDim:25, lockAccent:'off',
+    cursorStyle:'default', hoverLift:'off', clickFeedback:'on', focusStrong:'off', buttonAnim:'on',
+    wallpaperFit:'fill', wallpaperSlideshow:'off', wallpaperRandom:'off',
+  };
+  for (const k in d) if (settings[k] === undefined) settings[k] = d[k];
+  const seg = (k, vals, def) => { if (!vals.includes(settings[k])) settings[k] = def; };
+  seg('appearance', ['theme','light','dark','system'], 'theme');
+  seg('corners', ['rounded','square'], 'rounded');
+  seg('shadowStyle', ['default','soft','none'], 'default');
+  seg('glass', ['on','off'], 'on');
+  seg('density', ['comfortable','compact'], 'comfortable');
+  seg('iconStyle', ['colorful','rounded','minimal','mono'], 'colorful');
+  seg('desktopIconSize', ['small','standard','large'], 'standard');
+  seg('desktopIconGap', ['compact','standard','airy'], 'standard');
+  seg('dockRadius', ['small','pill','large'], 'pill');
+  seg('dockIndicators', ['all','running','off'], 'all');
+  seg('dockHoverAnim', ['on','off'], 'on');
+  seg('taskbarMaterial', ['glass','solid','minimal'], 'glass');
+  seg('showClock', ['on','off'], 'on'); seg('showDate', ['on','off'], 'on'); seg('showTray', ['on','off'], 'on');
+  seg('startStyle', ['logo','label','accent'], 'logo');
+  seg('taskbarIndicators', ['on','off'], 'on');
+  seg('fontUI', Object.keys(FONT_STACKS), 'system'); seg('fontTitle', Object.keys(FONT_STACKS), 'system'); seg('fontHead', Object.keys(FONT_STACKS), 'system');
+  seg('lockWallpaper', ['match','midnight','dayo-blue','ocean','solid-midnight'], 'match');
+  seg('lockClockStyle', ['large','compact'], 'large');
+  seg('lockDate', ['show','hide'], 'show');
+  seg('lockAccent', ['on','off'], 'off');
+  seg('cursorStyle', ['default','pointer','crosshair','text','move','grab'], 'default');
+  seg('hoverLift', ['on','off'], 'off'); seg('clickFeedback', ['on','off'], 'on');
+  seg('focusStrong', ['on','off'], 'off'); seg('buttonAnim', ['on','off'], 'on');
+  seg('wallpaperFit', ['fill','fit','stretch','center','tile'], 'fill');
+  seg('wallpaperSlideshow', ['off','30s','2m','10m'], 'off');
+  seg('wallpaperRandom', ['on','off'], 'off');
+  settings.winOpacity = numClamp(settings.winOpacity, 100, 60, 100);
+  settings.blur = numClamp(settings.blur, 22, 0, 36);
+  settings.borderIntensity = numClamp(settings.borderIntensity, 100, 20, 100);
+  settings.animIntensity = numClamp(settings.animIntensity, 80, 0, 100);
+  settings.dockBlur = numClamp(settings.dockBlur, 28, 0, 36);
+  settings.dockOpacity = numClamp(settings.dockOpacity, 100, 30, 100);
+  settings.dockIconScale = numClamp(settings.dockIconScale, 100, 80, 125);
+  settings.taskbarOpacity = numClamp(settings.taskbarOpacity, 100, 30, 100);
+  settings.taskbarBlur = numClamp(settings.taskbarBlur, 22, 0, 36);
+  settings.taskbarHeight = numClamp(settings.taskbarHeight, 0, 0, 76);
+  settings.taskbarIconScale = numClamp(settings.taskbarIconScale, 100, 80, 130);
+  settings.fontSize = numClamp(settings.fontSize, 14, 12, 17);
+  settings.fontWeight = [400,500,600,700].includes(+settings.fontWeight) ? +settings.fontWeight : 400;
+  settings.lineHeight = numClamp(settings.lineHeight, 1.45, 1.15, 1.8);
+  settings.letterSpacing = Math.round(numClamp(settings.letterSpacing, 0, -0.02, 0.08) * 100) / 100;
+  settings.lockBlur = numClamp(settings.lockBlur, 0, 0, 16);
+  settings.lockDim = numClamp(settings.lockDim, 25, 0, 70);
+  for (const k of ['favThemes','recentThemes','favWallpapers','recentWallpapers']) {
+    if (!Array.isArray(settings[k])) settings[k] = [];
+    settings[k] = settings[k].filter(x => typeof x === 'string').slice(0, 24);
+  }
+  if (!Array.isArray(settings.customThemes)) settings.customThemes = [];
+  settings.customThemes = settings.customThemes.filter(t => t && typeof t.id === 'string' && t.tokens && typeof t.tokens === 'object').slice(0, 24);
+  if (settings.preset === 'custom') {
+    const ct = settings.customThemes.find(t => t.id === settings.customThemeId);
+    if (!ct) settings.preset = settings.theme === 'dark' ? 'midnight-glass' : 'pure-light';
+    else settings.themeTokens = ct.tokens;
+  }
+}
+function builtinTheme(id) { return PRESETS.find(p => p.id === id) || null; }
+function customThemeList() { if (!Array.isArray(settings.customThemes)) settings.customThemes = []; return settings.customThemes; }
+function themeMode(t) { return (t && (t.mode || t.theme)) || 'dark'; }
+function themeTokensOf(t) { return t && t.tokens ? { ...t.tokens } : {}; }
+function getThemeById(id) { return builtinTheme(id) || customThemeList().find(t => t.id === id) || null; }
+function currentTheme() {
+  if (settings.preset === 'custom') return customThemeList().find(t => t.id === settings.customThemeId) || builtinTheme('midnight-glass');
+  return builtinTheme(settings.preset) || builtinTheme('pure-light');
+}
+function themeBaseTokens(ct) {
+  const b = builtinTheme(ct && ct.baseId) || builtinTheme(themeMode(ct) === 'dark' ? 'midnight-glass' : 'pure-light');
+  return { ...b.tokens };
+}
+function rememberTheme(id) {
+  settings.recentThemes = [id, ...(settings.recentThemes || []).filter(x => x !== id)].slice(0, 6);
+}
+function applyThemeById(id, silent) {
+  const t = getThemeById(id); if (!t) return false;
+  if (PRESET_IDS.includes(id)) {
+    settings.preset = id; settings.theme = t.theme; settings.accent = t.tokens.primary;
+    settings.wallpaper = t.wallpaper; settings.appearance = 'theme';
+    delete settings.customThemeId; delete settings.themeTokens;
+  } else {
+    settings.preset = 'custom'; settings.customThemeId = id;
+    settings.theme = themeMode(t); settings.themeTokens = { ...t.tokens };
+    settings.accent = t.tokens.primary; settings.appearance = 'theme';
+    if (t.wallpaper) settings.wallpaper = t.wallpaper;
+  }
+  rememberTheme(id);
+  applySettings();
+  if (!silent) notify('Theme Studio', `Applied "${t.name}".`, 'themestudio');
+  return true;
+}
+function ensureEditableTheme() {
+  if (settings.preset === 'custom') {
+    const ct = customThemeList().find(t => t.id === settings.customThemeId);
+    if (ct) return ct;
+  }
+  const base = currentTheme();
+  const ct = { id:'custom-' + uid(), name: base.name + ' (custom)', mode: themeMode(base), wallpaper: base.wallpaper, tokens: { ...themeTokensOf(base) }, baseId: PRESET_IDS.includes(base.id) ? base.id : (base.baseId || null), builtin:false };
+  customThemeList().push(ct);
+  if (customThemeList().length > 24) customThemeList().shift();
+  settings.preset = 'custom'; settings.customThemeId = ct.id;
+  settings.themeTokens = { ...ct.tokens }; settings.theme = ct.mode;
+  return ct;
+}
+function setThemeToken(key, value) {
+  const hex = normHex(value);
+  if (!hex || !THEME_TOKEN_KEYS.includes(key)) return false;
+  const ct = ensureEditableTheme();
+  ct.tokens[key] = hex; settings.themeTokens = { ...ct.tokens };
+  if (key === 'primary') settings.accent = hex;
+  applySettings();
+  return true;
+}
+function duplicateTheme(id) {
+  const t = getThemeById(id); if (!t) return null;
+  const ct = { id:'custom-' + uid(), name: uniqueThemeName(t.name + ' copy'), mode: themeMode(t), wallpaper: t.wallpaper, tokens: themeTokensOf(t), baseId: PRESET_IDS.includes(id) ? id : (t.baseId || null), builtin:false };
+  customThemeList().push(ct);
+  applySettings();
+  return ct;
+}
+function uniqueThemeName(name) {
+  const names = new Set([...PRESETS.map(p => p.name), ...customThemeList().map(t => t.name)]);
+  let out = name, i = 2;
+  while (names.has(out)) out = name + ' ' + (i++);
+  return out.slice(0, 40);
+}
+function renameTheme(id, name) {
+  const ct = customThemeList().find(t => t.id === id); if (!ct) return false;
+  ct.name = String(name || '').trim().slice(0, 40) || ct.name;
+  applySettings();
+  return true;
+}
+function deleteCustomTheme(id) {
+  const i = customThemeList().findIndex(t => t.id === id); if (i < 0) return false;
+  const was = settings.preset === 'custom' && settings.customThemeId === id;
+  customThemeList().splice(i, 1);
+  settings.favThemes = (settings.favThemes || []).filter(x => x !== id);
+  settings.recentThemes = (settings.recentThemes || []).filter(x => x !== id);
+  if (was) applyThemeById('midnight-glass', true); else applySettings();
+  return true;
+}
+function validateThemeImport(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('Theme file must be a JSON object.');
+  if (obj.format !== 'dayo-theme') throw new Error('Not a Dayo theme file (format must be "dayo-theme").');
+  if (obj.version !== 1) throw new Error('Unsupported theme version.');
+  if (typeof obj.name !== 'string' || !obj.name.trim() || obj.name.length > 40) throw new Error('Theme name must be 1-40 characters.');
+  if (obj.mode !== undefined && obj.mode !== 'light' && obj.mode !== 'dark') throw new Error('mode must be "light" or "dark".');
+  const mode = obj.mode === 'light' ? 'light' : 'dark';
+  const base = builtinTheme(mode === 'dark' ? 'midnight-glass' : 'pure-light');
+  const tokens = {};
+  const src = obj.tokens || {};
+  if (typeof src !== 'object' || Array.isArray(src)) throw new Error('tokens must be an object.');
+  for (const k of Object.keys(src)) {
+    if (!THEME_TOKEN_KEYS.includes(k)) throw new Error('Unsupported token: ' + k);
+    const v = normHex(src[k]);
+    if (!v) throw new Error('Invalid color for ' + k + ': only #rgb/#rrggbb hex is allowed.');
+    tokens[k] = v;
+  }
+  if (obj.wallpaper !== undefined && !WALLPAPERS.some(w => w.id === obj.wallpaper)) throw new Error('Unknown wallpaper id.');
+  return { id:'custom-' + uid(), name: obj.name.trim(), mode, wallpaper: obj.wallpaper || base.wallpaper, tokens:{ ...base.tokens, ...tokens }, baseId: base.id, builtin:false };
+}
+function importThemeObject(obj) {
+  const t = validateThemeImport(obj);
+  t.name = uniqueThemeName(t.name);
+  customThemeList().push(t);
+  applyThemeById(t.id, true);
+  return t;
+}
+async function importThemeFile(file) {
+  if (!file) throw new Error('No file chosen.');
+  if (file.size > 256 * 1024) throw new Error('Theme file is too large (max 256 KB).');
+  let obj;
+  try { obj = JSON.parse(await file.text()); } catch (e) { throw new Error('That file is not valid JSON.'); }
+  return importThemeObject(obj);
+}
+function exportThemeById(id) {
+  const t = getThemeById(id); if (!t) return;
+  const payload = { format:'dayo-theme', version:1, name:t.name, mode:themeMode(t), wallpaper:t.wallpaper, tokens:themeTokensOf(t) };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.dayo-theme.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const PERS_KEYS = ['appearance','corners','shadowStyle','glass','winOpacity','blur','borderIntensity','density','animIntensity','iconStyle','desktopIconSize','desktopIconGap','dockBlur','dockOpacity','dockRadius','dockIconScale','dockIndicators','dockHoverAnim','taskbarMaterial','taskbarOpacity','taskbarBlur','taskbarHeight','taskbarIconScale','showClock','showDate','showTray','startStyle','taskbarIndicators','fontUI','fontTitle','fontHead','fontSize','fontWeight','lineHeight','letterSpacing','lockWallpaper','lockClockStyle','lockDate','lockBlur','lockDim','lockAccent','cursorStyle','hoverLift','clickFeedback','focusStrong','buttonAnim','wallpaperFit','wallpaperSlideshow','wallpaperRandom'];
+function resetPersonalization() {
+  for (const k of PERS_KEYS) delete settings[k];
+  delete settings.customThemeId; delete settings.themeTokens;
+  settings.preset = 'midnight-glass'; settings.theme = 'dark';
+  settings.accent = '#087bff'; settings.wallpaper = 'aurora'; settings.appearance = 'theme';
+  const bm = builtinTheme('midnight-glass');
+  if (bm) settings.accent = bm.tokens.primary;
+  sanitizePersonalization();
+  applySettings();
+}
+/* ---- Custom wallpaper library (IndexedDB on this device, like custom_wp) ---- */
+let customWallpapers = [];
+function saveCustomWallpapers() { try { IDB.set('custom_wps', customWallpapers).catch(() => {}); } catch (e) { /* storage unavailable */ } }
+IDB.get('custom_wps').then(v => {
+  if (Array.isArray(v)) customWallpapers = v.filter(w => w && typeof w.url === 'string' && w.url.startsWith('data:image/')).slice(0, 12);
+  if (!customWallpapers.length && typeof customWP === 'string' && customWP) {
+    customWallpapers = [{ id:'custom-main', name:'My wallpaper', url:customWP }];
+    saveCustomWallpapers();
+  }
+}).catch(() => {});
+function wallpaperEntries() {
+  const seen = new Set(); const out = [];
+  for (const w of WALLPAPERS) { if (seen.has(w.id)) continue; seen.add(w.id); out.push({ id:w.id, name:w.name, kind:'builtin' }); }
+  for (const w of customWallpapers) out.push({ id:'lib:' + w.id, name:w.name, kind:'custom', url:w.url, libId:w.id });
+  return out;
+}
+function rememberWallpaper(id) {
+  settings.recentWallpapers = [id, ...(settings.recentWallpapers || []).filter(x => x !== id)].slice(0, 8);
+}
+function setActiveWallpaper(entryId) {
+  if (entryId.startsWith('lib:')) {
+    const item = customWallpapers.find(w => w.id === entryId.slice(4));
+    if (!item) return false;
+    customWP = item.url; settings.customWallpaperId = item.id; settings.wallpaper = 'custom';
+  } else {
+    if (!WALLPAPERS.some(w => w.id === entryId)) return false;
+    settings.wallpaper = entryId; delete settings.customWallpaperId;
+  }
+  rememberWallpaper(entryId);
+  applySettings();
+  return true;
+}
+function addCustomWallpaper(url, name) {
+  const item = { id:'wp-' + uid(), name: (name || 'My wallpaper').slice(0, 40), url };
+  customWallpapers.unshift(item);
+  customWallpapers = customWallpapers.slice(0, 12);
+  saveCustomWallpapers();
+  return item;
+}
+function removeCustomWallpaper(id) {
+  const i = customWallpapers.findIndex(w => w.id === id); if (i < 0) return false;
+  const was = settings.wallpaper === 'custom' && settings.customWallpaperId === id;
+  customWallpapers.splice(i, 1);
+  saveCustomWallpapers();
+  settings.favWallpapers = (settings.favWallpapers || []).filter(x => x !== 'lib:' + id);
+  settings.recentWallpapers = (settings.recentWallpapers || []).filter(x => x !== 'lib:' + id);
+  if (was) {
+    if (customWallpapers.length) { customWP = customWallpapers[0].url; settings.customWallpaperId = customWallpapers[0].id; rememberWallpaper('lib:' + customWallpapers[0].id); }
+    else { customWP = null; settings.wallpaper = 'aurora'; delete settings.customWallpaperId; }
+  }
+  applySettings();
+  return true;
+}
+let wpSlideTimer = 0;
+function restartWallpaperSlideshow() {
+  const mode = settings.wallpaperSlideshow || 'off';
+  clearInterval(wpSlideTimer); wpSlideTimer = 0;
+  if (mode === 'off') return;
+  const ms = mode === '30s' ? 30000 : mode === '2m' ? 120000 : 600000;
+  wpSlideTimer = setInterval(() => {
+    const pool = wallpaperEntries();
+    if (pool.length < 2) return;
+    const cur = settings.wallpaper === 'custom' ? 'lib:' + settings.customWallpaperId : settings.wallpaper;
+    let pick;
+    if (settings.wallpaperRandom === 'on') {
+      do { pick = pool[Math.floor(Math.random() * pool.length)]; } while (pick.id === cur);
+    } else {
+      const i = pool.findIndex(p => p.id === cur);
+      pick = pool[((i < 0 ? 0 : i) + 1) % pool.length];
+    }
+    setActiveWallpaper(pick.id);
+  }, ms);
+}
+const THEME_INLINE_VARS = ['--accent','--accent-2','--accent-3','--accent-soft','--text','--text-dim','--text-faint','--window-bg','--window-bg-translucent','--panel-bg','--taskbar-bg','--sidebar-bg','--input-bg','--hover','--active','--focus-ring','--app-bg','--success','--warning','--error'];
+function applyThemeTokens(root) {
+  for (const v of THEME_INLINE_VARS) root.style.removeProperty(v);
+  const tok = themeTokensOf(currentTheme());
+  if (tok.success) root.style.setProperty('--success', tok.success);
+  if (tok.warning) root.style.setProperty('--warning', tok.warning);
+  if (tok.error) root.style.setProperty('--error', tok.error);
+  if (tok.background) root.style.setProperty('--app-bg', tok.background);
+  if (settings.preset === 'custom' && settings.themeTokens) {
+    const ct = settings.themeTokens;
+    root.style.setProperty('--accent', ct.primary);
+    root.style.setProperty('--accent-2', ct.secondary);
+    root.style.setProperty('--accent-3', ct.accent);
+    root.style.setProperty('--accent-soft', hexToRgba(ct.primary, 0.14));
+    root.style.setProperty('--focus-ring', hexToRgba(ct.primary, 0.55));
+    root.style.setProperty('--text', ct.text);
+    root.style.setProperty('--text-dim', ct.muted);
+    root.style.setProperty('--text-faint', hexToRgba(ct.muted, 0.72));
+    root.style.setProperty('--window-bg', ct.window);
+    root.style.setProperty('--window-bg-translucent', hexToRgba(ct.window, 0.82));
+    root.style.setProperty('--panel-bg', hexToRgba(ct.surface, 0.88));
+    root.style.setProperty('--taskbar-bg', hexToRgba(ct.surface, 0.8));
+    root.style.setProperty('--sidebar-bg', hexToRgba(ct.secondary, 0.07));
+    root.style.setProperty('--input-bg', hexToRgba(ct.text, 0.08));
+    root.style.setProperty('--hover', hexToRgba(ct.secondary, 0.1));
+    root.style.setProperty('--active', hexToRgba(ct.primary, 0.16));
+  }
+}
+function applyPersonalization() {
+  sanitizePersonalization();
+  const root = document.documentElement, body = document.body;
+  let eff = settings.theme === 'dark' ? 'dark' : 'light';
+  if (settings.appearance === 'light' || settings.appearance === 'dark') eff = settings.appearance;
+  else if (settings.appearance === 'system') eff = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  settings.theme = eff;
+  if (settings.appearance !== 'theme' && settings.preset !== 'custom') {
+    const p = builtinTheme(settings.preset);
+    if (p && p.theme !== eff) {
+      settings.preset = eff === 'dark' ? 'midnight-glass' : 'pure-light';
+      const np = builtinTheme(settings.preset);
+      if (np) settings.accent = np.tokens.primary;
+    }
+  }
+  root.dataset.theme = eff; root.dataset.preset = settings.preset;
+  body.dataset.preset = settings.preset;
+  applyThemeTokens(root);
+  root.style.setProperty('--font-ui', (FONT_STACKS[settings.fontUI] || FONT_STACKS.system).css);
+  root.style.setProperty('--font-title', (FONT_STACKS[settings.fontTitle] || FONT_STACKS.system).css);
+  root.style.setProperty('--font-head', (FONT_STACKS[settings.fontHead] || FONT_STACKS.system).css);
+  root.style.setProperty('--ui-font-size', settings.fontSize + 'px');
+  root.style.setProperty('--ui-weight', String(settings.fontWeight));
+  root.style.setProperty('--line-height', String(settings.lineHeight));
+  root.style.setProperty('--letter-spacing', settings.letterSpacing + 'em');
+  root.style.setProperty('--glass-blur', (settings.glass === 'off' ? 0 : settings.blur) + 'px');
+  root.style.setProperty('--win-opacity', settings.winOpacity + '%');
+  root.style.setProperty('--border-intensity', settings.borderIntensity + '%');
+  root.style.setProperty('--lock-dim', (settings.lockDim / 100).toFixed(2));
+  body.classList.toggle('corners-square', settings.corners === 'square');
+  body.classList.toggle('shadow-none', settings.shadowStyle === 'none');
+  body.classList.toggle('shadow-soft', settings.shadowStyle === 'soft');
+  body.classList.toggle('glass-off', settings.glass === 'off');
+  body.classList.toggle('density-compact', settings.density === 'compact');
+  body.classList.toggle('anim-subtle', settings.animIntensity >= 35 && settings.animIntensity < 75);
+  body.classList.toggle('anim-off', settings.animIntensity < 35);
+  body.classList.toggle('icon-rounded', settings.iconStyle === 'rounded');
+  body.classList.toggle('icon-minimal', settings.iconStyle === 'minimal');
+  body.classList.toggle('icon-mono', settings.iconStyle === 'mono');
+  body.classList.toggle('dicon-size-small', settings.desktopIconSize === 'small');
+  body.classList.toggle('dicon-size-large', settings.desktopIconSize === 'large');
+  body.classList.toggle('tb-no-clock', settings.showClock === 'off');
+  body.classList.toggle('tb-no-date', settings.showDate === 'off');
+  body.classList.toggle('tb-no-tray', settings.showTray === 'off');
+  body.classList.toggle('tb-no-indicators', settings.taskbarIndicators === 'off');
+  body.classList.toggle('dock-no-indicators', settings.dockIndicators === 'off');
+  body.classList.toggle('dock-running-only', settings.dockIndicators === 'running');
+  body.classList.toggle('dock-no-hover-anim', settings.dockHoverAnim === 'off');
+  body.classList.toggle('px-hover', settings.hoverLift === 'on');
+  body.classList.toggle('px-click', settings.clickFeedback === 'on');
+  body.classList.toggle('px-no-btnanim', settings.buttonAnim === 'off');
+  body.classList.toggle('px-focus-strong', settings.focusStrong === 'on');
+  body.dataset.cursor = settings.cursorStyle || 'default';
+  body.classList.toggle('lock-compact', settings.lockClockStyle === 'compact');
+  body.classList.toggle('lock-date-hidden', settings.lockDate === 'hide');
+  body.classList.toggle('lock-accent', settings.lockAccent === 'on');
+  const dockLook = (settings.look || 'wildos') === 'macos';
+  if (!dockLook) {
+    const h = settings.taskbarHeight > 0 ? settings.taskbarHeight : ({ small:40, medium:48, large:58 }[settings.taskbarSize] || 48);
+    root.style.setProperty('--tb-h', h + 'px');
+    root.style.setProperty('--tb-icon', Math.round(h * 0.78) + 'px');
+  }
+  root.style.setProperty('--taskbar-icon-scale', settings.taskbarIconScale / 100);
+  root.style.setProperty('--dock-icon-scale', settings.dockIconScale / 100);
+  if (dockEl) {
+    const mat = settings.dockMaterial || 'glass';
+    const op = mat === 'minimal' ? 0 : settings.dockOpacity;
+    dockEl.style.background = `color-mix(in srgb, var(--panel-bg) ${op}%, transparent)`;
+    const db = mat === 'minimal' ? 0 : settings.dockBlur;
+    const blurCss = db ? `blur(${db}px) saturate(1.5)` : 'none';
+    dockEl.style.backdropFilter = blurCss; dockEl.style.webkitBackdropFilter = blurCss;
+    dockEl.style.borderRadius = settings.dockRadius === 'small' ? '12px' : settings.dockRadius === 'large' ? '30px' : '22px';
+    dockEl.style.borderColor = mat === 'minimal' ? 'transparent' : '';
+  }
+  const tb = $('#taskbar');
+  if (tb) {
+    const tm = settings.taskbarMaterial || 'glass';
+    tb.style.background = tm === 'minimal' ? 'transparent' : `color-mix(in srgb, var(--taskbar-bg) ${tm === 'solid' ? 100 : settings.taskbarOpacity}%, transparent)`;
+    const tbl = tm === 'minimal' ? 0 : settings.taskbarBlur;
+    const tblCss = tbl ? `blur(${tbl}px) saturate(1.5)` : 'none';
+    tb.style.backdropFilter = tblCss; tb.style.webkitBackdropFilter = tblCss;
+    tb.style.borderColor = tm === 'minimal' ? 'transparent' : '';
+  }
+  const sb = $('#start-btn');
+  if (sb) {
+    const v = settings.startStyle || 'logo';
+    if (sb.dataset.pxVariant !== v) {
+      sb.dataset.pxVariant = v;
+      sb.innerHTML = logoSvg() + (v === 'label' ? '<span>Start</span>' : '');
+    }
+  }
+  body.classList.toggle('tb-start-label', settings.startStyle === 'label');
+  body.classList.toggle('tb-start-accent', settings.startStyle === 'accent');
+  const lw = $('#lock-wallpaper');
+  if (lw) {
+    if (settings.lockWallpaper && settings.lockWallpaper !== 'match' && settings.wallpaper !== 'custom') {
+      lw.className = 'lock-wallpaper wallpaper-' + settings.lockWallpaper;
+      lw.style.backgroundImage = '';
+    }
+    lw.style.filter = settings.lockBlur ? `blur(${settings.lockBlur}px)` : '';
+  }
+  restartWallpaperSlideshow();
+}
+if (window.matchMedia) {
+  try {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const onScheme = () => { if (settings.appearance === 'system') applySettings(); };
+    if (mq.addEventListener) mq.addEventListener('change', onScheme);
+    else if (mq.addListener) mq.addListener(onScheme);
+  } catch (e) { /* system scheme unavailable */ }
+}
+
 // ---------- Motion + custom wallpaper ----------
 let customWP = null;
 function motionReduced() {
   if (settings.motion === 'reduced') return true;
+  if (settings.animIntensity != null && +settings.animIntensity < 35) return true;
   if (settings.motion === 'full') return false;
   return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
@@ -4595,14 +5189,19 @@ applySettings = function () {
   document.body.classList.toggle('motion-reduced', motionReduced());
   document.body.dataset.motion = settings.motion || 'system';
   const wp = $('#wallpaper');
+  const fitMap = { fill:['cover','no-repeat','center'], fit:['contain','no-repeat','center'], stretch:['100% 100%','no-repeat','center'], center:['auto','no-repeat','center'], tile:['auto','repeat','left top'] };
+  const fit = fitMap[settings.wallpaperFit] || fitMap.fill;
+  const setImg = el => { if (!el) return; el.style.backgroundImage = `url("${customWP}")`; el.style.backgroundSize = fit[0]; el.style.backgroundRepeat = fit[1]; el.style.backgroundPosition = fit[2]; };
+  const clearImg = el => { if (!el) return; el.style.backgroundImage = ''; el.style.backgroundSize = ''; el.style.backgroundRepeat = ''; el.style.backgroundPosition = ''; };
   if (settings.wallpaper === 'custom' && customWP) {
     wp.className = '';
-    wp.style.backgroundImage = `url("${customWP}")`;
-    wp.style.backgroundSize = 'cover';
-    wp.style.backgroundPosition = 'center';
+    setImg(wp);
+    const lwp = $('#login-wallpaper'); if (lwp) { lwp.className = 'login-wallpaper'; setImg(lwp); }
+    const lkw = $('#lock-wallpaper'); if (lkw) { lkw.className = 'lock-wallpaper'; setImg(lkw); }
   } else {
-    wp.style.backgroundImage = '';
+    clearImg(wp); clearImg($('#login-wallpaper')); clearImg($('#lock-wallpaper'));
   }
+  applyPersonalization();
   renderMenubar();
   renderDock();
 };
@@ -7811,6 +8410,603 @@ registerApp('diagnostics', {
     D.onClose = () => clearInterval(D.timer);
     D.timer = setInterval(() => { if (win.el.isConnected && !win.minimized) refresh(); }, 20000);
     refresh();
+  },
+});
+
+/* ================================================================
+   Dayo OS — Theme Studio (Phase 4). The dedicated personalization
+   app. Every control writes through the Phase 4 engine in
+   08-design2026.js (applySettings), so changes are live, persisted
+   with the existing synced settings store, and inherited by all
+   apps. Imported themes are validated data only — never code.
+   ================================================================ */
+
+GLYPH.palette = '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.9-.7-1.3-.7-2.2 0-1 .8-1.6 1.9-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="10.5" r="1.1" fill="#fff" stroke="none"/><circle cx="12" cy="7.5" r="1.1" fill="#fff" stroke="none"/><circle cx="16.5" cy="10.5" r="1.1" fill="#fff" stroke="none"/>';
+APP_ICONS.themestudio = appIconSvg('#a34bff', '#087bff', GLYPH.palette, 'g_themestudio');
+if (!DESKTOP_ICONS.some(d => d.id === 'themestudio')) {
+  DESKTOP_ICONS.push({ id:'themestudio', label:'Theme Studio', icon:'themestudio', action:() => openApp('themestudio') });
+}
+
+const TS_PALETTES = ['#087bff','#35d8ff','#a34bff','#7c3aed','#db2777','#dc2626','#ea580c','#d97706','#16a34a','#0f766e','#0891b2','#05091b','#667085','#cbd5e1'];
+
+const tsStyle = document.createElement('style');
+tsStyle.textContent = `
+.ts-layout { display:flex; height:100%; min-height:0; }
+.ts-side { width:196px; flex:none; border-right:1px solid var(--border); padding:12px; display:flex; flex-direction:column; gap:4px; background:var(--sidebar-bg); overflow:auto; }
+.ts-side-btn { display:flex; align-items:center; gap:9px; padding:9px 10px; border-radius:9px; font-size:13.5px; text-align:left; color:var(--text-dim); }
+.ts-side-btn svg { width:18px; height:18px; flex:none; }
+.ts-side-btn:hover { background:var(--hover); color:var(--text); }
+.ts-side-btn.active { background:var(--active); color:var(--text); font-weight:600; }
+.ts-main { flex:1; min-width:0; overflow:auto; padding:20px 22px; }
+.ts-main h2 { font-size:20px; margin-bottom:4px; font-family:var(--font-head); }
+.ts-row { display:flex; align-items:center; gap:12px; margin:10px 0; flex-wrap:wrap; }
+.ts-lab { width:186px; flex:none; font-size:13.5px; color:var(--text-dim); }
+.ts-seg { margin:0; }
+.ts-range { flex:1; min-width:140px; max-width:320px; accent-color:var(--accent); }
+.ts-val { width:66px; font-size:12.5px; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+.ts-theme-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(212px,1fr)); gap:14px; margin:12px 0 20px; }
+.ts-theme-card { border:1px solid var(--border); border-radius:14px; padding:12px; background:var(--panel-bg); }
+.ts-theme-card.active { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+.ts-theme-prev { height:74px; border-radius:10px; position:relative; overflow:hidden; margin-bottom:10px; }
+.ts-theme-win { position:absolute; inset:14px 18px; border:1px solid; border-radius:8px; padding:6px; }
+.ts-theme-win span { display:block; width:34px; height:7px; border-radius:4px; }
+.ts-theme-name { font-weight:600; font-size:14px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ts-theme-desc { font-size:12px; color:var(--text-dim); min-height:30px; margin:2px 0; }
+.ts-theme-meta { font-size:11.5px; color:var(--text-faint); margin-bottom:8px; }
+.ts-chip { font-size:10px; padding:2px 7px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.ts-rowbtns { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.ts-rowbtns .tbtn { border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:12.5px; background:var(--input-bg); }
+.ts-rowbtns .tbtn:disabled { opacity:.55; cursor:default; }
+.ts-fav-on { color:var(--warning) !important; }
+.ts-danger { color:var(--error); }
+.ts-sec { font-size:15px; margin:18px 0 4px; }
+.ts-editor-head { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+.ts-cur-name { font-size:16px; font-weight:700; }
+.ts-muted { color:var(--text-dim); font-size:12.5px; line-height:1.55; }
+.ts-editor-grid { display:grid; grid-template-columns:minmax(300px,1fr) minmax(280px,1fr); gap:20px; align-items:start; }
+.ts-token-row { display:flex; align-items:center; gap:8px; margin:8px 0; }
+.ts-token-row label { width:128px; flex:none; font-size:13px; color:var(--text-dim); }
+.ts-token-row input[type="color"] { width:44px; height:32px; border:1px solid var(--border); border-radius:8px; background:none; padding:2px; cursor:pointer; flex:none; }
+.ts-hex { width:98px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12.5px; flex:none; }
+.ts-token-row .tbtn { border:1px solid var(--border); border-radius:8px; width:32px; height:32px; flex:none; }
+.ts-palette { display:flex; gap:6px; flex-wrap:wrap; }
+.ts-pal { width:30px; height:30px; border-radius:8px; border:1px solid var(--border); cursor:pointer; flex:none; }
+.ts-preview { border-radius:16px; border:1px solid var(--border); padding:22px; min-height:300px; }
+.ts-pv-win { border:1px solid; border-radius:12px; overflow:hidden; }
+.ts-pv-bar { display:flex; align-items:center; gap:8px; padding:9px 12px; border-bottom:1px solid; }
+.ts-pv-dot { width:10px; height:10px; border-radius:50%; flex:none; }
+.ts-pv-title { font-size:13px; font-weight:600; }
+.ts-pv-body { padding:14px; font-size:13px; }
+.ts-pv-btn { background:var(--accent); color:#fff; padding:6px 12px; border-radius:8px; font-size:12px; display:inline-block; }
+.ts-pv-btn2 { border:1px solid; padding:6px 12px; border-radius:8px; font-size:12px; display:inline-block; }
+.ts-pv-dock { margin:18px auto 0; width:fit-content; display:flex; gap:8px; padding:8px 12px; border:1px solid; border-radius:16px; }
+.ts-pv-dock span { width:26px; height:26px; border-radius:8px; display:block; }
+.ts-wp-preview { position:relative; height:170px; border-radius:16px; overflow:hidden; border:1px solid var(--border); margin:12px 0; background:var(--input-bg); }
+.ts-wp-preview img { width:100%; height:100%; object-fit:cover; display:block; }
+.ts-wp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(152px,1fr)); gap:12px; margin:10px 0 18px; }
+.ts-wp-card { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--panel-bg); cursor:pointer; }
+.ts-wp-card.active { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+.ts-wp-thumb { height:82px; position:relative; }
+.ts-wp-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+.ts-wp-meta { display:flex; align-items:center; gap:4px; padding:6px 8px; font-size:12px; }
+.ts-wp-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ts-wp-meta .tbtn { flex:none; padding:3px 6px; border-radius:6px; font-size:12px; }
+.ts-app-row { display:flex; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--border); }
+.ts-appic { width:34px; height:34px; flex:none; }
+.ts-appic svg, .ts-appic img { width:100%; height:100%; }
+.ts-flex { flex:1; min-width:0; font-size:13.5px; }
+.ts-sel { min-width:220px; max-width:100%; }
+.ts-fontsample { border:1px solid var(--border); border-radius:14px; padding:18px; margin:14px 0; background:var(--panel-bg); overflow:hidden; }
+.ts-lockprev { position:relative; height:180px; border-radius:16px; overflow:hidden; border:1px solid var(--border); margin:12px 0; color:#fff; text-align:center; }
+.ts-lockprev img { width:100%; height:100%; object-fit:cover; display:block; }
+.ts-lockprev .ts-locktime { position:absolute; left:0; right:0; font-weight:200; text-shadow:0 4px 24px rgba(0,0,0,.45); z-index:1; }
+.ts-lockprev .ts-lockdate { position:absolute; left:0; right:0; text-shadow:0 1px 6px rgba(0,0,0,.4); z-index:1; }
+@media (max-width:760px) {
+  .ts-layout { flex-direction:column; }
+  .ts-side { width:auto; flex-direction:row; overflow-x:auto; border-right:none; border-bottom:1px solid var(--border); }
+  .ts-side-btn { white-space:nowrap; }
+  .ts-editor-grid { grid-template-columns:1fr; }
+  .ts-lab { width:132px; }
+}
+`;
+document.head.appendChild(tsStyle);
+
+function tsFmtVal(k, v) {
+  if (k === 'taskbarHeight') return +v === 0 ? 'Auto' : Math.round(v) + 'px';
+  if (k === 'fontSize') return v + 'px';
+  if (k === 'letterSpacing') return (+v).toFixed(2) + 'em';
+  if (k === 'lineHeight') return (+v).toFixed(2);
+  if (['winOpacity','borderIntensity','dockOpacity','taskbarOpacity','dockIconScale','taskbarIconScale','animIntensity','lockDim'].includes(k)) return Math.round(v) + '%';
+  if (['blur','dockBlur','taskbarBlur','lockBlur'].includes(k)) return Math.round(v) + 'px';
+  return v;
+}
+function tsRefreshAppSurfaces() {
+  renderDesktopIcons();
+  if (WM) WM.renderTaskbar();
+  if (typeof renderDock === 'function') renderDock();
+  if (typeof renderMenubar === 'function') renderMenubar();
+  const sm = $('#start-menu');
+  if (sm && !sm.classList.contains('hidden') && typeof renderStartMenu === 'function') renderStartMenu();
+}
+
+registerApp('themestudio', {
+  name:'Theme Studio', width:1020, height:660, single:true,
+  render(body, win) {
+    const D = win.data;
+    D.tab = D.tab || 'gallery';
+    body.innerHTML = `
+      <div class="ts-layout">
+        <aside class="ts-side" aria-label="Theme Studio sections">
+          <button class="ts-side-btn" data-tab="gallery">${I.palette}<span>Theme Gallery</span></button>
+          <button class="ts-side-btn" data-tab="editor">${I.edit}<span>Theme Editor</span></button>
+          <button class="ts-side-btn" data-tab="appearance">${I.sun}<span>Appearance</span></button>
+          <button class="ts-side-btn" data-tab="wallpaper">${I.image}<span>Wallpapers</span></button>
+          <button class="ts-side-btn" data-tab="shell">${I.pc}<span>Dock &amp; Taskbar</span></button>
+          <button class="ts-side-btn" data-tab="icons">${I.grid}<span>Icons</span></button>
+          <button class="ts-side-btn" data-tab="type">${I.bold}<span>Typography</span></button>
+          <button class="ts-side-btn" data-tab="lock">${I.lock}<span>Lock &amp; Cursor</span></button>
+        </aside>
+        <main class="ts-main"></main>
+      </div>`;
+    const main = body.querySelector('.ts-main');
+    const segRow = (key, label, opts, current) => {
+      const cur = current !== undefined ? current : settings[key];
+      return `<div class="ts-row"><span class="ts-lab">${label}</span><div class="seg ts-seg" data-set="${key}" role="group" aria-label="${label}">${opts.map(o => `<button data-v="${o[0]}" class="${String(cur) === String(o[0]) ? 'active' : ''}">${o[1]}</button>`).join('')}</div></div>`;
+    };
+    const sliderRow = (key, label, min, max, step) =>
+      `<div class="ts-row"><span class="ts-lab">${label}</span><input class="ts-range" type="range" data-range="${key}" min="${min}" max="${max}" step="${step}" value="${settings[key]}" aria-label="${label}"><span class="ts-val" data-val="${key}">${tsFmtVal(key, settings[key])}</span></div>`;
+    function regridDesktopIcons() {
+      const step = settings.desktopIconGap === 'compact' ? 84 : settings.desktopIconGap === 'airy' ? 124 : 104;
+      iconPos = {};
+      DESKTOP_ICONS.forEach((ic, i) => { iconPos[ic.id] = { x:12, y:12 + i * step }; });
+      saveJSON('dayo_iconpos', iconPos);
+      renderDesktopIcons();
+    }
+    function handleSetting(k, v) {
+      settings[k] = v;
+      if (k === 'desktopIconGap') regridDesktopIcons();
+    }
+    function wireCommon(scope) {
+      scope.querySelectorAll('[data-set]').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => {
+        handleSetting(seg.dataset.set, b.dataset.v);
+        applySettings(); render();
+      }));
+      scope.querySelectorAll('[data-range]').forEach(r => {
+        r.oninput = () => {
+          const k = r.dataset.range;
+          settings[k] = parseFloat(r.value);
+          applySettings();
+          const val = scope.querySelector(`[data-val="${k}"]`);
+          if (val) val.textContent = tsFmtVal(k, settings[k]);
+        };
+        r.onchange = () => applySettings();
+      });
+    }
+    function openImagePicker(accept, onFile) {
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = accept;
+      input.onchange = () => { if (input.files[0]) onFile(input.files[0]); };
+      input.click();
+    }
+    function themeCard(t) {
+      const id = t.id, tok = themeTokensOf(t), mode = themeMode(t);
+      const active = (settings.preset === 'custom' && settings.customThemeId === id) || settings.preset === id;
+      const fav = (settings.favThemes || []).includes(id);
+      const isCustom = !PRESET_IDS.includes(id);
+      return `<div class="ts-theme-card ${active ? 'active' : ''}">
+        <div class="ts-theme-prev" style="background:linear-gradient(135deg,${tok.primary},${tok.secondary} 55%,${tok.accent})"><span class="ts-theme-win" style="background:${tok.window};border-color:${tok.border}"><span style="background:${tok.primary}"></span></span></div>
+        <div class="ts-theme-name">${esc(t.name)} ${isCustom ? '<span class="ts-chip">Custom</span>' : ''}</div>
+        <div class="ts-theme-desc">${esc(t.desc || 'Your custom theme.')}</div>
+        <div class="ts-theme-meta">${mode === 'dark' ? 'Dark' : 'Light'} · Primary ${esc(tok.primary)}</div>
+        <div class="ts-rowbtns">
+          <button class="tbtn" data-apply="${id}" ${active ? 'disabled' : ''}>${active ? 'Current' : 'Apply'}</button>
+          <button class="tbtn ${fav ? 'ts-fav-on' : ''}" data-fav-theme="${id}" aria-label="Favorite ${esc(t.name)}" aria-pressed="${fav}" title="Favorite">${I.star}</button>
+          <button class="tbtn" data-dup-theme="${id}">Duplicate</button>
+          ${isCustom ? `<button class="tbtn" data-ren-theme="${id}">Rename</button><button class="tbtn" data-exp-theme="${id}">Export</button><button class="tbtn ts-danger" data-del-theme="${id}">Delete</button>` : ''}
+        </div></div>`;
+    }
+    function wireThemeCards(scope) {
+      scope.querySelectorAll('[data-apply]').forEach(b => b.onclick = () => { applyThemeById(b.dataset.apply); render(); });
+      scope.querySelectorAll('[data-fav-theme]').forEach(b => b.onclick = () => {
+        const id = b.dataset.favTheme;
+        const favs = settings.favThemes || (settings.favThemes = []);
+        const i = favs.indexOf(id);
+        if (i >= 0) favs.splice(i, 1); else favs.unshift(id);
+        applySettings(); render();
+      });
+      scope.querySelectorAll('[data-dup-theme]').forEach(b => b.onclick = () => {
+        const ct = duplicateTheme(b.dataset.dupTheme);
+        if (ct) { notify('Theme Studio', `Duplicated as "${ct.name}".`, 'themestudio'); render(); }
+      });
+      scope.querySelectorAll('[data-ren-theme]').forEach(b => b.onclick = () => {
+        const t = getThemeById(b.dataset.renTheme); if (!t) return;
+        modalDialog({ title:'Rename theme', label:'Theme name', value:t.name, okText:'Rename', onOk:v => { renameTheme(t.id, v); render(); } });
+      });
+      scope.querySelectorAll('[data-exp-theme]').forEach(b => b.onclick = () => exportThemeById(b.dataset.expTheme));
+      scope.querySelectorAll('[data-del-theme]').forEach(b => b.onclick = () => {
+        const t = getThemeById(b.dataset.delTheme); if (!t) return;
+        modalDialog({ title:'Delete theme', label:`Type DELETE to delete "${t.name}"`, value:'', okText:'Delete', onOk:v => {
+          if (v === 'DELETE') { deleteCustomTheme(t.id); notify('Theme Studio', `Deleted "${t.name}".`, 'themestudio'); }
+          else notify('Theme Studio', 'Deletion cancelled.', 'themestudio');
+          render();
+        } });
+      });
+    }
+    function renderGallery() {
+      const recents = (settings.recentThemes || []).map(getThemeById).filter(Boolean);
+      const favs = (settings.favThemes || []).map(getThemeById).filter(Boolean);
+      const customs = customThemeList();
+      main.innerHTML = `
+        <h2>Theme Gallery</h2>
+        <div class="sp-sub">Ten complete built-in themes plus your own. Applying a theme restyles the whole desktop and every app instantly.</div>
+        <div class="ts-rowbtns" style="margin:6px 0 4px;">
+          <button class="btn-primary" data-a="new-theme">Create custom theme</button>
+          <button class="btn-ghost" data-a="import-theme">Import theme file…</button>
+          <button class="btn-ghost" data-a="reset-default">Reset to Midnight Glass</button>
+        </div>
+        ${recents.length ? `<div class="ts-sec">Recently used</div><div class="ts-rowbtns">${recents.map(t => `<button class="tbtn" data-apply="${t.id}" style="border:1px solid var(--border);border-radius:999px;padding:5px 12px;">${esc(t.name)}</button>`).join('')}</div>` : ''}
+        ${favs.length ? `<div class="ts-sec">Favorites</div><div class="ts-theme-grid">${favs.map(themeCard).join('')}</div>` : ''}
+        <div class="ts-sec">Built-in themes</div>
+        <div class="ts-theme-grid">${PRESETS.map(themeCard).join('')}</div>
+        <div class="ts-sec">Your themes</div>
+        ${customs.length ? `<div class="ts-theme-grid">${customs.map(themeCard).join('')}</div>` : '<div class="ts-muted">No custom themes yet. Create one here, duplicate a built-in, or import a .dayo-theme.json file.</div>'}
+        <div class="ts-muted" style="margin-top:12px;">Theme files are JSON data (format “dayo-theme”, version 1) with hex colors only. Imports are validated and can never run code. Custom wallpapers and photos stay on this device.</div>`;
+      wireThemeCards(main);
+      main.querySelector('[data-a="new-theme"]').onclick = () => {
+        const ct = duplicateTheme(currentTheme().id);
+        if (ct) { applyThemeById(ct.id, true); D.tab = 'editor'; render(); notify('Theme Studio', `Created "${ct.name}". Fine-tune its colors in the editor.`, 'themestudio'); }
+      };
+      main.querySelector('[data-a="reset-default"]').onclick = () => { applyThemeById('midnight-glass'); render(); };
+      main.querySelector('[data-a="import-theme"]').onclick = () =>
+        openImagePicker('.json,application/json', f => importThemeFile(f)
+          .then(t => { notify('Theme Studio', `Imported and applied "${t.name}".`, 'themestudio'); D.tab = 'editor'; render(); })
+          .catch(err => notify('Theme Studio', err.message, 'themestudio')));
+    }
+    function renderEditor() {
+      const cur = currentTheme();
+      const baseTok = PRESET_IDS.includes(cur.id) ? themeTokensOf(cur) : themeBaseTokens(cur);
+      const tok = (settings.preset === 'custom' && settings.themeTokens) ? settings.themeTokens : themeTokensOf(cur);
+      main.innerHTML = `
+        <h2>Theme Editor</h2>
+        <div class="sp-sub">Every change applies to your desktop immediately. Editing a built-in theme first saves your own custom copy — built-ins are never modified.</div>
+        <div class="ts-editor-head">
+          <div><div class="ts-cur-name">${esc(cur.name)}</div><div class="ts-muted">${PRESET_IDS.includes(cur.id) ? 'Built-in theme' : 'Custom theme'} · ${themeMode(cur) === 'dark' ? 'Dark' : 'Light'} · edits save to your custom copy</div></div>
+          <div class="ts-rowbtns">
+            <button class="btn-ghost" data-a="ed-dup">Duplicate</button>
+            <button class="btn-ghost" data-a="ed-export">Export…</button>
+            <button class="btn-ghost" data-a="ed-reset">Reset theme</button>
+          </div>
+        </div>
+        <div class="ts-editor-grid">
+          <div>
+            ${THEME_TOKEN_KEYS.map(k => `<div class="ts-token-row"><label for="tok-${k}">${THEME_TOKEN_LABELS[k]}</label><input type="color" id="tok-${k}" data-token="${k}" value="${tok[k]}" aria-label="${THEME_TOKEN_LABELS[k]}"><input class="field ts-hex" data-token-hex="${k}" value="${tok[k]}" spellcheck="false" aria-label="${THEME_TOKEN_LABELS[k]} hex"><button class="tbtn" data-token-reset="${k}" title="Reset ${THEME_TOKEN_LABELS[k]} to the theme default" aria-label="Reset ${THEME_TOKEN_LABELS[k]}">↺</button></div>`).join('')}
+            <h3 style="margin:16px 0 8px;font-size:13.5px;">Preset palettes (set Primary)</h3>
+            <div class="ts-palette">${TS_PALETTES.map(c => `<button class="ts-pal" data-pal="${c}" style="background:${c}" title="${c}" aria-label="Set primary color ${c}"></button>`).join('')}</div>
+            <div class="ts-muted" style="margin-top:8px;">Dayo brand — Midnight #05091B · Electric Blue #087BFF · Cyan #35D8FF · Violet #A34BFF. Tip: use “Duplicate” to keep named variants, and Export to share a theme file.</div>
+          </div>
+          <div>
+            <div class="ts-preview" id="ts-preview" style="background:${tok.background}">
+              <div class="ts-pv-win" id="ts-pv-win" style="background:${tok.window};border-color:${tok.border}">
+                <div class="ts-pv-bar" id="ts-pv-bar" style="border-color:${tok.border}"><span class="ts-pv-dot" id="ts-pv-dot" style="background:${tok.primary}"></span><span class="ts-pv-title" id="ts-pv-title" style="color:${tok.text}">Preview window</span></div>
+                <div class="ts-pv-body" id="ts-pv-body" style="color:${tok.text}">Body text on the window color.<div class="ts-muted" id="ts-pv-muted" style="color:${tok.muted}">Muted secondary text</div>
+                  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><span class="ts-pv-btn" id="ts-pv-btn" style="background:${tok.primary}">Primary button</span><span class="ts-pv-btn2" id="ts-pv-btn2" style="border-color:${tok.border};color:${tok.text}">Surface</span></div>
+                  <div style="margin-top:10px;font-size:11.5px;"><span id="ts-pv-ok" style="color:${tok.success}">● Success</span> <span id="ts-pv-warn" style="color:${tok.warning}">● Warning</span> <span id="ts-pv-err" style="color:${tok.error}">● Error</span></div>
+                </div>
+              </div>
+              <div class="ts-pv-dock" id="ts-pv-dock" style="background:${tok.surface};border-color:${tok.border}"><span style="background:${tok.primary}"></span><span style="background:${tok.secondary}"></span><span style="background:${tok.accent}"></span></div>
+            </div>
+            <div class="ts-muted" style="margin-top:8px;">Live preview — the same colors are already on your real desktop behind this window.</div>
+          </div>
+        </div>`;
+      const paintPreview = m => {
+        const set = (sel, prop, val) => { const el = main.querySelector(sel); if (el && val) el.style[prop] = val; };
+        set('#ts-preview', 'background', m.background);
+        set('#ts-pv-win', 'background', m.window); set('#ts-pv-win', 'borderColor', m.border);
+        set('#ts-pv-bar', 'borderColor', m.border); set('#ts-pv-dot', 'background', m.primary);
+        set('#ts-pv-title', 'color', m.text); set('#ts-pv-body', 'color', m.text);
+        set('#ts-pv-muted', 'color', m.muted); set('#ts-pv-btn', 'background', m.primary);
+        set('#ts-pv-btn2', 'borderColor', m.border); set('#ts-pv-btn2', 'color', m.text);
+        set('#ts-pv-ok', 'color', m.success); set('#ts-pv-warn', 'color', m.warning); set('#ts-pv-err', 'color', m.error);
+        set('#ts-pv-dock', 'background', m.surface); set('#ts-pv-dock', 'borderColor', m.border);
+      };
+      const currentMap = () => {
+        const m = {};
+        main.querySelectorAll('[data-token]').forEach(inp => { m[inp.dataset.token] = inp.value; });
+        return m;
+      };
+      main.querySelectorAll('[data-token]').forEach(inp => {
+        inp.oninput = () => {
+          if (setThemeToken(inp.dataset.token, inp.value)) {
+            const hexEl = main.querySelector(`[data-token-hex="${inp.dataset.token}"]`);
+            if (hexEl) hexEl.value = inp.value;
+            paintPreview(currentMap());
+          }
+        };
+        inp.onchange = () => render();
+      });
+      main.querySelectorAll('[data-token-hex]').forEach(inp => {
+        inp.onchange = () => {
+          const k = inp.dataset.tokenHex;
+          if (setThemeToken(k, inp.value)) { inp.value = normHex(inp.value); render(); }
+          else { notify('Theme Studio', 'Use a hex color like #087bff.', 'themestudio'); const cur2 = currentTheme(); inp.value = (settings.themeTokens || themeTokensOf(cur2))[k] || '#000000'; }
+        };
+      });
+      main.querySelectorAll('[data-token-reset]').forEach(b => b.onclick = () => {
+        const k = b.dataset.tokenReset;
+        if (setThemeToken(k, baseTok[k])) render();
+      });
+      main.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { if (setThemeToken('primary', b.dataset.pal)) render(); });
+      main.querySelector('[data-a="ed-dup"]').onclick = () => {
+        const ct = duplicateTheme(cur.id);
+        if (ct) { notify('Theme Studio', `Duplicated as "${ct.name}".`, 'themestudio'); render(); }
+      };
+      main.querySelector('[data-a="ed-export"]').onclick = () => exportThemeById(cur.id);
+      main.querySelector('[data-a="ed-reset"]').onclick = () => {
+        if (settings.preset === 'custom') {
+          const ct = currentTheme();
+          ct.tokens = { ...themeBaseTokens(ct) };
+          settings.themeTokens = { ...ct.tokens };
+          if (ct.tokens.primary) settings.accent = ct.tokens.primary;
+          applySettings();
+        } else applyThemeById(cur.id, true);
+        notify('Theme Studio', 'Theme reset to its defaults.', 'themestudio');
+        render();
+      };
+    }
+    function renderAppearance() {
+      if (!settings.motion) settings.motion = 'system';
+      main.innerHTML = `
+        <h2>Appearance</h2><div class="sp-sub">Mode, corners, shadows, glass, density and motion for the whole desktop.</div>
+        ${segRow('appearance', 'Color mode', [['theme','Use theme'],['light','Light'],['dark','Dark'],['system','System']])}
+        ${segRow('corners', 'Window corners', [['rounded','Rounded'],['square','Squared']])}
+        ${segRow('shadowStyle', 'Window shadows', [['default','Default'],['soft','Soft'],['none','None']])}
+        ${segRow('glass', 'Glassmorphism', [['on','On'],['off','Off']])}
+        ${sliderRow('winOpacity', 'Window transparency', 60, 100, 1)}
+        ${sliderRow('blur', 'Background blur', 0, 36, 1)}
+        ${sliderRow('borderIntensity', 'Border intensity', 20, 100, 1)}
+        ${segRow('density', 'UI density', [['comfortable','Comfortable'],['compact','Compact']])}
+        ${sliderRow('animIntensity', 'Animation intensity', 0, 100, 1)}
+        ${segRow('motion', 'Motion preference', [['system','System'],['full','Full'],['reduced','Reduced motion']])}
+        <div class="ts-muted" style="margin:10px 0;">“System” follows your browser’s light/dark setting and switches automatically. Animation intensity below 35% behaves like reduced motion. Transparency and blur are capped to keep text readable and the desktop smooth.</div>
+        <div class="ts-rowbtns" style="margin-top:14px;"><button class="btn-ghost ts-danger" data-a="reset-pers">Reset all personalization</button></div>
+        <div class="ts-muted" style="margin-top:6px;">Restores appearance, dock, taskbar, icon, font, wallpaper and lock choices to Dayo defaults. Your custom themes and uploaded wallpapers are kept.</div>`;
+      wireCommon(main);
+      main.querySelector('[data-a="reset-pers"]').onclick = () => modalDialog({ title:'Reset personalization', label:'Type RESET to restore all appearance defaults', value:'', okText:'Reset', onOk:v => {
+        if (v === 'RESET') { resetPersonalization(); notify('Theme Studio', 'Personalization reset to Dayo defaults.', 'themestudio'); }
+        render();
+      } });
+    }
+    function wpThumb(entry, active) {
+      if (entry.kind === 'custom') return `<div class="ts-wp-thumb"><img alt="" src="${entry.url}"></div>`;
+      return `<div class="ts-wp-thumb wallpaper-${entry.id}"></div>`;
+    }
+    function renderWallpaper() {
+      const entries = wallpaperEntries();
+      const curId = settings.wallpaper === 'custom' ? 'lib:' + settings.customWallpaperId : settings.wallpaper;
+      const curEntry = entries.find(e => e.id === curId) || entries[0];
+      const byId = id => entries.find(e => e.id === id);
+      const recent = (settings.recentWallpapers || []).map(byId).filter(Boolean);
+      main.innerHTML = `
+        <h2>Wallpaper Manager</h2><div class="sp-sub">Built-in Dayo gradients and solids, plus your own uploaded images. Uploads are validated (PNG, JPEG, WebP or GIF, max 8 MB) and downscaled for storage.</div>
+        <div class="ts-wp-preview">${curEntry && curEntry.kind === 'custom' ? `<img alt="" src="${curEntry.url}">` : `<div class="wallpaper-${curEntry ? curEntry.id : 'aurora'}" style="position:absolute;inset:0"></div>`}</div>
+        ${segRow('wallpaperFit', 'Image fit', [['fill','Fill'],['fit','Fit'],['stretch','Stretch'],['center','Center'],['tile','Tile']])}
+        ${segRow('wallpaperSlideshow', 'Slideshow', [['off','Off'],['30s','Every 30s'],['2m','Every 2 min'],['10m','Every 10 min']])}
+        ${segRow('wallpaperRandom', 'Random order', [['off','In order'],['on','Random']])}
+        <div class="ts-rowbtns" style="margin:8px 0;">
+          <button class="btn-primary" data-a="wp-upload">Upload image…</button>
+          <button class="btn-ghost" data-a="wp-shuffle">Shuffle now</button>
+        </div>
+        <div class="ts-muted">Fit applies to uploaded images. Random order is used by the slideshow. Dayo ships original CSS gradients only — download a free image (for example from Unsplash or Pexels under their licences) and upload it here; Dayo never hotlinks or scrapes other sites. Uploaded wallpapers are stored in this browser on this device.</div>
+        ${recent.length ? `<div class="ts-sec">Recently used</div><div class="ts-wp-grid">${recent.map(e => `<div class="ts-wp-card ${e.id === curId ? 'active' : ''}" data-apply-wp="${e.id}" role="button" tabindex="0" aria-label="Apply ${esc(e.name)}">${wpThumb(e)}<div class="ts-wp-meta"><span class="ts-wp-name">${esc(e.name)}</span></div></div>`).join('')}</div>` : ''}
+        <div class="ts-sec">All wallpapers</div>
+        <div class="ts-wp-grid">${entries.map(e => {
+          const fav = (settings.favWallpapers || []).includes(e.id);
+          return `<div class="ts-wp-card ${e.id === curId ? 'active' : ''}" data-apply-wp="${e.id}" role="button" tabindex="0" aria-label="Apply ${esc(e.name)}">${wpThumb(e)}<div class="ts-wp-meta"><span class="ts-wp-name">${esc(e.name)}</span><button class="tbtn ${fav ? 'ts-fav-on' : ''}" data-fav-wp="${e.id}" aria-label="Favorite ${esc(e.name)}" aria-pressed="${fav}">${I.star}</button>${e.kind === 'custom' ? `<button class="tbtn ts-danger" data-del-wp="${e.libId}" aria-label="Remove ${esc(e.name)}">Remove</button>` : ''}</div></div>`;
+        }).join('')}</div>`;
+      wireCommon(main);
+      const favSet = settings.favWallpapers || (settings.favWallpapers = []);
+      main.querySelectorAll('[data-apply-wp]').forEach(card => {
+        const act = () => { if (setActiveWallpaper(card.dataset.applyWp)) render(); };
+        card.onclick = e => { if (!e.target.closest('[data-fav-wp],[data-del-wp]')) act(); };
+        card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } };
+      });
+      main.querySelectorAll('[data-fav-wp]').forEach(b => b.onclick = () => {
+        const id = b.dataset.favWp; const i = favSet.indexOf(id);
+        if (i >= 0) favSet.splice(i, 1); else favSet.unshift(id);
+        applySettings(); render();
+      });
+      main.querySelectorAll('[data-del-wp]').forEach(b => b.onclick = () => {
+        const item = customWallpapers.find(w => w.id === b.dataset.delWp);
+        if (item && removeCustomWallpaper(item.id)) { notify('Theme Studio', `Removed "${item.name}".`, 'themestudio'); render(); }
+      });
+      main.querySelector('[data-a="wp-shuffle"]').onclick = () => {
+        const pool = wallpaperEntries();
+        if (pool.length < 2) { notify('Theme Studio', 'Add another wallpaper first.', 'themestudio'); return; }
+        let pick; let guard = 0;
+        do { pick = pool[Math.floor(Math.random() * pool.length)]; } while (pick.id === curId && guard++ < 10);
+        if (setActiveWallpaper(pick.id)) render();
+      };
+      main.querySelector('[data-a="wp-upload"]').onclick = () => openImagePicker('image/png,image/jpeg,image/webp,image/gif', f =>
+        safeImageDataURL(f, 8 * 1024 * 1024).then(url => {
+          const item = addCustomWallpaper(url, (f.name || 'My wallpaper').replace(/\.[^.]+$/, ''));
+          customWP = url;
+          try { IDB.set('custom_wp', url).catch(() => {}); } catch (e) { /* ignore */ }
+          store.set('dayo_wallpaper', JSON.stringify(url));
+          settings.customWallpaperId = item.id; settings.wallpaper = 'custom';
+          rememberWallpaper('lib:' + item.id);
+          applySettings();
+          notify('Theme Studio', `Wallpaper "${item.name}" applied.`, 'themestudio');
+          render();
+        }).catch(err => notify('Theme Studio', err.message, 'themestudio')));
+    }
+    function renderShell() {
+      if (!settings.dockAuto) settings.dockAuto = 'off';
+      const mag = settings.dockMag === 'on' ? 'on' : 'off';
+      main.innerHTML = `
+        <h2>Dock &amp; Taskbar</h2><div class="sp-sub">Style the floating dock (macOS look) and the taskbar (WildOS look). Changes apply to the real shell immediately.</div>
+        <div class="ts-sec" style="margin-top:6px;">Dock</div>
+        ${segRow('dockPos', 'Dock position', [['bottom','Bottom'],['left','Left'],['right','Right']])}
+        ${segRow('dockSize', 'Dock size', [['compact','Compact'],['standard','Standard'],['large','Large']])}
+        ${sliderRow('dockIconScale', 'Dock icon size', 80, 125, 1)}
+        ${segRow('dockSpacing', 'Dock spacing', [['compact','Tight'],['standard','Standard'],['airy','Airy']])}
+        ${segRow('dockMaterial', 'Dock material', [['glass','Glass'],['solid','Solid'],['minimal','Minimal']])}
+        ${sliderRow('dockOpacity', 'Dock transparency', 30, 100, 1)}
+        ${sliderRow('dockBlur', 'Dock blur', 0, 36, 1)}
+        ${segRow('dockRadius', 'Dock corners', [['small','Squared'],['pill','Rounded'],['large','Very round']])}
+        ${segRow('dockMag', 'Magnification', [['on','Zoom on hover'],['off','Off']], mag)}
+        ${segRow('dockAuto', 'Auto-hide', [['off','Always shown'],['on','Auto-hide']], settings.dockAuto)}
+        ${segRow('dockIndicators', 'Running indicators', [['all','Running + active'],['running','Running only'],['off','Off']])}
+        ${segRow('dockHoverAnim', 'Hover animation', [['on','On'],['off','Off']])}
+        <div class="ts-sec">Taskbar</div>
+        ${segRow('taskbarPos', 'Taskbar position', [['bottom','Bottom'],['top','Top'],['left','Left'],['right','Right']])}
+        ${segRow('taskbarSize', 'Taskbar size', [['small','Small'],['medium','Medium'],['large','Large']])}
+        ${sliderRow('taskbarHeight', 'Taskbar height', 0, 76, 1)}
+        ${sliderRow('taskbarIconScale', 'Taskbar icon size', 80, 130, 1)}
+        ${segRow('taskbarMaterial', 'Taskbar material', [['glass','Glass'],['solid','Solid'],['minimal','Minimal']])}
+        ${sliderRow('taskbarOpacity', 'Taskbar transparency', 30, 100, 1)}
+        ${sliderRow('taskbarBlur', 'Taskbar blur', 0, 36, 1)}
+        ${segRow('showClock', 'Clock', [['on','Shown'],['off','Hidden']])}
+        ${segRow('showDate', 'Date', [['on','Shown'],['off','Hidden']])}
+        ${segRow('showTray', 'System tray icons', [['on','Shown'],['off','Hidden']])}
+        ${segRow('startStyle', 'Start button', [['logo','Logo'],['label','Logo + Start'],['accent','Accent tile']])}
+        ${segRow('taskbarIndicators', 'Running indicators', [['on','On'],['off','Off']])}
+        <div class="ts-muted">Taskbar height 0 follows the size preset above. Dock options take effect in the macOS look; taskbar options in the WildOS look — switch looks in Settings → Personalization.</div>`;
+      wireCommon(main);
+    }
+    function renderIcons() {
+      const apps = Object.values(APPS).filter(a => a.id !== 'themestudio' || true).sort((a, b) => a.name.localeCompare(b.name));
+      main.innerHTML = `
+        <h2>Icons</h2><div class="sp-sub">Restyle every app icon across the desktop, dock, taskbar, Start menu and Launchpad.</div>
+        ${segRow('iconStyle', 'Icon style', [['colorful','Colorful'],['rounded','Rounded'],['minimal','Minimal'],['mono','Mono']])}
+        ${segRow('desktopIconSize', 'Desktop icon size', [['small','Small'],['standard','Standard'],['large','Large']])}
+        ${segRow('desktopIconGap', 'Desktop icon spacing', [['compact','Compact'],['standard','Standard'],['airy','Airy']])}
+        <div class="ts-muted">Spacing re-grids desktop icons from the top-left. Minimal mutes saturation; Mono renders icons grayscale. (True outline/filled redraws would need a second icon set — the styles here are filter finishes over the original Dayo icons, which are original artwork inspired by open icon conventions.)</div>
+        <div class="ts-sec">Custom app icons</div>
+        <div class="ts-rowbtns" style="margin-bottom:8px;"><button class="btn-ghost" data-a="icons-reset-all">Restore all default icons</button></div>
+        ${apps.map(a => `<div class="ts-app-row"><span class="ts-appic">${appIcon(a.id)}</span><span class="ts-flex">${esc(a.name)}${appCustomIcons[a.id] ? '' : ' <span class="ts-muted">· default</span>'}</span><button class="btn-ghost" data-icon-up="${a.id}">Upload…</button>${appCustomIcons[a.id] ? `<button class="btn-ghost" data-icon-reset="${a.id}">Restore default</button>` : ''}</div>`).join('')}
+        <div class="ts-muted" style="margin-top:10px;">Custom icons (PNG/JPEG/WebP/GIF, max 2 MB, stored downscaled) replace that app’s icon everywhere. Desktop shortcut pictures can also be changed from the desktop icon’s right-click menu, as before.</div>`;
+      wireCommon(main);
+      main.querySelectorAll('[data-icon-up]').forEach(b => b.onclick = () => {
+        const id = b.dataset.iconUp;
+        openImagePicker('image/png,image/jpeg,image/webp,image/gif', f =>
+          safeImageDataURL(f, 2 * 1024 * 1024).then(url => {
+            if (url.length > 940000) { notify('Theme Studio', 'That icon is too large after processing. Try a smaller or square image.', 'themestudio'); return; }
+            appCustomIcons[id] = url;
+            saveJSON('dayo_appicons', appCustomIcons);
+            tsRefreshAppSurfaces();
+            notify('Theme Studio', `Custom icon set for ${APPS[id] ? APPS[id].name : id}.`, 'themestudio');
+            render();
+          }).catch(err => notify('Theme Studio', err.message, 'themestudio')));
+      });
+      main.querySelectorAll('[data-icon-reset]').forEach(b => b.onclick = () => {
+        delete appCustomIcons[b.dataset.iconReset];
+        saveJSON('dayo_appicons', appCustomIcons);
+        tsRefreshAppSurfaces();
+        render();
+      });
+      main.querySelector('[data-a="icons-reset-all"]').onclick = () => {
+        appCustomIcons = {};
+        saveJSON('dayo_appicons', appCustomIcons);
+        tsRefreshAppSurfaces();
+        notify('Theme Studio', 'All app icons restored to defaults.', 'themestudio');
+        render();
+      };
+    }
+    function renderType() {
+      const draft = D.fontDraft = {
+        fontUI: settings.fontUI, fontTitle: settings.fontTitle, fontHead: settings.fontHead,
+        fontSize: settings.fontSize, fontWeight: settings.fontWeight,
+        lineHeight: settings.lineHeight, letterSpacing: settings.letterSpacing,
+      };
+      const selRow = (key, label) => `<div class="ts-row"><span class="ts-lab">${label}</span><select class="field ts-sel" data-fontsel="${key}" aria-label="${label}">${Object.entries(FONT_STACKS).map(([v, s]) => `<option value="${v}" ${draft[key] === v ? 'selected' : ''}>${s.label}</option>`).join('')}</select></div>`;
+      const rangeRow = (key, label, min, max, step) => `<div class="ts-row"><span class="ts-lab">${label}</span><input class="ts-range" type="range" data-font-range="${key}" min="${min}" max="${max}" step="${step}" value="${draft[key]}" aria-label="${label}"><span class="ts-val" id="fv-${key}">${tsFmtVal(key, draft[key])}</span></div>`;
+      main.innerHTML = `
+        <h2>Typography Studio</h2><div class="sp-sub">Preview fonts and sizes below first — nothing changes until you press Apply. The preview is live as you adjust.</div>
+        ${selRow('fontUI', 'Interface font')}
+        ${selRow('fontTitle', 'Window title font')}
+        ${selRow('fontHead', 'Heading font')}
+        ${rangeRow('fontSize', 'Font size', 12, 17, 0.5)}
+        <div class="ts-row"><span class="ts-lab">Font weight</span><div class="seg ts-seg" data-fontweight role="group" aria-label="Font weight">${[400,500,600,700].map(w => `<button data-w="${w}" class="${draft.fontWeight === w ? 'active' : ''}">${w}</button>`).join('')}</div></div>
+        ${rangeRow('lineHeight', 'Line height', 1.15, 1.8, 0.05)}
+        ${rangeRow('letterSpacing', 'Letter spacing', -0.02, 0.08, 0.01)}
+        <div class="ts-fontsample" id="ts-fontsample">
+          <div id="ts-sample-head" style="font-size:19px;font-weight:700;margin-bottom:4px;">Dayo OS — designed around you</div>
+          <div id="ts-sample-title" style="font-size:14px;font-weight:600;margin-bottom:6px;">WindowTitle Sample 12345</div>
+          <div id="ts-sample-body">The quick brown fox jumps over the lazy dog. Readable text at every size, with comfortable line height and spacing for long documents, notes and mail.</div>
+        </div>
+        <div class="ts-rowbtns">
+          <button class="btn-primary" data-a="font-apply">Apply fonts</button>
+          <button class="btn-ghost" data-a="font-reset">Reset preview</button>
+        </div>
+        <div class="ts-muted" style="margin-top:10px;">Dayo OS makes no external requests (its security policy blocks web fonts), so these stacks use font families installed on your device. If you have fonts installed locally (for example a locally installed Google Font), matching names will pick them up automatically where available.</div>`;
+      const paint = () => {
+        const sample = main.querySelector('#ts-fontsample');
+        if (!sample) return;
+        sample.style.fontFamily = (FONT_STACKS[draft.fontUI] || FONT_STACKS.system).css;
+        sample.style.fontSize = draft.fontSize + 'px';
+        sample.style.fontWeight = String(draft.fontWeight);
+        sample.style.lineHeight = String(draft.lineHeight);
+        sample.style.letterSpacing = draft.letterSpacing + 'em';
+        const head = main.querySelector('#ts-sample-head');
+        const title = main.querySelector('#ts-sample-title');
+        if (head) head.style.fontFamily = (FONT_STACKS[draft.fontHead] || FONT_STACKS.system).css;
+        if (title) title.style.fontFamily = (FONT_STACKS[draft.fontTitle] || FONT_STACKS.system).css;
+      };
+      main.querySelectorAll('[data-fontsel]').forEach(s => s.onchange = () => { draft[s.dataset.fontsel] = s.value; paint(); });
+      main.querySelectorAll('[data-font-range]').forEach(r => r.oninput = () => {
+        draft[r.dataset.fontRange] = parseFloat(r.value);
+        const lab = main.querySelector('#fv-' + r.dataset.fontRange);
+        if (lab) lab.textContent = tsFmtVal(r.dataset.fontRange, draft[r.dataset.fontRange]);
+        paint();
+      });
+      main.querySelectorAll('[data-fontweight] button').forEach(b => b.onclick = () => {
+        draft.fontWeight = +b.dataset.w;
+        main.querySelectorAll('[data-fontweight] button').forEach(x => x.classList.toggle('active', x === b));
+        paint();
+      });
+      main.querySelector('[data-a="font-apply"]').onclick = () => {
+        Object.assign(settings, draft);
+        applySettings();
+        notify('Theme Studio', 'Typography applied.', 'themestudio');
+        render();
+      };
+      main.querySelector('[data-a="font-reset"]').onclick = () => renderType();
+      paint();
+    }
+    function renderLock() {
+      const now = new Date();
+      const effWall = settings.lockWallpaper === 'match' ? settings.wallpaper : settings.lockWallpaper;
+      const isCustom = effWall === 'custom' && typeof customWP === 'string' && customWP;
+      main.innerHTML = `
+        <h2>Lock Screen &amp; Cursor</h2><div class="sp-sub">Personalize the lock screen (authentication itself is unchanged and handled by your Dayo account) and pointer feedback.</div>
+        ${segRow('lockWallpaper', 'Lock wallpaper', [['match','Follow desktop'],['midnight','Midnight'],['dayo-blue','Dayo Blue'],['ocean','Ocean'],['solid-midnight','Midnight Solid']])}
+        ${segRow('lockClockStyle', 'Clock style', [['large','Large'],['compact','Compact']])}
+        ${segRow('lockDate', 'Date display', [['show','Shown'],['hide','Hidden']])}
+        ${sliderRow('lockBlur', 'Background blur', 0, 16, 1)}
+        ${sliderRow('lockDim', 'Dark overlay', 0, 70, 1)}
+        ${segRow('lockAccent', 'Accent glow', [['off','Off'],['on','Theme accent']])}
+        <div class="ts-lockprev">
+          ${isCustom ? `<img alt="" src="${customWP}">` : `<div class="wallpaper-${effWall}" style="position:absolute;inset:0"></div>`}
+          <div style="position:absolute;inset:0;background:#000;opacity:${settings.lockDim / 100};pointer-events:none;"></div>
+          <div class="ts-locktime" style="top:${settings.lockClockStyle === 'compact' ? '14%' : '22%'};font-size:${settings.lockClockStyle === 'compact' ? '40px' : '56px'};">${esc(fmtTime(now).replace(/\s[AP]M$/, ''))}</div>
+          ${settings.lockDate === 'show' ? `<div class="ts-lockdate" style="top:${settings.lockClockStyle === 'compact' ? 'calc(14% + 52px)' : 'calc(22% + 68px)'};font-size:14px;">${esc(fmtDateLong(now))}</div>` : ''}
+        </div>
+        <div class="ts-sec">Cursor &amp; interaction</div>
+        ${segRow('cursorStyle', 'Desktop cursor', [['default','Default'],['pointer','Pointer'],['crosshair','Crosshair'],['text','Text'],['move','Move'],['grab','Grab']])}
+        ${segRow('hoverLift', 'Button hover lift', [['off','Off'],['on','On']])}
+        ${segRow('clickFeedback', 'Click feedback', [['on','On'],['off','Off']])}
+        ${segRow('focusStrong', 'Focus outline', [['off','Standard'],['on','Strong']])}
+        ${segRow('buttonAnim', 'Button animation', [['on','On'],['off','Off']])}
+        <div class="ts-muted">The cursor choice changes the desktop pointer only; resize handles keep their own cursors so windows stay easy to grab. Browsers do not offer a reliable cross-platform cursor-size setting, so size is not included. Keyboard focus outlines remain visible in every mode.</div>`;
+      wireCommon(main);
+    }
+    const RENDERERS = { gallery:renderGallery, editor:renderEditor, appearance:renderAppearance, wallpaper:renderWallpaper, shell:renderShell, icons:renderIcons, type:renderType, lock:renderLock };
+    function render() {
+      body.querySelectorAll('.ts-side-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === D.tab));
+      (RENDERERS[D.tab] || renderGallery)();
+    }
+    body.querySelectorAll('.ts-side-btn').forEach(b => b.onclick = () => { D.tab = b.dataset.tab; render(); });
+    render();
   },
 });
 

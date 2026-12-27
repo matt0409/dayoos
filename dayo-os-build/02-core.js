@@ -195,7 +195,14 @@ const APP_ICONS = {
   bin:     appIconSvg('#9ca3af','#6b7280', GLYPH.trash, 'g_bin'),
   videos:  appIconSvg('#f87171','#7c3aed', GLYPH.video, 'g_videos'),
 };
-function appIcon(id) { return APP_ICONS[id] || APP_ICONS.files; }
+let appCustomIcons = loadJSON('dayo_appicons', {}) || {};
+function appIcon(id) {
+  const c = appCustomIcons[id];
+  if (typeof c === 'string' && c.length < 950000 && /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(c)) {
+    return `<img class="app-custom-icon" alt="" src="${c}">`;
+  }
+  return APP_ICONS[id] || APP_ICONS.files;
+}
 const LOGO_TEMPLATE = `<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dayo OS logo"><defs><linearGradient id="dlBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6edf8"/></linearGradient><linearGradient id="dlD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="0.5" stop-color="#2563eb"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="256" height="256" rx="56" fill="url(#dlBg)"/><path fill="url(#dlD)" fill-rule="evenodd" d="M70 50 H148 C198 50 206 96 206 128 C206 160 198 206 148 206 H70 Z M100 82 V174 H144 C168 174 176 152 176 128 C176 104 168 82 144 82 Z"/><path fill="#ffffff" opacity="0.3" d="M100 82 H144 C168 82 176 104 176 128 C170 112 160 110 144 110 H100 Z"/></svg>`;
 // Each copy of the logo gets its own gradient ids. Duplicate ids break gradients when one copy is hidden.
 let _logoN = 0;
@@ -290,17 +297,22 @@ const WALLPAPERS = [
   { id:'grape', name:'Grape' }, { id:'mono', name:'Mono' },
 ];
 const PRESETS = [
-  { id:'midnight-glass', name:'Midnight Glass', theme:'dark', accent:'#087bff', wallpaper:'aurora' },
-  { id:'pure-light', name:'Pure Light', theme:'light', accent:'#087bff', wallpaper:'dayo-blue' },
-  { id:'cyber-neon', name:'Cyber Neon', theme:'dark', accent:'#087bff', wallpaper:'aurora' },
-  { id:'minimal-pro', name:'Minimal Pro', theme:'light', accent:'#334155', wallpaper:'mono' },
-  { id:'crystal', name:'Crystal', theme:'light', accent:'#0891b2', wallpaper:'bloom' },
-  { id:'retro-wave', name:'Retro Wave', theme:'dark', accent:'#a34bff', wallpaper:'grape' },
+  { id:'midnight-glass', name:'Midnight Glass', desc:'Deep midnight surfaces with electric blue and cyan glass.', theme:'dark', accent:'#087bff', wallpaper:'aurora', tokens:{ primary:'#087bff', secondary:'#35d8ff', accent:'#a34bff', background:'#05091b', surface:'#0a1020', window:'#081226', border:'#94c5ff', text:'#f4f7ff', muted:'#a8b3c7', success:'#22c55e', warning:'#f59e0b', error:'#ef4444' } },
+  { id:'pure-light', name:'Pure Light', desc:'Bright, clean surfaces with the Dayo blue accent.', theme:'light', accent:'#087bff', wallpaper:'dayo-blue', tokens:{ primary:'#087bff', secondary:'#38bdf8', accent:'#7c3aed', background:'#eef4ff', surface:'#ffffff', window:'#ffffff', border:'#101828', text:'#101828', muted:'#667085', success:'#16a34a', warning:'#b45309', error:'#dc2626' } },
+  { id:'cyber-neon', name:'Cyber Neon', desc:'Near-black canvas, cyan glow, violet highlights.', theme:'dark', accent:'#087bff', wallpaper:'aurora', tokens:{ primary:'#087bff', secondary:'#35d8ff', accent:'#a34bff', background:'#020617', surface:'#020617', window:'#030712', border:'#35d8ff', text:'#eefcff', muted:'#9be8ff', success:'#22c55e', warning:'#f59e0b', error:'#ff4d6d' } },
+  { id:'crystal', name:'Crystal Blue', desc:'Frosted translucent whites and icy blues.', theme:'light', accent:'#0891b2', wallpaper:'bloom', tokens:{ primary:'#0891b2', secondary:'#35d8ff', accent:'#a34bff', background:'#dbeafe', surface:'#ffffff', window:'#ffffff', border:'#bcd7f5', text:'#172554', muted:'#536a8a', success:'#16a34a', warning:'#b45309', error:'#dc2626' } },
+  { id:'violet-dreams', name:'Violet Dreams', desc:'Rich violet plum with magenta-pink energy.', theme:'dark', accent:'#a34bff', wallpaper:'grape', tokens:{ primary:'#a34bff', secondary:'#ff71ce', accent:'#35d8ff', background:'#1d1035', surface:'#241243', window:'#2a1450', border:'#d8b4fe', text:'#fff5ff', muted:'#d8b4fe', success:'#4ade80', warning:'#fbbf24', error:'#f87171' } },
+  { id:'minimal-pro', name:'Minimal Pro', desc:'Quiet neutrals and restrained contrast for focus.', theme:'light', accent:'#334155', wallpaper:'mono', tokens:{ primary:'#334155', secondary:'#64748b', accent:'#0f172a', background:'#f8fafc', surface:'#ffffff', window:'#f9fafb', border:'#111827', text:'#111827', muted:'#6b7280', success:'#16a34a', warning:'#b45309', error:'#dc2626' } },
+  { id:'aurora', name:'Aurora', desc:'Northern-light teals and cyans over deep navy.', theme:'dark', accent:'#35d8ff', wallpaper:'aurora', tokens:{ primary:'#35d8ff', secondary:'#5eead4', accent:'#a34bff', background:'#05091b', surface:'#081426', window:'#0b1e3a', border:'#35d8ff', text:'#f0fdff', muted:'#a5f3fc', success:'#34d399', warning:'#fbbf24', error:'#fb7185' } },
+  { id:'retro-wave', name:'Retro Wave', desc:'Synthwave magenta and violet on dark plum.', theme:'dark', accent:'#a34bff', wallpaper:'grape', tokens:{ primary:'#ff71ce', secondary:'#a34bff', accent:'#35d8ff', background:'#12061f', surface:'#1d1035', window:'#1d1035', border:'#ff71ce', text:'#fff5ff', muted:'#e9b8ff', success:'#4ade80', warning:'#f59e0b', error:'#f87171' } },
+  { id:'deep-space', name:'Deep Space', desc:'Calm indigo depths with soft starlight accents.', theme:'dark', accent:'#6366f1', wallpaper:'midnight', tokens:{ primary:'#6366f1', secondary:'#22d3ee', accent:'#818cf8', background:'#020617', surface:'#0f172a', window:'#0b1120', border:'#94a3b8', text:'#e2e8f0', muted:'#94a3b8', success:'#22c55e', warning:'#f59e0b', error:'#ef4444' } },
+  { id:'ocean-breeze', name:'Ocean Breeze', desc:'Sea-glass teals and sky blues, cool and airy.', theme:'dark', accent:'#0ea5e9', wallpaper:'ocean', tokens:{ primary:'#0ea5e9', secondary:'#2dd4bf', accent:'#38bdf8', background:'#082f49', surface:'#0c3a5b', window:'#06283d', border:'#2dd4bf', text:'#ecfeff', muted:'#a5f3fc', success:'#34d399', warning:'#fbbf24', error:'#fb7185' } },
 ];
 const PRESET_IDS = PRESETS.map(p => p.id);
 function applySettings() {
   const root = document.documentElement;
-  if (!PRESET_IDS.includes(settings.preset)) settings.preset = settings.theme === 'dark' ? 'midnight-glass' : 'pure-light';
+  if (!PRESET_IDS.includes(settings.preset) && settings.preset !== 'custom') settings.preset = settings.theme === 'dark' ? 'midnight-glass' : 'pure-light';
+  if (!/^#[0-9a-f]{6}$/i.test(settings.accent || '')) settings.accent = '#087bff';
   root.dataset.theme = settings.theme;
   root.dataset.preset = settings.preset;
   document.body.dataset.taskbarPos = settings.taskbarPos;
@@ -420,7 +432,7 @@ function addRecent(name, appId, opts) {
 
 // ---------- App registry ----------
 const APPS = {};
-const PINNED = ['files','write','tables','slides','notes','browser','music','photos','paint','terminal','calculator','calendar','mail','store','clock','settings'];
+const PINNED = ['files','write','tables','slides','notes','browser','music','photos','paint','terminal','calculator','calendar','mail','store','clock','settings','themestudio'];
 function registerApp(id, def) { APPS[id] = Object.assign({ id, name:id, width:760, height:520, single:false }, def); }
 function openApp(appId, opts) { return WM.open(appId, opts || {}); }
 
@@ -730,7 +742,7 @@ const APP_INFO = {
   browser:{ d:'Dayo internal web pages', c:'Web' }, store:{ d:'Featured Dayo apps', c:'Web' },
   appcenter:{ d:'Web apps and packages', c:'Web' }, calculator:{ d:'Calculator', c:'Utilities' },
   clock:{ d:'Clock, timer and stopwatch', c:'Utilities' }, terminal:{ d:'Simulated Dayo shell', c:'System' },
-  settings:{ d:'Personalization and system settings', c:'System' }, security:{ d:'Account, sessions and permissions', c:'System' },
+  settings:{ d:'Personalization and system settings', c:'System' }, themestudio:{ d:'Themes, wallpapers, fonts and desktop styling', c:'System' }, security:{ d:'Account, sessions and permissions', c:'System' },
   runtime:{ d:'Package runtimes', c:'System' }, monitor:{ d:'Performance and app health', c:'System' },
   diagnostics:{ d:'System checks and error log', c:'System' },
 };
