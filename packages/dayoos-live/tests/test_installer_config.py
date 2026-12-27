@@ -67,6 +67,43 @@ class CalamaresConfigTests(unittest.TestCase):
         self.assertIn("sudo", groups)
         self.assertFalse(users["doAutologin"])
 
+    def test_unpackfs_actually_installs_os_files(self):
+        # Phase 10 audit finding: without unpackfs the target receives
+        # configuration but no operating system files.
+        settings = load_yaml(CALAMARES / "settings.conf")
+        exec_seq = settings["sequence"][1]["exec"]
+        self.assertIn("unpackfs", exec_seq)
+        # unpack after mount (target exists) and before bootloader/users
+        # configuration is applied to the unpacked system.
+        self.assertLess(exec_seq.index("mount"), exec_seq.index("unpackfs"))
+        self.assertLess(exec_seq.index("unpackfs"),
+                        exec_seq.index("bootloader"))
+        conf = load_yaml(CALAMARES / "modules" / "unpackfs.conf")
+        entry = conf["unpack"][0]
+        self.assertTrue(entry["source"].endswith("LiveOS/squashfs.img"))
+        self.assertEqual(entry["destination"], "")
+
+    def test_finished_step_and_no_unsupported_filesystems(self):
+        settings = load_yaml(CALAMARES / "settings.conf")
+        show_seq = settings["sequence"][0]["show"]
+        self.assertIn("finished", show_seq)
+        partition = load_yaml(CALAMARES / "modules" / "partition.conf")
+        offered = set(partition["availableFileSystemTypes"])
+        self.assertEqual(offered, {"ext4", "btrfs"})
+        self.assertNotIn("xfs", offered)
+        self.assertEqual(partition["biosMountPoint"], "/boot")
+
+    def test_partition_tools_present_in_both_lists(self):
+        for suite in ("trixie", "resolute"):
+            entries = set()
+            for line in (ROOT / "build" / f"packages.{suite}.list").read_text().splitlines():
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    entries.add(line)
+            for pkg in ("parted", "dosfstools", "btrfs-progs", "e2fsprogs",
+                        "dayoos-installer", "calamares"):
+                self.assertIn(pkg, entries, f"{pkg} missing from {suite} list")
+
 
 class PackageListTests(unittest.TestCase):
     def entries(self, suite):

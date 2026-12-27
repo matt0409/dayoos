@@ -14,6 +14,7 @@ dayoos-backup
 dayoos-compat
 dayoos-appcenter
 dayoos-devices
+dayoos-installer
 
 # --- Kernel & boot ---
 linux-image-amd64
@@ -69,6 +70,10 @@ sweeper
 
 # --- Installer & live session ---
 calamares
+parted
+dosfstools
+btrfs-progs
+e2fsprogs
 live-boot
 live-config
 live-tools

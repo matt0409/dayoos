@@ -1,0 +1,25 @@
+Source: dayoos-installer
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-installer
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, calamares, parted, dosfstools, btrfs-progs, e2fsprogs
+Recommends: dayoos-backup, dayoos-devices
+Description: Dayo OS Installer launcher, preflight and partition planner
+ Safety layer around the Calamares installer (the installation engine):
+ unprivileged preflight checks (firmware mode, hardware, RAM, battery,
+ live-media protection), disk inventory with existing-OS hints,
+ deterministic partition plans (erase / alongside) with strict
+ validation, post-install target verification, and recovery guidance
+ integrated with the Dayo Backup Manager (Phase 6).
+ .
+ This package never partitions, formats or copies anything itself.
+ Plans are previews with hard rules — the live-media disk is refused,
+ unsupported filesystems are refused, free space for alongside installs
+ must be measured, never guessed — and Calamares executes only after
+ its own confirmations. Launching is confirmation-gated and elevated
+ via pkexec. Passwords are never handled by this package.

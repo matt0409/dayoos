@@ -170,6 +170,16 @@ diagnostics; ISO lists gain pciutils/usbutils/smartmontools/lm-sensors
 `docs/DAYO-OS-PHASE9-DEVICES-REPORT.md`). Physical-hardware/VM
 verification pending a capable host.
 
+**Phase 10 (user numbering) — Native Installer & Partition Manager.** ✅
+Implemented as `dayoos-installer` (preflight, disk inventory, partition
+planner/validator, target verification, recovery) around the shipped
+Calamares engine — including the audit-found missing `unpackfs` step that
+actually installs OS files, parted/dosfstools/btrfs-progs/e2fsprogs in
+both ISO lists, and ext4/btrfs-only filesystem offers (see
+`docs/DAYO-OS-PHASE10-INSTALLER-AUDIT.md` and
+`docs/DAYO-OS-PHASE10-INSTALLER-REPORT.md`). Real VM/physical installs
+pending a capable host.
+
 **Phase 10 — Linux Runtime.** DEB install via existing tools, Flatpak
 (Flathub remote + portals), AppImage support libraries (`libfuse`), runtime
 health view. *(Mostly package/config work on the shipped desktop.)*

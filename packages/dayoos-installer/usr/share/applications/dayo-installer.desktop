@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install Dayo OS
+GenericName=System Installer
+Comment=Install Dayo OS onto this computer (Calamares)
+Exec=dayo-installer
+Icon=dayo-installer
+Terminal=false
+Categories=System;Core;
+Keywords=install;partition;disk;setup;calamares;
+StartupNotify=true
