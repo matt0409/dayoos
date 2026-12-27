@@ -1,0 +1,96 @@
+name: Build DAYO OS ISO
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ISO (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+          - arch: arm64
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU (for ARM64 build)
+        uses: docker/setup-qemu-action@v3
+
+      - name: Build ISO
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          chmod +x build-iso.sh
+          ./build-iso.sh
+
+      - name: Rename checksum file for this architecture
+        run: |
+          cp out/SHA256SUMS "out/SHA256SUMS-${{ matrix.arch }}"
+          ls -lh out/
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dayoos-iso-${{ matrix.arch }}
+          path: out/*.iso
+          retention-days: 30
+
+      - name: Upload checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: dayoos-checksums-${{ matrix.arch }}
+          path: out/SHA256SUMS-${{ matrix.arch }}
+          retention-days: 30
+
+  source-zip:
+    name: Source zip
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create source zip
+        run: |
+          VERSION=$(cat VERSION 2>/dev/null || echo "1.0.0")
+          mkdir -p dist
+          zip -r "dist/dayoos-${VERSION}-source.zip" . \
+            -x "out/*" ".git/*" "dist/*"
+          ls -lh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dayoos-source-zip
+          path: dist/*.zip
+          retention-days: 30
+
+  release:
+    name: Publish release
+    needs: [build, source-zip]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          body: |
+            ## DAYO OS ${{ github.ref_name }}
+
+            Bootable live/install ISO for x86_64 PCs and ARM64 devices.
+            See [INSTALL.md](https://github.com/matt0409/dayoos/blob/main/docs/INSTALL.md)
+            for flashing + install steps, and verify with `sha256sum -c SHA256SUMS-<arch>`.

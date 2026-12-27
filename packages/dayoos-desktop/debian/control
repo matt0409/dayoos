@@ -1,0 +1,12 @@
+Source: dayoos-desktop
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-desktop
+Architecture: all
+Description: DAYO OS dayoos-desktop meta-package
+ Meta-package pulling in the DAYO OS dayoos-desktop package set.
+Depends: ${misc:Depends}, plasma-desktop, sddm, kde-plasma-desktop, breeze-theme, konsole, dolphin, firefox-esr, plasma-nm, plasma-pa

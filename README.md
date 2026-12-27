@@ -1,1 +1,96 @@
-# dayoos
+# DAYO OS
+
+**DAYO OS** is a free, fast, and friendly Linux distribution — built on
+**Debian 13 (Trixie)** with the **KDE Plasma** desktop. It ships as a single
+bootable **ISO** that runs live from USB or DVD, and installs to any PC,
+laptop, or ARM device in minutes.
+
+> *Dayo* — Filipino for "here you go." DAYO OS is here for everyone.
+
+## Download
+
+| File | What it is |
+|---|---|
+| `dayoos-<version>-amd64.iso` | 64-bit PC / laptop (Intel & AMD) |
+| `dayoos-<version>-arm64.iso` | ARM64 devices (Raspberry Pi 4/5, ARM laptops, SBCs) |
+| `dayoos-<version>-source.zip` | Full source code of this repository |
+
+Grab the latest release from the
+[Releases page](https://github.com/matt0409/dayoos/releases).
+Every ISO ships with a `SHA256SUMS` file so you can verify your download:
+
+```bash
+sha256sum -c SHA256SUMS
+```
+
+## Install in 3 steps
+
+1. **Write the ISO to a USB stick** (8 GB or larger) with
+   [Rufus](https://rufus.ie/) (Windows), [Ventoy](https://www.ventoy.net/)
+   (Windows/Linux), or `dd` (Linux/macOS):
+
+   ```bash
+   sudo dd if=dayoos-*.iso of=/dev/sdX bs=4M status=progress && sync
+   ```
+
+   > ⚠️ Replace `/dev/sdX` with your USB stick's device (check with
+   > `lsblk`). This erases the stick.
+
+2. **Boot from the stick** — restart the device and press the boot-menu key
+   (`F12`, `F8`, `Esc`, or `F2` depending on the brand). Pick **"Try DAYO OS"**
+   to test it live, or **"Install DAYO OS"** to go straight to the installer.
+
+3. **Follow the installer** — pick your language, keyboard, timezone, and
+   disk, then let it finish. Restart, remove the stick, and you're in.
+
+📖 Full guide: [docs/INSTALL.md](docs/INSTALL.md)
+
+## Features
+
+- **Debian 13 base** — rock-solid, 5 years of security updates, huge package pool
+- **KDE Plasma desktop** — fast, beautiful, fully customizable
+- **Live session** — try everything before installing; nothing is touched
+- **Calamares installer** — friendly graphical installer, works on any device
+- **Works everywhere** — x86_64 PCs/laptops and ARM64 boards (Raspberry Pi, etc.)
+- **Secure Boot ready** — UEFI + legacy BIOS hybrid ISO
+- **Offline-ready** — full firmware set included, Wi-Fi works out of the box
+- **Lightweight** — ~2 GB ISO, runs comfortably on 2 GB RAM
+
+## Build it yourself
+
+Requires [Docker](https://www.docker.com/). One command builds the ISO:
+
+```bash
+./build-iso.sh
+```
+
+The finished ISO lands in `./out/`. See [docs/BUILD.md](docs/BUILD.md) for
+details, options, and troubleshooting.
+
+## Project layout
+
+```
+build-iso.sh            # one-command ISO builder (Docker)
+build/
+  Dockerfile            # builder container (Debian 13 + build tools)
+  build.sh              # runs inside the container: rootfs → squashfs → ISO
+  packages.list         # packages installed into the image
+  iso/
+    grub.cfg            # boot menu (UEFI + BIOS)
+    make-iso.sh         # hybrid ISO writer (EFI shim + El Torito)
+  hooks/                # chroot hooks (locale, cleanup, manifest)
+packages/               # DAYO OS meta-packages (base / desktop / live)
+branding/               # logo, wallpaper, GRUB theme
+docs/                   # INSTALL.md, BUILD.md
+tools/                  # verify-iso.sh and helpers
+.github/workflows/      # CI: builds ISOs + source zip on every release
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE). DAYO OS is built on Debian and KDE Plasma,
+both free software under their respective licenses.
+
+---
+
+*Made with ❤️ in the Philippines. Mabuhay!*
