@@ -1,0 +1,536 @@
+#!/usr/bin/env python3
+"""`dayo-net` — Dayo Network Center CLI (Phase 25).
+
+  dayo-net status | doctor | why-disconnected
+  dayo-net interfaces | routes | listeners | history
+  dayo-net wifi status|scan|saved
+  dayo-net wifi connect-saved <name> --yes
+  dayo-net wifi connect <SSID> [--hidden] [--password-env VAR] --yes
+  dayo-net wifi disconnect <dev> --yes | forget <name> --yes
+  dayo-net wifi radio on|off --yes
+  dayo-net ethernet set-static <con> <CIDR> [--gateway G] [--dns a,b] --yes
+  dayo-net ethernet set-dhcp <con> --yes
+  dayo-net dns status|flush|lookup <host>
+  dayo-net dns set <con> (--dns a,b | --auto) --yes
+  dayo-net firewall status|enable|disable [--acknowledge-risk] --yes
+  dayo-net vpn status|profiles|kill-switch
+  dayo-net vpn connect <name> --yes | disconnect <name> --yes
+  dayo-net vpn import <file.conf|file.ovpn> --yes
+  dayo-net proxy system [--http URL] [--https URL] [--socks URL] [--no-proxy a,b] --yes
+  dayo-net proxy connection <con> [--http URL|--pac URL|--none] --yes
+  dayo-net monitor [--interval N]
+  dayo-net diag ping|traceroute|dns|mtu <host>
+  dayo-net diag tcp <host> <port> | http <url> | all [host]
+  dayo-net speedtest <url> --yes
+  dayo-net hotspot capability|start <SSID> [--password-env VAR] --yes|stop --yes
+  dayo-net advanced vlan <parent> <vid> --yes
+  dayo-net advanced bridge <name> [slaves...] --yes
+  dayo-net advanced bond <name> <mode> [slaves...] --yes
+  dayo-net advanced mtu <con> <mtu> --yes
+  dayo-net advanced route <con> <CIDR> [--gateway G] [--metric N] --yes
+  dayo-net intent "<text>" [--yes] | explain <topic>
+
+Exit codes: 0 ok · 1 failed/refused · 2 usage/not found ·
+3 needs confirmation. All statuses are read live from
+/sys, /proc, iproute2 and NetworkManager; absent tools
+report unavailable honestly. Passwords are never stored
+or logged by Dayo (prefer --password-env; plasma-nm
+secret entry avoids argv entirely).
+"""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    from pathlib import Path as _P
+    _dev_lib = _P(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from dayo_net import audit as _audit  # noqa: E402
+from dayo_net import config as _cfg  # noqa: E402
+from dayo_net import diagnostics as _diag  # noqa: E402
+from dayo_net import dns as _dns  # noqa: E402
+from dayo_net import engine  # noqa: E402
+from dayo_net import ethernet as _eth  # noqa: E402
+from dayo_net import firewall as _fw  # noqa: E402
+from dayo_net import hotspot as _hs  # noqa: E402
+from dayo_net import monitor as _mon  # noqa: E402
+from dayo_net import nmcli as _nm  # noqa: E402
+from dayo_net import proc as _proc  # noqa: E402
+from dayo_net import proxy as _proxy  # noqa: E402
+from dayo_net import speedtest as _speed  # noqa: E402
+from dayo_net import sysinfo as _sysinfo  # noqa: E402
+from dayo_net import vpn as _vpn  # noqa: E402
+from dayo_net import wifi as _wifi  # noqa: E402
+from dayo_net import advanced as _adv  # noqa: E402
+
+USAGE = __doc__
+ERRORS = (_nm.NmError, _wifi.WifiError,
+          _eth.EthernetError, _dns.DnsError,
+          _fw.FirewallError, _vpn.VpnError,
+          _proxy.ProxyError, _diag.DiagError,
+          _speed.SpeedTestError, _adv.AdvancedError,
+          _hs.HotspotError, _proc.ProcError,
+          _cfg.NetConfigError, ValueError, OSError)
+
+
+def _print(obj):
+    print(obj if isinstance(obj, str)
+          else json.dumps(obj, indent=2, default=str))
+
+
+def _opts(args):
+    out, pos = {}, []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.startswith("--") and i + 1 < len(args) \
+                and not args[i + 1].startswith("--"):
+            out[arg] = args[i + 1]
+            i += 2
+        elif arg.startswith("--"):
+            out[arg] = True
+            i += 1
+        else:
+            pos.append(arg)
+            i += 1
+    return pos, out
+
+
+def _need_yes(opts, what):
+    if "--yes" not in opts:
+        print(f"refused: {what} needs --yes confirmation",
+              file=sys.stderr)
+        return False
+    return True
+
+
+def _password(opts):
+    var = opts.get("--password-env")
+    if var:
+        return os.environ.get(str(var))
+    if opts.get("--password"):
+        print("warning: --password appears in process "
+              "listings; prefer --password-env or "
+              "plasma-nm", file=sys.stderr)
+        return str(opts["--password"])
+    return None
+
+
+def _split_csv(value):
+    return [v.strip() for v in str(value or "").split(",")
+            if v.strip()]
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-net {engine.ENGINE_VERSION} "
+              f"(Dayo Network Center)")
+        return 0
+    cmd, rest = args[0], args[1:]
+    pos, opts = _opts(rest)
+    state = _cfg.load_state()
+    try:
+        if cmd == "status":
+            _print(engine.overview())
+            return 0
+        if cmd == "doctor":
+            tools = {t: _proc.which(t) is not None for t in
+                     ("nmcli", "ip", "ss", "ping",
+                      "traceroute", "tracepath", "dig",
+                      "resolvectl", "nft", "wg", "openvpn",
+                      "strongswan", "iw", "ethtool",
+                      "rfkill", "curl")}
+            _print({"tools": tools,
+                    "interfaces": len(_sysinfo.interfaces()),
+                    "detail": "missing NM/diagnostic "
+                              "tools are guidance (App "
+                              "Center); kernel inventory "
+                              "works regardless"})
+            return 0
+        if cmd == "why-disconnected":
+            _print(engine.why_disconnected())
+            return 0
+        if cmd == "interfaces":
+            _print(_sysinfo.interfaces())
+            return 0
+        if cmd == "routes":
+            _print(_sysinfo.routes())
+            return 0
+        if cmd == "listeners":
+            _print(_sysinfo.listeners())
+            return 0
+        if cmd == "history":
+            _print({"history": _audit.read_history(50),
+                    "audit": _audit.read_audit(50)})
+            return 0
+        if cmd == "wifi":
+            action = pos[0] if pos else "status"
+            sub = pos[1:]
+            if action == "status":
+                _print(_wifi.status())
+                return 0
+            if action == "scan":
+                _print(_wifi.scan(sub[0] if sub else None))
+                return 0
+            if action == "saved":
+                _print(_wifi.saved_networks())
+                return 0
+            if action == "connect-saved":
+                if not sub:
+                    print("usage: dayo-net wifi "
+                          "connect-saved <name> --yes",
+                          file=sys.stderr)
+                    return 2
+                if not _need_yes(opts, "connect"):
+                    return 3
+                _print(_wifi.connect_saved(
+                    sub[0], confirm=True))
+                return 0
+            if action == "connect":
+                if not sub:
+                    print("usage: dayo-net wifi connect "
+                          "<SSID> [--password-env VAR] "
+                          "[--hidden] --yes",
+                          file=sys.stderr)
+                    return 2
+                if not _need_yes(opts, "connect"):
+                    return 3
+                _print(_wifi.connect_new(
+                    sub[0], password=_password(opts),
+                    hidden=bool(opts.get("--hidden")),
+                    confirm=True))
+                return 0
+            if action == "disconnect":
+                if not sub or not _need_yes(
+                        opts, "disconnect"):
+                    return 2 if not sub else 3
+                _print(_wifi.disconnect(sub[0],
+                                        confirm=True))
+                return 0
+            if action == "forget":
+                if not sub or not _need_yes(
+                        opts, "forget"):
+                    return 2 if not sub else 3
+                _print(_wifi.forget(sub[0], confirm=True))
+                return 0
+            if action == "radio":
+                if not sub or sub[0] not in ("on", "off"):
+                    print("usage: dayo-net wifi radio "
+                          "on|off --yes", file=sys.stderr)
+                    return 2
+                if not _need_yes(opts, "radio change"):
+                    return 3
+                _print(_wifi.set_radio(
+                    sub[0] == "on", confirm=True))
+                return 0
+            print(f"unknown wifi action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "ethernet":
+            action = pos[0] if pos else ""
+            sub = pos[1:]
+            if action == "set-static":
+                if len(sub) < 2:
+                    print("usage: dayo-net ethernet "
+                          "set-static <con> <CIDR> "
+                          "[--gateway G] [--dns a,b] --yes",
+                          file=sys.stderr)
+                    return 2
+                if not _need_yes(opts, "set-static"):
+                    return 3
+                _print(_eth.set_static(
+                    sub[0], sub[1],
+                    gateway=opts.get("--gateway"),
+                    dns=_split_csv(opts.get("--dns")),
+                    confirm=True))
+                return 0
+            if action == "set-dhcp":
+                if not sub or not _need_yes(
+                        opts, "set-dhcp"):
+                    return 2 if not sub else 3
+                _print(_eth.set_dhcp(sub[0],
+                                     confirm=True))
+                return 0
+            print("usage: dayo-net ethernet "
+                  "set-static|set-dhcp ...", file=sys.stderr)
+            return 2
+        if cmd == "dns":
+            action = pos[0] if pos else "status"
+            sub = pos[1:]
+            if action == "status":
+                _print(_dns.active())
+                return 0
+            if action == "lookup":
+                if not sub:
+                    print("usage: dayo-net dns lookup "
+                          "<host>", file=sys.stderr)
+                    return 2
+                _print(_dns.lookup(sub[0]))
+                return 0
+            if action == "flush":
+                _print(_dns.flush_cache())
+                return 0
+            if action == "set":
+                if not sub or not _need_yes(opts, "dns"):
+                    return 2 if not sub else 3
+                _print(_dns.set_connection_dns(
+                    sub[0],
+                    servers=_split_csv(opts.get("--dns")),
+                    search_domains=_split_csv(
+                        opts.get("--search")),
+                    automatic=bool(opts.get("--auto")),
+                    confirm=True))
+                return 0
+            print(f"unknown dns action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "firewall":
+            action = pos[0] if pos else "status"
+            if action == "status":
+                _print(_fw.status())
+                return 0
+            if action in ("enable", "disable"):
+                if not _need_yes(opts, "firewall"):
+                    return 3
+                _print(_fw.set_enabled(
+                    action == "enable", confirm=True,
+                    acknowledge_risk=bool(
+                        opts.get("--acknowledge-risk"))))
+                return 0
+            print("usage: dayo-net firewall "
+                  "status|enable|disable --yes",
+                  file=sys.stderr)
+            return 2
+        if cmd == "vpn":
+            action = pos[0] if pos else "status"
+            sub = pos[1:]
+            if action == "status":
+                _print(_vpn.tech_status())
+                return 0
+            if action == "profiles":
+                _print(_vpn.profiles())
+                return 0
+            if action == "kill-switch":
+                _print(_vpn.kill_switch_status())
+                return 0
+            if action == "connect":
+                if not sub or not _need_yes(
+                        opts, "vpn connect"):
+                    return 2 if not sub else 3
+                _print(_vpn.connect(sub[0], confirm=True))
+                return 0
+            if action == "disconnect":
+                if not sub or not _need_yes(
+                        opts, "vpn disconnect"):
+                    return 2 if not sub else 3
+                _print(_vpn.disconnect(sub[0],
+                                       confirm=True))
+                return 0
+            if action == "import":
+                if not sub or not _need_yes(
+                        opts, "vpn import"):
+                    return 2 if not sub else 3
+                _print(_vpn.import_profile(
+                    sub[0], confirm=True))
+                return 0
+            print(f"unknown vpn action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "proxy":
+            action = pos[0] if pos else ""
+            sub = pos[1:]
+            if action == "system":
+                if not _need_yes(opts, "system proxy"):
+                    return 3
+                _print(_proxy.set_system_proxy(
+                    http=opts.get("--http"),
+                    https=opts.get("--https"),
+                    socks=opts.get("--socks"),
+                    exclusions=_split_csv(
+                        opts.get("--no-proxy")),
+                    confirm=True))
+                return 0
+            if action == "connection":
+                if not sub or not _need_yes(
+                        opts, "connection proxy"):
+                    return 2 if not sub else 3
+                _print(_proxy.set_connection_proxy(
+                    sub[0], http=opts.get("--http"),
+                    https=opts.get("--https"),
+                    pac_url=opts.get("--pac"),
+                    confirm=True))
+                return 0
+            print("usage: dayo-net proxy system|"
+                  "connection ...", file=sys.stderr)
+            return 2
+        if cmd == "monitor":
+            interval = opts.get("--interval") or \
+                state.get("monitor_interval_s", 2)
+            _print(_mon.snapshot(
+                interval_s=float(interval)))
+            return 0
+        if cmd == "diag":
+            action = pos[0] if pos else "all"
+            sub = pos[1:]
+            target = sub[0] if sub else "127.0.0.1"
+            if action == "ping":
+                _print(_diag.ping(target))
+            elif action == "traceroute":
+                _print(_diag.traceroute(target))
+            elif action == "dns":
+                _print(_diag.dns_lookup(target))
+            elif action == "mtu":
+                _print(_diag.mtu_probe(target))
+            elif action == "tcp":
+                if len(sub) < 2:
+                    print("usage: dayo-net diag tcp "
+                          "<host> <port>", file=sys.stderr)
+                    return 2
+                _print(_diag.tcp_connect(sub[0],
+                                         int(sub[1])))
+            elif action == "http":
+                _print(_diag.http_check(target))
+            elif action == "all":
+                _print(_diag.run_all(target=target))
+            else:
+                print(f"unknown diag action {action!r}",
+                      file=sys.stderr)
+                return 2
+            return 0
+        if cmd == "speedtest":
+            if not pos:
+                print("usage: dayo-net speedtest <url> "
+                      "--yes (URL of a download test "
+                      "file you choose)",
+                      file=sys.stderr)
+                return 2
+            if not _need_yes(opts, "speed test"):
+                return 3
+            _print(_speed.run_test(
+                pos[0], confirm=True,
+                latency_target=str(
+                    opts.get("--latency-target")
+                    or "127.0.0.1")))
+            return 0
+        if cmd == "hotspot":
+            action = pos[0] if pos else "capability"
+            sub = pos[1:]
+            if action == "capability":
+                _print(_hs.capability())
+                return 0
+            if action == "start":
+                if not sub:
+                    print("usage: dayo-net hotspot start "
+                          "<SSID> [--password-env VAR] "
+                          "--yes", file=sys.stderr)
+                    return 2
+                if not _need_yes(opts, "hotspot"):
+                    return 3
+                _print(_hs.start(
+                    sub[0], password=_password(opts),
+                    device=opts.get("--ifname"),
+                    confirm=True))
+                return 0
+            if action == "stop":
+                if not _need_yes(opts, "hotspot stop"):
+                    return 3
+                _print(_hs.stop(
+                    sub[0] if sub else "Hotspot",
+                    confirm=True))
+                return 0
+            print(f"unknown hotspot action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "advanced":
+            action = pos[0] if pos else ""
+            sub = pos[1:]
+            if not _need_yes(opts, f"advanced {action}"):
+                return 3
+            if action == "vlan":
+                if len(sub) < 2:
+                    print("usage: dayo-net advanced vlan "
+                          "<parent> <vid> --yes",
+                          file=sys.stderr)
+                    return 2
+                _print(_adv.add_vlan(sub[0], sub[1],
+                                     confirm=True))
+            elif action == "bridge":
+                if not sub:
+                    print("usage: dayo-net advanced "
+                          "bridge <name> [slaves...] "
+                          "--yes", file=sys.stderr)
+                    return 2
+                _print(_adv.add_bridge(
+                    sub[0], slaves=sub[1:], confirm=True))
+            elif action == "bond":
+                if len(sub) < 2:
+                    print("usage: dayo-net advanced bond "
+                          "<name> <mode> [slaves...] "
+                          "--yes", file=sys.stderr)
+                    return 2
+                _print(_adv.add_bond(
+                    sub[0], slaves=sub[2:], mode=sub[1],
+                    confirm=True))
+            elif action == "mtu":
+                if len(sub) < 2:
+                    print("usage: dayo-net advanced mtu "
+                          "<con> <mtu> --yes",
+                          file=sys.stderr)
+                    return 2
+                _print(_adv.set_mtu(
+                    sub[0], sub[1], confirm=True))
+            elif action == "route":
+                if len(sub) < 2:
+                    print("usage: dayo-net advanced "
+                          "route <con> <CIDR> "
+                          "[--gateway G] --yes",
+                          file=sys.stderr)
+                    return 2
+                _print(_adv.add_static_route(
+                    sub[0], sub[1],
+                    gateway=opts.get("--gateway"),
+                    metric=opts.get("--metric"),
+                    confirm=True))
+            else:
+                print(f"unknown advanced action "
+                      f"{action!r}", file=sys.stderr)
+                return 2
+            return 0
+        if cmd == "intent":
+            text = " ".join(pos)
+            if not text:
+                print("usage: dayo-net intent \"<text>\"",
+                      file=sys.stderr)
+                return 2
+            result = engine.handle_intent(
+                text, confirm=bool(opts.get("--yes")))
+            _print(result)
+            if result.get("intent") == "unknown":
+                return 1
+            return 0
+        if cmd == "explain":
+            topic = pos[0] if pos else "status"
+            _print(engine.explain_with_ai(
+                topic, engine.overview()))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

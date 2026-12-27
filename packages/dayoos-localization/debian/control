@@ -1,0 +1,23 @@
+Source: dayoos-localization
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Homepage: https://github.com/matt0409/dayoos
+
+Package: dayoos-localization
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, locales, tzdata
+Recommends: fonts-noto-core, fonts-noto-cjk
+Suggests: fonts-noto-color-emoji, ibus, fcitx5
+Description: Dayo localization -- Language Center, language packs, regional formats
+ Dayo Language Center (Phase 24) for display language
+ priority ordering (English always kept as fallback),
+ region-independent date/time/number/currency/measurement
+ formats, keyboard layouts, input methods, timezone,
+ font/script readiness, SHA-256-verified language packs
+ and computed translation coverage. No language is
+ claimed fully supported until its translations are
+ reviewed and live-tested; changes apply per-user and
+ are verified by read-back.

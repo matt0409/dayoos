@@ -1,0 +1,15 @@
+{
+  "name": "en",
+  "rows": [
+    [{"id": "1", "label": "1", "text": "1"}, {"id": "2", "label": "2", "text": "2"}, {"id": "3", "label": "3", "text": "3"}, {"id": "4", "label": "4", "text": "4"}, {"id": "5", "label": "5", "text": "5"}, {"id": "6", "label": "6", "text": "6"}, {"id": "7", "label": "7", "text": "7"}, {"id": "8", "label": "8", "text": "8"}, {"id": "9", "label": "9", "text": "9"}, {"id": "0", "label": "0", "text": "0"}],
+    [{"id": "q", "label": "q", "text": "q"}, {"id": "w", "label": "w", "text": "w"}, {"id": "e", "label": "e", "text": "e"}, {"id": "r", "label": "r", "text": "r"}, {"id": "t", "label": "t", "text": "t"}, {"id": "y", "label": "y", "text": "y"}, {"id": "u", "label": "u", "text": "u"}, {"id": "i", "label": "i", "text": "i"}, {"id": "o", "label": "o", "text": "o"}, {"id": "p", "label": "p", "text": "p"}],
+    [{"id": "a", "label": "a", "text": "a"}, {"id": "s", "label": "s", "text": "s"}, {"id": "d", "label": "d", "text": "d"}, {"id": "f", "label": "f", "text": "f"}, {"id": "g", "label": "g", "text": "g"}, {"id": "h", "label": "h", "text": "h"}, {"id": "j", "label": "j", "text": "j"}, {"id": "k", "label": "k", "text": "k"}, {"id": "l", "label": "l", "text": "l"}],
+    [{"id": "z", "label": "z", "text": "z"}, {"id": "x", "label": "x", "text": "x"}, {"id": "c", "label": "c", "text": "c"}, {"id": "v", "label": "v", "text": "v"}, {"id": "b", "label": "b", "text": "b"}, {"id": "n", "label": "n", "text": "n"}, {"id": "m", "label": "m", "text": "m"}]
+  ],
+  "bottom": [
+    {"id": "Shift", "label": "Shift", "action": "shift", "weight": 2},
+    {"id": "Return", "label": "Enter", "action": "Return", "weight": 2},
+    {"id": "space", "label": "Space", "action": "space", "weight": 5},
+    {"id": "BackSpace", "label": "⌫", "action": "BackSpace", "weight": 2}
+  ]
+}

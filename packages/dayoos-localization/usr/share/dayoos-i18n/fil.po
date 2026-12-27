@@ -1,0 +1,141 @@
+# Dayo OS — Filipino (Filipino) catalog.
+# Translated for Phase 24 from the en master. Reviewer
+# check pending with a native speaker before any
+# "fully supported" claim (see TRANSLATION_CONTRIBUTION_GUIDE).
+msgid ""
+msgstr ""
+"Project-Id-Version: dayoos-i18n 1.0\n"
+"Language: fil\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Version: 1.0.0\n"
+
+msgid "Dayo Language Center"
+msgstr "Sentro ng Wika ng Dayo"
+
+msgid "Display Language"
+msgstr "Wika ng Display"
+
+msgid "Region & Formats"
+msgstr "Rehiyon at Mga Format"
+
+msgid "Keyboard & Input"
+msgstr "Keyboard at Input"
+
+msgid "Timezone"
+msgstr "Sona ng Oras"
+
+msgid "Fonts"
+msgstr "Mga Font"
+
+msgid "Language Packs"
+msgstr "Mga Pack ng Wika"
+
+msgid "Translation Status"
+msgstr "Katayuan ng Salin"
+
+msgid "Choose your display language. English is always kept as fallback."
+msgstr "Piliin ang iyong wikang pang-display. Laging nananatiling fallback ang Ingles."
+
+msgid "Preferred language order"
+msgstr "Gustong pagkakasunod ng wika"
+
+msgid "Add language"
+msgstr "Magdagdag ng wika"
+
+msgid "Remove language"
+msgstr "Alisin ang wika"
+
+msgid "Region (independent of language)"
+msgstr "Rehiyon (hindi nakadepende sa wika)"
+
+msgid "Preview for this region:"
+msgstr "Preview para sa rehiyong ito:"
+
+msgid "Keyboard layouts (XKB codes, comma separated)"
+msgstr "Mga layout ng keyboard (XKB code, pinaghihiwalay ng kuwit)"
+
+msgid "Input method"
+msgstr "Paraan ng input"
+
+msgid "None"
+msgstr "Wala"
+
+msgid "Apply"
+msgstr "Ilapat"
+
+msgid "Undo"
+msgstr "I-undo"
+
+msgid "Restore defaults"
+msgstr "Ibalik ang mga default"
+
+msgid "Current system language takes effect at next login."
+msgstr "Magkakabisa ang kasalukuyang wika ng system sa susunod na pag-login."
+
+msgid "Verified install"
+msgstr "Na-verify na pag-install"
+
+msgid "Remove pack"
+msgstr "Alisin ang pack"
+
+msgid "Coverage"
+msgstr "Nasalin (%)"
+
+msgid "Fonts for the selected language"
+msgstr "Mga font para sa napiling wika"
+
+msgid "Missing-glyph risk"
+msgstr "Posibleng nawawalang glyph"
+
+msgid "Ready"
+msgstr "Handa na"
+
+msgid "Settings applied and verified."
+msgstr "Naipatupad at na-verify ang mga setting."
+
+msgid "Change needs confirmation first."
+msgstr "Kailangan munang kumpirmahin ang pagbabago."
+
+msgid "date"
+msgstr "petsa"
+
+msgid "time"
+msgstr "oras"
+
+msgid "number"
+msgstr "numero"
+
+msgid "currency"
+msgstr "pera"
+
+msgid "24-hour clock"
+msgstr "24-oras na orasan"
+
+msgid "12-hour clock"
+msgstr "12-oras na orasan"
+
+msgid "%(n)d language pack installed"
+msgid_plural "%(n)d language packs installed"
+msgstr[0] "%(n)d pack ng wika ang na-install"
+msgstr[1] "%(n)d mga pack ng wika ang na-install"
+
+msgid "%(n)d file changed"
+msgid_plural "%(n)d files changed"
+msgstr[0] "%(n)d file ang nabago"
+msgstr[1] "%(n)d mga file ang nabago"
+
+msgid "No pack installed yet."
+msgstr "Wala pang na-install na pack."
+
+msgid "Install verified pack"
+msgstr "I-install ang na-verify na pack"
+
+msgid "Fonts are detected by family name on this system."
+msgstr "Natutukoy ang mga font ayon sa pangalan ng pamilya sa system na ito."
+
+msgid "Week starts on"
+msgstr "Nagsisimula ang linggo sa"
+
+msgid "Measurement system"
+msgstr "Sistema ng pagsukat"

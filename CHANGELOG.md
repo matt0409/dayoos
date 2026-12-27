@@ -17,6 +17,84 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 25 — Advanced Networking & Connectivity Center)
+
+- Network Center (`dayoos-network`): `dayo-net` CLI + GUI over
+  NetworkManager via structured `nmcli` argv (ISO's single
+  connection manager; no systemd-networkd/UFW/firewalld
+  introduced, plasma-nm stays the panel applet). Wi-Fi
+  scan/connect/saved/forget/radio with secrets kept in NM
+  only (never displayed/logged by Dayo), Ethernet DHCP/static
+  with strict validation + backup/rollback, per-connection
+  DNS (NM owns resolv.conf; no hardcoded provider), firewall
+  status/rules delegated to Security Center's single
+  nftables executor, VPN detection/profiles/import (no
+  provider bundled, no anonymity claim, kill switch honestly
+  NOT IMPLEMENTED reliable), system+per-connection proxy
+  (no stored credentials), live /proc-counter monitoring
+  (caller-sampled, no daemon), diagnostics toolkit
+  (ping/traceroute-when-present/DNS/TCP/HTTP/MTU/routes with
+  validated argv + timeouts), opt-in speed test to a
+  user-chosen server, capability-gated hotspot, advanced
+  VLAN/bridge/bond/MTU/static-route operations with backups
+  and rollback, connection history/audit, and AI intents
+  (detected-vs-possible-cause diagnosis; no arbitrary shell,
+  no polkit bypass). Live Wi-Fi/VPN/hotspot/applies are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (sandbox has no
+  nmcli/wireless); inventory/monitor/loopback diagnostics
+  proven live.
+- ISO: `dayoos-network` added to both package lists
+  (SBOM trixie 124 / resolute 123 components).
+
+### Added (Phase 24 — Localization & Global Language Support)
+
+- Localization layer (`dayoos-localization`): Dayo Language
+  Center GUI + `dayo-lang` CLI over the `dayo_i18n` engine —
+  display-language priority chain with English always as
+  fallback, region-independent date/time/number/currency/
+  measurement formats (incl. Indian grouping, Buddhist year,
+  Arabic-Indic digits), XKB keyboard layouts via KWin,
+  IBus/Fcitx5 env selection (no IME bundled), IANA timezone
+  via tzdb/timedatectl, font/script readiness detection,
+  SHA-256-verified language packs with manifest-scoped
+  removal, centralized PO catalogs with stdlib parser and
+  CLDR plurals (en master 42 keys; fil 100% file coverage
+  pending native review, es 64%, ar 60% — computed, no
+  language claimed fully supported), RTL direction/icons/
+  bidi helpers, contribution validation tooling, and
+  multilingual AI intents (read-only explanations; no
+  private text sent anywhere by localization code).
+  Changes apply per-user (Plasma env + KDE Translations +
+  KWin Xkb) with read-back verification. Live Plasma/
+  SDDM/Calamares rendering, IME text entry and glyph
+  rendering NOT TESTED (sandbox has no display/IME/fonts
+  tooling); retrofitting pre-existing Dayo apps is
+  inventoried PARTIAL (see audit).
+- ISO: `dayoos-localization` added to both package lists
+  (SBOM trixie 123 / resolute 122 components).
+
+### Added (Phase 23 — Accessibility & Inclusive Experience)
+
+- Accessibility layer (`dayoos-accessibility`): real KDE-backed
+  settings with read-back verification + undo snapshots (text/
+  interface scale, high contrast via detected look-and-feel,
+  cursor, color inversion/color-vision correction, reduced
+  motion/transparency, AccessX keys, repeat/pointer — latter
+  labelled PARTIAL), Orca screen-reader enable/autostart
+  management, local TTS (Piper/eSpeak-NG/Speech Dispatcher)
+  with manifest-scoped voice install/remove, local whisper
+  dictation (explicit mic action, recordings deleted by
+  default, transcripts never logged), hearing levers (pactl
+  mono/balance/volume, visual alerts), native on-screen
+  keyboard (ydotool/wtype/xdotool, labelled clipboard
+  fallback, no predictive text by design), validated
+  profiles with strict import, confirmation-gated AI intents,
+  Accessibility Center GUI + `dayo-access` CLI. Stock
+  defaults; nothing auto-starts. Live Plasma/Orca/hardware
+  behaviour NOT TESTED (sandbox has none of the tools).
+- ISO: `dayoos-accessibility` added to both package lists
+  (SBOM trixie 122 / resolute 121 components).
+
 ### Added (Phase 22 — Smart Home & IoT Integration)
 
 - Optional smart-home layer (`dayoos-smarthome`): Home Assistant

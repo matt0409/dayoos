@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Network Center
+Comment=Wi-Fi, Ethernet, VPN, DNS, firewall status, monitoring and diagnostics
+Exec=dayo-network-center
+Icon=org.dayoos.NetworkCenter
+Terminal=false
+Categories=Settings;Network;
+StartupWMClass=org.dayoos.NetworkCenter

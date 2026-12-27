@@ -24,6 +24,9 @@ dayoos-maintenance
 dayoos-sdk
 dayoos-cloud
 dayoos-smarthome
+dayoos-accessibility
+dayoos-localization
+dayoos-network
 nftables
 clamav
 clamav-freshclam

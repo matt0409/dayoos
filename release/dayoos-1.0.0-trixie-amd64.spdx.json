@@ -5,7 +5,7 @@
   "name": "dayoos-1.0.0-trixie-amd64",
   "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-trixie-amd64-a64cd059-9533-53dd-9d6f-359b677ebe12",
   "creationInfo": {
-    "created": "2026-12-27T12:42:41Z",
+    "created": "2026-12-27T13:09:45Z",
     "creators": [
       "Tool: dayoos-make-sbom (tools/make_sbom.py)",
       "Organization: DAYO OS Project"
@@ -329,6 +329,26 @@
       "comment": "Upstream Debian component; see /usr/share/doc/curl/copyright in the image."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-accessibility",
+      "name": "dayoos-accessibility",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-accessibility@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-ai",
       "name": "dayoos-ai",
       "versionInfo": "NOASSERTION",
@@ -549,6 +569,26 @@
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-localization",
+      "name": "dayoos-localization",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-localization@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-maintenance",
       "name": "dayoos-maintenance",
       "versionInfo": "NOASSERTION",
@@ -564,6 +604,26 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:deb/debian/dayoos-maintenance@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-network",
+      "name": "dayoos-network",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-network@?arch=amd64&distro=trixie"
         }
       ],
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
@@ -2329,6 +2389,11 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-accessibility"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-ai"
     },
     {
@@ -2384,7 +2449,17 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-localization"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-maintenance"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-network"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

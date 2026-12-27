@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Language Center
+Comment=Display language, region, keyboard, timezone, fonts and verified language packs
+Exec=dayo-language-center
+Icon=org.dayoos.LanguageCenter
+Terminal=false
+Categories=Settings;System;
+StartupWMClass=org.dayoos.LanguageCenter

@@ -208,3 +208,79 @@ Dayo Smart Home implemented + 37 tests (484/484 total). Honest limits:
 - Optional deps (mosquitto/bluez/avahi-utils) detected and
   guided via App Center; never silently installed.
 - **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 23 update (Accessibility & Inclusive Experience)
+
+Dayo Accessibility implemented + 43 tests (527/527 total). Honest limits:
+
+- Sandbox has no KDE session, Orca, speech engines, whisper,
+  pactl, or key injectors: applies are proven at file/argv
+  level (temp KDE dirs, fake runners, stub binaries). Live
+  Plasma behaviour, Orca announcements, audible TTS/mic STT,
+  OSK typing into real windows = NOT TESTED.
+- AccessX keys (sticky/slow/bounce/mouse) and pointer
+  settings are PARTIAL: written+verified in KDE files, but
+  Wayland honouring varies by Plasma version/session.
+- High-contrast apply needs a contrast look-and-feel package
+  present (detection-driven; absent → honest refusal).
+  Interface scale is Qt-apps/next-login scoped. Focus-ring
+  width applies to Dayo apps only. Wallpaper luminance
+  supports PPM/PGM only. Automatic captions NOT IMPLEMENTED
+  (manual local dictation only). Screen flash usually
+  unavailable (no KWin scripting bus detection in v1).
+- OSK predictive text NOT IMPLEMENTED (deliberate privacy
+  decision); login-screen OSK and Calamares installer theme
+  changes NOT SUPPORTED in v1.
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 24 update (Localization & Global Language Support)
+
+Dayo Localization implemented + 69 tests (596/596 total expected). Honest limits:
+
+- Sandbox has no KDE/display, msgfmt/xgettext, fc-list,
+  setxkbmap, ibus or fcitx5: applies are proven at
+  file/env level (temp HOME/KDE dirs, stdlib PO parser).
+  Live Plasma/SDDM/Calamares rendering in any language,
+  RTL widget mirroring, IME text entry (ja/zh/ko/ar),
+  CJK/Arabic/Indic/emoji glyph rendering = NOT TESTED.
+- Coverage is computed vs the 42-key English master:
+  fil 100% *file* coverage still needs native-speaker
+  review + live testing before any "fully supported"
+  claim; es 64% / ar 60% partial; other registry
+  languages have no pack (English fallback).
+- Retrofitting catalog `tr()` into the ~15 pre-existing
+  Dayo apps is inventoried PARTIAL (audit): the Language
+  Center is fully catalog-driven; older apps keep their
+  strings until migrated app-by-app. Visual keyboard
+  layout preview NOT IMPLEMENTED in v1 (XKB codes edited
+  textually; format previews cover date/number/currency).
+- Timezone set needs a systemd bus (timedatectl): without
+  it the preference persists and is reported honestly.
+  Fonts are detected by family name; suggested packages
+  install via App Center only.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+
+## Phase 25 update (Advanced Networking & Connectivity Center)
+
+Dayo Network Center implemented + 65 tests (661/661 total). Honest limits:
+
+- Sandbox has no nmcli/iw/wireless/VPN binaries or KDE:
+  Wi-Fi association/scan, VPN tunnels, hotspot AP mode,
+  advanced live applies and GUI rendering are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (fake-runner argv/
+  parser tested). Inventory, counters, loopback ping/TCP
+  and the loopback speed-test server run live.
+- Kill switch NOT IMPLEMENTED (reliable): NetworkManager
+  has no native switch and Dayo will not strand users
+  with egress-blocking rules; provider switch advised.
+  Upload speed not measured (no trusted echo endpoint);
+  traceroute/dig absent from ISO lists (detected +
+  guided, tools in Suggests).
+- DNS: NM owns resolv.conf (no systemd-resolved in ISO);
+  DoT/DoH only where resolver/tooling supports it.
+  Firewall changes remain Security Center's executor
+  (pkexec) — live kernel applies NOT TESTED here.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).
