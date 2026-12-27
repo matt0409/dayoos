@@ -17,6 +17,24 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 22 — Smart Home & IoT Integration)
+
+- Optional smart-home layer (`dayoos-smarthome`): Home Assistant
+  REST + WebSocket clients (user-configured instance, bearer
+  token in Secret Service/memory only), minimal MQTT 3.1.1
+  client (TLS verification, publish allowlist, HA discovery
+  parsing), safety classifier gating locks/covers/cameras/
+  climate (confirmation-required; cameras blocked without an
+  explicit grant), automations/scenes via HA's engine,
+  Zigbee2MQTT bridge parsing + coordinator detection (pairing
+  guidance only), EXPERIMENTAL Matter/Thread detection,
+  Bluetooth via Phase 9, permission-gated SSDP/mDNS discovery,
+  rule-based AI intents over real inventory, Smart Home Center
+  GUI + `dayo-home` CLI. All off by default; no listener, no
+  background service, no simulated devices shown as real.
+- ISO: `dayoos-smarthome` added to both package lists (SBOM
+  trixie 121 / resolute 120 components).
+
 ### Added (Phase 21 — Cloud Ecosystem & Device Synchronization)
 
 - Optional cloud layer (`dayoos-cloud`): Dayo ID OIDC client

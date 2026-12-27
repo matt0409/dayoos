@@ -54,7 +54,7 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
-**Release status: pre-release (Phase 21 Cloud Ecosystem implemented; NOT READY
+**Release status: pre-release (Phase 22 Smart Home implemented; NOT READY
 for publication — first ISO build/boot verification still pending).** All native components (installer,
 backup, App Center, compatibility, Device Manager, Update Center,
 Performance Center, Security Center) are implemented and unit-tested
@@ -89,6 +89,11 @@ before downloading or publishing anything.
   paired LAN sharing with hash-verified transfers, clipboard
   sensitive-content policy, policy-first remote access (off, audited,
   no listener). The OS is fully functional offline (Phase 21)
+- **Dayo Smart Home** — optional, off by default: Home Assistant (REST +
+  WebSocket) and MQTT clients for services you run, Zigbee2MQTT bridge
+  reading, EXPERIMENTAL Matter/Thread detection, Phase 9 Bluetooth,
+  permission-gated LAN discovery, safety-gated device control; see
+  docs/SMART_HOME_OVERVIEW.md (Phase 22)
 - **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — see [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md) for minimums

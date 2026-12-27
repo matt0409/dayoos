@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Smart Home Center
+GenericName=Smart Home & IoT
+Comment=Home Assistant, MQTT, Zigbee, Matter/Thread (experimental), Bluetooth and LAN discovery — optional, off by default
+Exec=dayo-smarthome-center
+Icon=dayoos-smarthome
+Terminal=false
+Categories=System;Network;
+Keywords=smart home;iot;home assistant;mqtt;zigbee;matter;bluetooth;automation;
+StartupNotify=true
