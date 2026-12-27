@@ -1,7 +1,10 @@
-# DAYO OS builder container — Debian 13 (Trixie) with ISO build tools.
+# DAYO OS builder container — ISO build tools on the target distro base.
 # The build runs debootstrap + chroot inside this container (see build.sh),
 # so no host packages are needed beyond Docker.
-FROM debian:trixie
+# Default: Debian 13 (Trixie) builder. Ubuntu builds pass
+# --build-arg BASE_IMAGE=ubuntu:26.04 (see build-iso.sh DISTRO=ubuntu).
+ARG BASE_IMAGE=debian:trixie
+FROM ${BASE_IMAGE}
 
 ARG TARGETARCH
 ARG DEBIAN_FRONTEND=noninteractive

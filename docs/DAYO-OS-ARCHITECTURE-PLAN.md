@@ -1,7 +1,11 @@
 # Dayo OS — Master Architecture Direction & Ubuntu Migration Plan
 
-**Status:** Assessment complete. **No foundation change has been made.**
-Switching the base (or any item marked ⚠️) requires explicit approval.
+**Status:** Assessment complete; **owner approvals granted 2026-12-27**
+("All approve please") for all four decisions in §6. Phase 7 dual-base
+infrastructure and Phase 8 installer configuration are implemented
+(code-complete; ISO build + VM boot gates still pending — see
+`docs/DAYO-OS-PHASE7-REPORT.md`). The default base remains Debian until
+that gate passes.
 **Date:** 2026-12-27 · **Branch/PR:** `arena/3488905e-dayoos` / PR #3
 
 This document records the inspection required before any new implementation
@@ -183,17 +187,18 @@ claim tested/bootable status without executed evidence.
 | Firewall UI/state | `ufw`/`gufw` or nftables service | ❌ |
 | Installer | Calamares **config** (not a package) | ❌ config missing |
 
-## 6. Decisions required from the project owner
+## 6. Decisions required from the project owner — APPROVED 2026-12-27
 
-1. ⚠️ Approve the Phase 7 dual-base spike and, later, the default-base switch
-   (recommended target: Ubuntu 26.04 LTS, amd64 first).
-2. ⚠️ Installer ownership: ship Dayo Calamares config + `liveuser` removal
-   (recommended in Phase 8 regardless of base — it is a live security gap).
-3. ⚠️ Browser track fate: freeze as prototype/reference (recommended) vs
-   delete — deletion requires explicit approval and will not happen silently.
-4. ⚠️ Firmware/redistribution audit for `restricted`/`multiverse` components
-   if Ubuntu is adopted; and GAPPS/WineHQ/Steam inclusion-or-detection policy
-   (recommended: detect/user-install, bundle neither proprietary payloads).
+1. ✅ **Approved:** Phase 7 dual-base spike and, later, the default-base switch
+   (target: Ubuntu 26.04 LTS, amd64 first). Default flips only after the
+   VM gate passes.
+2. ✅ **Approved:** Installer ownership: ship Dayo Calamares config +
+   `liveuser` removal (Phase 8; implemented in the Phase 7/8 patch).
+3. ✅ **Approved:** Browser track frozen as prototype/reference. No deletion;
+   no new browser-only system features.
+4. ✅ **Approved:** Firmware/redistribution audit + detect/user-install policy
+   for GAPPS/WineHQ/Steam (bundle no proprietary payloads beyond distro
+   archive components). See `docs/DAYOOS-POLICY-AUDIT.md`.
 
 ## 7. Files in this assessment
 

@@ -84,7 +84,7 @@ build-iso.sh            # one-command ISO builder (Docker)
 build/
   Dockerfile            # builder container (Debian 13 + build tools)
   build.sh              # runs inside the container: rootfs → squashfs → ISO
-  packages.list         # packages installed into the image
+  packages.{trixie,resolute}.list         # packages installed into the image
   iso/
     grub.cfg            # boot menu (UEFI + BIOS)
     make-iso.sh         # hybrid ISO writer (EFI shim + El Torito)

@@ -7,7 +7,7 @@
 #   /cache  apt archive cache between builds
 #   /out    where the finished ISO + SHA256SUMS are written
 #
-# Steps: debootstrap → install packages.list → chroot hooks →
+# Steps: debootstrap → install packages.<suite>.list → chroot hooks →
 #        squashfs → kernel/initrd → hybrid ISO (make-iso.sh).
 set -euo pipefail
 
@@ -22,7 +22,25 @@ SRC=/tmp/src
 WORK=/work
 CACHE=/cache/apt
 OUT=/out
-SUITE=trixie
+# Dual-base build (Phase 7 spike): default stays Debian/trixie until the
+# Ubuntu-based ISO passes the VM boot gate; select with DAYOOS_DISTRO
+# (exported by build-iso.sh DISTRO=ubuntu) or DAYOOS_SUITE/MIRROR directly.
+DISTRO="${DAYOOS_DISTRO:-debian}"
+case "$DISTRO" in
+    debian)
+        SUITE="${DAYOOS_SUITE:-trixie}"
+        MIRROR="${DAYOOS_MIRROR:-http://deb.debian.org/debian}"
+        COMPONENTS="${DAYOOS_COMPONENTS:-main contrib nonfree nonfree-firmware}"
+        ;;
+    ubuntu)
+        SUITE="${DAYOOS_SUITE:-resolute}"
+        MIRROR="${DAYOOS_MIRROR:-http://archive.ubuntu.com/ubuntu}"
+        COMPONENTS="${DAYOOS_COMPONENTS:-main restricted universe multiverse}"
+        ;;
+    *) echo "Unsupported DISTRO: $DISTRO (use debian or ubuntu)" >&2; exit 1 ;;
+esac
+PACKAGES_LIST="$SRC/build/packages.${SUITE}.list"
+[ -f "$PACKAGES_LIST" ] || PACKAGES_LIST="$SRC/build/packages.list"
 VOLID=DAYOOS
 ARCH="${DAYOOS_ARCH:-amd64}"
 VERSION="${DAYOOS_VERSION:-$(cat "$SRC/VERSION" 2>/dev/null || echo 1.0.0)}"
@@ -37,17 +55,22 @@ SQUASH=$WORK/squashfs-root
 mkdir -p "$CACHE/archives/partial" "$OUT"
 
 # ---------------------------------------------------------------- debootstrap
-log "Debootstrapping Debian $SUITE ($ARCH)…"
+log "Debootstrapping $DISTRO $SUITE ($ARCH) from $MIRROR…"
 rm -rf "$ROOTFS"
-debootstrap --arch="$ARCH" --variant=minbase "$SUITE" "$ROOTFS" \
-    http://deb.debian.org/debian
+debootstrap --arch="$ARCH" --variant=minbase \
+    --components="$COMPONENTS" "$SUITE" "$ROOTFS" "$MIRROR"
 
 # ---------------------------------------------------------------- packages
-log "Installing packages from build/packages.list…"
-# Build the DAYO OS meta-packages first so packages.list can install them.
+log "Installing packages from $PACKAGES_LIST…"
+# Build the DAYO OS meta-packages first so the package list can install them.
+# (Snapshot copies only: per-distro Depends adjustments never touch the repo.)
 for pkg in "$SRC"/packages/*/; do
     [ -f "$pkg/debian/control" ] || continue
-    ( cd "$pkg" && dpkg-buildpackage -b -us -uc --no-sign >/dev/null 2>&1 ) || \
+    ( cd "$pkg" \
+      && if [ "$DISTRO" = ubuntu ]; then \
+             sed -i 's/linux-image-amd64/linux-image-generic/g' debian/control; \
+         fi \
+      && dpkg-buildpackage -b -us -uc --no-sign >/dev/null 2>&1 ) || \
         echo "  (meta-package $(basename "$pkg") built via apt fallback)"
 done
 # Copy any locally built .debs into the rootfs and install everything.
@@ -56,10 +79,14 @@ find "$SRC/packages" -name '*.deb' -exec cp {} "$ROOTFS/dayoos-debs/" \; 2>/dev/
 
 # The dayoos-* meta-packages are built locally above, so keep them out of
 # the remote apt line and install the .debs separately below.
-PKGS=$(grep -v '^[[:space:]#]' "$SRC/build/packages.list" \
+PKGS=$(grep -v '^[[:space:]#]' "$PACKAGES_LIST" \
     | grep -v '^[[:space:]]*$' \
     | grep -v -E '^[[:space:]]*dayoos-(base|desktop|live|backup)[[:space:]]*$' \
     | tr '\n' ' ')
+# Ubuntu kernel meta-package name differs (also on amd64).
+if [ "$DISTRO" = ubuntu ]; then
+    PKGS=$(echo "$PKGS" | sed -e 's/linux-image-amd64/linux-image-generic/')
+fi
 # On arm64 the amd64-only package names don't exist; swap kernel/boot names.
 if [ "$ARCH" = arm64 ]; then
     PKGS=$(echo "$PKGS" | sed -e 's/linux-image-amd64/linux-image-arm64/' \

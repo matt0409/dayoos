@@ -1,7 +1,10 @@
-# DAYO OS — packages installed into the live image.
+# DAYO OS — packages installed into the live image (Debian 13 "trixie").
 # One package per line; lines starting with # are comments.
 # The image is built without Recommends to keep it lean; anything a
 # package truly needs is pulled in as a Depends.
+# Ubuntu builds use build/packages.resolute.list instead (see
+# docs/DAYO-OS-ARCHITECTURE-PLAN.md); verify any list with
+# tools/check-distro-packages.sh inside the target distro.
 
 # --- Meta-packages (DAYO OS own) ---
 dayoos-base
@@ -53,6 +56,8 @@ kcalc
 kfind
 khelpcenter
 kdeconnect
+plasma-discover
+plasma-systemmonitor
 plasma-nm
 plasma-pa
 powerdevil
