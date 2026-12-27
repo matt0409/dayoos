@@ -1,0 +1,639 @@
+#!/usr/bin/env python3
+"""Dayo Cloud Manager (Phase 21).
+
+Native PyQt6 manager over the dayo_cloud engine: Dayo ID
+account status (OIDC client — no Dayo-operated backend),
+local device registry, file-sync status/conflicts with
+explicit resolutions, settings-sync preview/apply, cloud
+backup status (Phase 6 destinations + provider honesty),
+LAN sharing (discover/pair/transfer with confirmation),
+clipboard/device-notification inbox, remote-access policy
+(off by default, audit-logged), and privacy toggles.
+
+Every value shown comes from the configured services on
+this machine; unconfigured features say so plainly.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QFileDialog, QGridLayout,
+    QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+    QPushButton, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_cloud import account as _account
+from dayo_cloud import audit as _audit
+from dayo_cloud import backup_link as _backup
+from dayo_cloud import config as _cfg
+from dayo_cloud import devices as _devices
+from dayo_cloud import engine
+from dayo_cloud import providers as _providers
+from dayo_cloud import remote as _remote
+from dayo_cloud import settings_sync as _settings
+from dayo_cloud import sharing as _sharing
+from dayo_cloud import sync_engine as _sync
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            self.done.emit(self._func())
+        except Exception as exc:  # noqa: BLE001 - surfaced
+            self.failed.emit(str(exc))
+
+
+class CloudManager(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Cloud Manager")
+        self.resize(1080, 720)
+        self._workers = []
+        self._receiver = None
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_account(), "Dayo ID")
+        tabs.addTab(self._build_devices(), "Devices")
+        tabs.addTab(self._build_sync(), "File Sync")
+        tabs.addTab(self._build_settings(), "Settings Sync")
+        tabs.addTab(self._build_backup(), "Cloud Backup")
+        tabs.addTab(self._build_sharing(), "LAN Sharing")
+        tabs.addTab(self._build_remote(), "Remote Access")
+        tabs.addTab(self._build_privacy(), "Privacy & Audit")
+        self.setCentralWidget(tabs)
+
+    # -- helpers ---------------------------------------------------- #
+    def _run(self, func, slot):
+        worker = Worker(func)
+        self._workers.append(worker)
+
+        def _done(result):
+            slot(result)
+            self._workers.remove(worker)
+
+        def _failed(message):
+            QMessageBox.warning(self, "Operation failed",
+                                message)
+            self._workers.remove(worker)
+
+        worker.done.connect(_done)
+        worker.failed.connect(_failed)
+        worker.start()
+
+    @staticmethod
+    def _output():
+        edit = QPlainTextEdit()
+        edit.setReadOnly(True)
+        return edit
+
+    @staticmethod
+    def _show(widget, payload):
+        widget.setPlainText(json.dumps(payload, indent=2,
+                                       default=str))
+
+    def _confirm(self, title, text):
+        answer = QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _load_cfg(self):
+        return _cfg.load_config()
+
+    # -- Dayo ID ------------------------------------------------------ #
+    def _build_account(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        info = QLabel(
+            "Dayo ID is an optional OpenID Connect sign-in to "
+            "an issuer YOU choose. Dayo operates no account "
+            "server — with nothing configured, this stays "
+            "honestly 'not configured'.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.account_output = self._output()
+        layout.addWidget(self.account_output)
+        grid = QGridLayout()
+        self.issuer_edit = QLineEdit()
+        self.issuer_edit.setPlaceholderText(
+            "OIDC issuer URL (https://idp.example.com)")
+        self.client_edit = QLineEdit()
+        self.client_edit.setPlaceholderText("Client ID")
+        grid.addWidget(QLabel("Issuer:"), 0, 0)
+        grid.addWidget(self.issuer_edit, 0, 1)
+        grid.addWidget(QLabel("Client ID:"), 1, 0)
+        grid.addWidget(self.client_edit, 1, 1)
+        layout.addLayout(grid)
+        row = QGridLayout()
+        for label, action in (
+                ("Save issuer", self._account_save),
+                ("Account status", self._account_status),
+                ("Authorize URL", self._account_url),
+                ("Sign out", self._account_signout)):
+            button = QPushButton(label)
+            button.clicked.connect(action)
+            row.addWidget(button, 0, row.count())
+        layout.addLayout(row)
+        return page
+
+    def _account_status(self):
+        self._run(lambda: _account.status(),
+                  lambda r: self._show(self.account_output, r))
+
+    def _account_save(self):
+        issuer = self.issuer_edit.text().strip()
+        client_id = self.client_edit.text().strip()
+
+        def work():
+            cfg = self._load_cfg()
+            cfg["account"]["issuer"] = issuer
+            cfg["account"]["client_id"] = client_id
+            cfg["account"]["enabled"] = bool(issuer)
+            _cfg.save_config(cfg)
+            _audit.record("account.configure", issuer)
+            return _account.status(cfg)
+        self._run(work, lambda r: self._show(
+            self.account_output, r))
+
+    def _account_url(self):
+        def work():
+            cfg = self._load_cfg()
+            account = cfg.get("account") or {}
+            doc = _account.discover(account.get("issuer", ""))
+            built = _account.build_authorize_url(
+                doc, account.get("client_id", ""),
+                "http://127.0.0.1:8765/dayo-cloud/callback",
+                account.get("scopes"))
+            return {"authorize_url": built["url"],
+                    "code_verifier_keep_private":
+                        built["code_verifier"],
+                    "next": "exchange the returned code with "
+                            "`dayo-cloud account exchange`"}
+        self._run(work, lambda r: self._show(
+            self.account_output, r))
+
+    def _account_signout(self):
+        if not self._confirm("Sign out",
+                             "Revoke and clear Dayo ID "
+                             "tokens on this device?"):
+            return
+
+        def work():
+            cfg = self._load_cfg()
+            issuer = (cfg.get("account") or {}).get("issuer", "")
+            doc = None
+            if issuer:
+                try:
+                    doc = _account.discover(issuer)
+                except _account.AccountError:
+                    doc = None
+            return _account.sign_out(doc)
+        self._run(work, lambda r: self._show(
+            self.account_output, r))
+
+    # -- Devices -------------------------------------------------------- #
+    def _build_devices(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.devices_output = self._output()
+        layout.addWidget(self.devices_output)
+        self.device_name = QLineEdit()
+        self.device_name.setPlaceholderText("New device name")
+        row = QGridLayout()
+        rename_btn = QPushButton("Rename this device")
+        rename_btn.clicked.connect(self._rename_device)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_devices)
+        row.addWidget(self.device_name, 0, 0)
+        row.addWidget(rename_btn, 0, 1)
+        row.addWidget(refresh, 0, 2)
+        layout.addLayout(row)
+        note = QLabel(
+            "Paired devices appear only after real LAN "
+            "pairing (Sharing tab). 'Last seen' is from "
+            "actual contact — no fabricated online status.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _refresh_devices(self):
+        self._run(lambda: _devices.list_devices(),
+                  lambda r: self._show(self.devices_output, r))
+
+    def _rename_device(self):
+        name = self.device_name.text().strip()
+        if not name:
+            return
+
+        def work():
+            return _devices.rename(name)
+        self._run(work, lambda r: (
+            self._show(self.devices_output, r),
+            self._refresh_devices()))
+
+    # -- File Sync -------------------------------------------------------- #
+    def _build_sync(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.sync_output = self._output()
+        layout.addWidget(self.sync_output)
+        row = QGridLayout()
+        for label, action in (
+                ("Status", self._sync_status),
+                ("Plan (dry)", self._sync_plan),
+                ("Run sync", self._sync_run),
+                ("Pause", lambda: self._sync_pause(True)),
+                ("Resume", lambda: self._sync_pause(False)),
+                ("Conflicts", self._sync_conflicts)):
+            button = QPushButton(label)
+            button.clicked.connect(action)
+            row.addWidget(button, 0, row.count())
+        layout.addLayout(row)
+        note = QLabel(
+            "Conflicts never overwrite silently: both versions "
+            "are preserved (conflict copies). Resolve via "
+            "`dayo-cloud sync resolve <path> keep-local|"
+            "keep-remote|keep-both`.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _sync_status(self):
+        def work():
+            cfg = self._load_cfg()
+            state = _sync.load_state()
+            return {"config": cfg.get("sync"),
+                    "last_sync": state.get("last_sync"),
+                    "known_files": len(state.get("files") or {}),
+                    "queued": _sync.pending_queue()}
+        self._run(work, lambda r: self._show(self.sync_output, r))
+
+    def _sync_plan(self):
+        def work():
+            cfg = self._load_cfg()
+            prov = _providers.make_provider(cfg)
+            sc = cfg.get("sync") or {}
+            local = _sync.scan_local(
+                sc.get("local_root", ""), sc.get("folders") or [""],
+                sc.get("max_file_mb", 512))
+            remote_scan = _sync.scan_remote(
+                prov, sc.get("folders") or [""])
+            return {"plan": _sync.plan(
+                        local["files"], remote_scan["files"],
+                        _sync.load_state()["files"]),
+                    "skipped": local["skipped"]}
+        self._run(work, lambda r: self._show(self.sync_output, r))
+
+    def _sync_conflicts(self):
+        def show(r):
+            conflicts = [p for p in r["plan"]
+                         if p["action"] == "conflict"]
+            self._show(self.sync_output,
+                       {"conflicts": conflicts})
+        self._run(lambda: self._plan_dict(), show)
+
+    def _plan_dict(self):
+        cfg = self._load_cfg()
+        prov = _providers.make_provider(cfg)
+        sc = cfg.get("sync") or {}
+        local = _sync.scan_local(
+            sc.get("local_root", ""), sc.get("folders") or [""],
+            sc.get("max_file_mb", 512))
+        remote_scan = _sync.scan_remote(
+            prov, sc.get("folders") or [""])
+        return {"plan": _sync.plan(
+            local["files"], remote_scan["files"],
+            _sync.load_state()["files"])}
+
+    def _sync_run(self):
+        def work():
+            return _sync.run_sync(config=self._load_cfg())
+        self._run(work, lambda r: self._show(self.sync_output, r))
+
+    def _sync_pause(self, paused):
+        def work():
+            cfg = self._load_cfg()
+            cfg.setdefault("sync", {})["paused"] = paused
+            _cfg.save_config(cfg)
+            _audit.record("sync.pause" if paused
+                          else "sync.resume", "")
+            return {"paused": paused}
+        self._run(work, lambda r: self._show(self.sync_output, r))
+
+    # -- Settings Sync ---------------------------------------------------- #
+    def _build_settings(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.settings_output = self._output()
+        layout.addWidget(self.settings_output)
+        row = QGridLayout()
+        for label, action in (
+                ("Export local", self._settings_export),
+                ("Preview remote", self._settings_preview),
+                ("Apply remote…", self._settings_apply)):
+            button = QPushButton(label)
+            button.clicked.connect(action)
+            row.addWidget(button, 0, row.count())
+        layout.addLayout(row)
+        note = QLabel(
+            "Apply is confirmation-gated, backs up your current "
+            "kdeglobals first, and never happens silently. "
+            "Conflicts are shown in Preview before anything "
+            "changes.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _settings_provider(self):
+        return _providers.make_provider(self._load_cfg())
+
+    def _settings_export(self):
+        def work():
+            cfg = self._load_cfg()
+            cats = [c for c, on in ((cfg.get("settings_sync")
+                                     or {}).get("categories")
+                                    or {}).items() if on] \
+                or ["kde_globals"]
+            return _settings.export_bundle(
+                self._settings_provider(), cats)
+        self._run(work, lambda r: self._show(
+            self.settings_output, r))
+
+    def _settings_preview(self):
+        def work():
+            result = _settings.preview(self._settings_provider())
+            result.pop("remote", None)
+            return result
+        self._run(work, lambda r: self._show(
+            self.settings_output, r))
+
+    def _settings_apply(self):
+        if not self._confirm(
+                "Apply remote settings?",
+                "Your current settings are backed up first, "
+                "then the remote bundle is applied. "
+                "Continue?"):
+            return
+
+        def work():
+            return _settings.apply_remote(
+                self._settings_provider(), confirm=True)
+        self._run(work, lambda r: self._show(
+            self.settings_output, r))
+
+    # -- Cloud Backup ------------------------------------------------------ #
+    def _build_backup(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.backup_output = self._output()
+        layout.addWidget(self.backup_output)
+        row = QGridLayout()
+        status_btn = QPushButton("Backup status")
+        status_btn.clicked.connect(self._backup_status)
+        upload_btn = QPushButton("Upload verified backup…")
+        upload_btn.clicked.connect(self._backup_upload)
+        row.addWidget(status_btn, 0, 0)
+        row.addWidget(upload_btn, 0, 1)
+        layout.addLayout(row)
+        note = QLabel(
+            "Uploads only Phase 6 backups that pass SHA-256 "
+            "verification; local copies are never deleted. "
+            "Plain uploads are not encrypted by Dayo — use "
+            "restic for encrypted cloud copies (not bundled).")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _backup_status(self):
+        self._run(lambda: _backup.status(self._load_cfg()),
+                  lambda r: self._show(self.backup_output, r))
+
+    def _backup_upload(self):
+        chosen = QFileDialog.getExistingDirectory(
+            self, "Choose a completed backup directory")
+        if not chosen:
+            return
+
+        def work():
+            return _backup.upload_backup(chosen,
+                                         self._load_cfg())
+        self._run(work, lambda r: self._show(
+            self.backup_output, r))
+
+    # -- Sharing ------------------------------------------------------------- #
+    def _build_sharing(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.share_output = self._output()
+        layout.addWidget(self.share_output)
+        row = QGridLayout()
+        discover_btn = QPushButton("Discover devices")
+        discover_btn.clicked.connect(self._share_discover)
+        receive_btn = QPushButton("Receive one transfer…")
+        receive_btn.clicked.connect(self._share_receive)
+        row.addWidget(discover_btn, 0, 0)
+        row.addWidget(receive_btn, 0, 1)
+        layout.addLayout(row)
+        self.inbox_btn = QPushButton("Show clipboard/notification inbox")
+        self.inbox_btn.clicked.connect(self._share_inbox)
+        layout.addWidget(self.inbox_btn)
+        note = QLabel(
+            "Receiving shows a 6-digit pairing code: accept "
+            "only when the sender confirms the same code. "
+            "Files are hash-verified, path-sanitised, and "
+            "never executed automatically.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _share_discover(self):
+        self._run(lambda: _sharing.discover(),
+                  lambda r: self._show(self.share_output, r))
+
+    def _share_receive(self):
+        dest, _ = QFileDialog.getExistingDirectory(
+            self, "Save received files into…"), None
+        if not dest:
+            return
+        code = _sharing.new_pairing_code()
+
+        def prompt(offer):
+            answer = QMessageBox.question(
+                self, "Incoming transfer",
+                f"{offer.get('name')} ({offer.get('_from')}) "
+                f"wants to send {offer.get('kind', 'files')}.\n"
+                f"Pairing code match: "
+                f"{'YES' if offer.get('_code_ok') else 'NO'}\n"
+                f"Files: {[f.get('name') for f in offer.get('files') or []]}\n\n"
+                f"Accept only if the sender shows code "
+                f"{code}.")
+            return answer == QMessageBox.StandardButton.Yes
+
+        def work():
+            receiver = _sharing.Receiver(
+                dest, port=53318, pair_code=code, prompt=prompt,
+                payload_handler=engine.default_payload_handler())
+            self._receiver = receiver
+            receiver.start()
+            # Surface the code even before any client arrives.
+            return {"listening": True, "pairing_code": code,
+                    "note": "Waiting for one transfer — the "
+                            "code above must match the "
+                            "sender's screen."}
+        self._run(work, lambda r: self._show(
+            self.share_output, r))
+
+    def _share_inbox(self):
+        self._run(lambda: engine.inbox(),
+                  lambda r: self._show(self.share_output, r))
+
+    # -- Remote Access -------------------------------------------------------- #
+    def _build_remote(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.remote_output = self._output()
+        layout.addWidget(self.remote_output)
+        row = QGridLayout()
+        status_btn = QPushButton("Remote policy status")
+        status_btn.clicked.connect(self._remote_status)
+        enable_btn = QPushButton("Enable (confirm)…")
+        enable_btn.clicked.connect(self._remote_enable)
+        disable_btn = QPushButton("Disable")
+        disable_btn.clicked.connect(self._remote_disable)
+        audit_btn = QPushButton("Request audit log")
+        audit_btn.clicked.connect(self._remote_audit)
+        for i, button in enumerate((status_btn, enable_btn,
+                                    disable_btn, audit_btn)):
+            row.addWidget(button, 0, i)
+        layout.addLayout(row)
+        note = QLabel(
+            "Dayo opens no remote-access listener. Enabling "
+            "only permits optional, logged, read-only health "
+            "requests from paired devices; SSH/WireGuard "
+            "sessions remain your own tools and credentials. "
+            "No remote root, ever.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _remote_status(self):
+        self._run(lambda: _remote.policy(),
+                  lambda r: self._show(self.remote_output, r))
+
+    def _remote_enable(self):
+        if not self._confirm(
+                "Enable remote access policy?",
+                "This permits paired devices to request a "
+                "read-only health summary. It opens no "
+                "listener and grants no shell/root. "
+                "Continue?"):
+            return
+
+        def work():
+            return _remote.set_enabled(True, confirm=True)
+        self._run(work, lambda r: self._show(
+            self.remote_output, r))
+
+    def _remote_disable(self):
+        self._run(lambda: _remote.set_enabled(False),
+                  lambda r: self._show(self.remote_output, r))
+
+    def _remote_audit(self):
+        self._run(lambda: _remote.audit_tail(),
+                  lambda r: self._show(self.remote_output, r))
+
+    # -- Privacy & Audit ------------------------------------------------------- #
+    def _build_privacy(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        info = QLabel(
+            "Separate controls per feature. Everything is OFF "
+            "unless you enable it here. Dayo ID is never "
+            "required to install or use Dayo OS.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.privacy_checks = {}
+        grid = QGridLayout()
+        labels = {
+            "cloud_backup": "Cloud backup uploads",
+            "settings_sync": "Settings synchronization",
+            "file_sync": "File synchronization",
+            "device_discovery": "Device discovery (LAN)",
+            "clipboard_sync": "Clipboard synchronization",
+            "remote_access": "Remote access policy",
+            "notification_sync": "Notification synchronization",
+        }
+        cfg = self._load_cfg()
+        for row_idx, key in enumerate(_cfg.PRIVACY_KEYS):
+            check = QCheckBox(labels[key])
+            check.setChecked(_cfg.privacy_enabled(cfg, key))
+            self.privacy_checks[key] = check
+            grid.addWidget(check, row_idx, 0)
+        layout.addLayout(grid)
+        save_btn = QPushButton("Save privacy settings")
+        save_btn.clicked.connect(self._privacy_save)
+        layout.addWidget(save_btn)
+        self.audit_output = self._output()
+        layout.addWidget(self.audit_output)
+        audit_btn = QPushButton("Show cloud audit log")
+        audit_btn.clicked.connect(self._show_audit)
+        layout.addWidget(audit_btn)
+        return page
+
+    def _privacy_save(self):
+        def work():
+            cfg = self._load_cfg()
+            mapping = {
+                "cloud_backup": ("backup", "enabled"),
+                "settings_sync": ("settings_sync", "enabled"),
+                "file_sync": ("sync", "enabled"),
+                "device_discovery": ("sharing", "enabled"),
+                "clipboard_sync": ("sharing", "clipboard_sync"),
+                "remote_access": ("remote_access", "enabled"),
+                "notification_sync": (
+                    "sharing", "device_notifications"),
+            }
+            for key, check in self.privacy_checks.items():
+                section, field = mapping[key]
+                cfg.setdefault(section, {})[field] = \
+                    check.isChecked()
+            _cfg.save_config(cfg)
+            _audit.record("privacy.saved",
+                          ", ".join(
+                              k for k, c in
+                              self.privacy_checks.items()
+                              if c.isChecked()) or "(none)")
+            return {"saved": True,
+                    "enabled": [k for k, c in
+                                self.privacy_checks.items()
+                                if c.isChecked()]}
+        self._run(work, lambda r: self._show(
+            self.audit_output, r))
+
+    def _show_audit(self):
+        self._run(lambda: _audit.read(50),
+                  lambda r: self._show(self.audit_output, r))
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = CloudManager()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

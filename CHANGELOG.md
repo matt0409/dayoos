@@ -17,6 +17,43 @@ release manifest — a development build is never labelled stable.
   and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
 
+### Added (Phase 22 — Smart Home & IoT Integration)
+
+- Optional smart-home layer (`dayoos-smarthome`): Home Assistant
+  REST + WebSocket clients (user-configured instance, bearer
+  token in Secret Service/memory only), minimal MQTT 3.1.1
+  client (TLS verification, publish allowlist, HA discovery
+  parsing), safety classifier gating locks/covers/cameras/
+  climate (confirmation-required; cameras blocked without an
+  explicit grant), automations/scenes via HA's engine,
+  Zigbee2MQTT bridge parsing + coordinator detection (pairing
+  guidance only), EXPERIMENTAL Matter/Thread detection,
+  Bluetooth via Phase 9, permission-gated SSDP/mDNS discovery,
+  rule-based AI intents over real inventory, Smart Home Center
+  GUI + `dayo-home` CLI. All off by default; no listener, no
+  background service, no simulated devices shown as real.
+- ISO: `dayoos-smarthome` added to both package lists (SBOM
+  trixie 121 / resolute 120 components).
+
+### Added (Phase 21 — Cloud Ecosystem & Device Synchronization)
+
+- Optional cloud layer (`dayoos-cloud`): Dayo ID OIDC client
+  (discovery, Authorization Code + PKCE S256, userinfo,
+  revocation; Secret-Service or memory-only tokens; no
+  Dayo-operated backend exists or is implied), local device
+  registry, LocalFolder + WebDAV providers (S3/Google/
+  OneDrive documented, not implemented), three-way file-sync
+  engine with preserved conflicts + offline queue, settings
+  sync (preview → confirm → backup → apply), Phase 6
+  verification-gated cloud backup upload, paired LAN sharing
+  (discovery, 6-digit codes, SHA-256 verification, path
+  sanitisation), clipboard sensitive-content classifier,
+  policy-first remote access (off, audited, no listener),
+  Dayo Cloud Manager GUI. Everything off/unconfigured by
+  default; OS fully functional offline.
+- ISO: `dayoos-cloud` added to both package lists (SBOM
+  trixie 120 / resolute 119 components).
+
 ### Added (Phase 17 — Dayo AI)
 
 - Native AI assistant (`dayoos-ai`): chat window + settings

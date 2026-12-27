@@ -161,3 +161,50 @@ Dayo SDK implemented + 37 tests (409/409 total). Honest limits:
   declared-only permissions in SDK 1.0 (validator warns;
   no invented sandbox flags).
 - **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 21 update (Cloud Ecosystem & Device Synchronization)
+
+Dayo Cloud implemented + 38 tests (447/447 total). Honest limits:
+
+- No Dayo-operated account/storage backend exists (by
+  design, per brief): Dayo ID is an OIDC *client* for a
+  user-configured issuer; device-registration delivery,
+  S3/Google Drive/OneDrive providers are NOT IMPLEMENTED
+  (documented contracts only).
+- WebDAV tested against a local stub server; real
+  Nextcloud/server interop NOT TESTED. Nextcloud works via
+  its documented WebDAV URL.
+- LAN sharing tested over loopback; cross-device LAN
+  behaviour NOT TESTED (no second host in sandbox).
+  PyQt6 absent: Cloud Manager GUI compiled, never rendered.
+- Cloud backup uploads are NOT encrypted by Dayo
+  (restic/borg not bundled); status says so plainly.
+- Remote access is policy/audit only: no listener, no
+  SSH/WireGuard session handling (tools absent);
+  NOT TESTED end-to-end.
+- ISO build/boot incl. dayo-cloud live-session behaviour
+  NOT TESTED (no Docker/QEMU in sandbox).
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).
+
+
+## Phase 22 update (Smart Home & IoT Integration)
+
+Dayo Smart Home implemented + 37 tests (484/484 total). Honest limits:
+
+- No physical hardware in the build sandbox (no HA instance,
+  Mosquitto, Zigbee coordinator/device, Matter controller,
+  Bluetooth adapter, second LAN host): protocol clients are
+  proven against local stubs speaking real REST/WebSocket/
+  MQTT/SSDP frames. Real interop = NOT TESTED.
+- Matter/Thread: EXPERIMENTAL detection only; commissioning
+  and control NOT IMPLEMENTED. HA automation CRUD NOT
+  IMPLEMENTED (no stable HA REST API; use HA UI). Arbitrary
+  BLE device control NOT IMPLEMENTED (manufacturer protocols).
+- Zigbee2MQTT/Broker not bundled or auto-started; pairing
+  guidance only — Dayo never pairs devices automatically.
+- PyQt6 absent: Smart Home Center GUI compiled, never
+  rendered. ISO build/boot NOT TESTED (no Docker/QEMU here).
+- Optional deps (mosquitto/bluez/avahi-utils) detected and
+  guided via App Center; never silently installed.
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).

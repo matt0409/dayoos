@@ -1,0 +1,23 @@
+Source: dayoos-smarthome
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-smarthome
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, curl
+Suggests: mosquitto, bluez, avahi-utils, usbutils, dayoos-devices, dayoos-ai, dayoos-maintenance
+Description: Dayo Smart Home Center — optional Home Assistant/MQTT/IoT
+ Optional smart-home layer (Phase 22): Home Assistant REST +
+ WebSocket client (user-configured instance only), minimal
+ MQTT 3.1.1 client with TLS and publish allowlist, HA MQTT
+ discovery parsing, Zigbee2MQTT bridge reading (coordinator
+ detection, pairing guidance only), EXPERIMENTAL Matter/
+ Thread detection, Bluetooth via Phase 9 Device Manager,
+ permission-gated SSDP/mDNS LAN discovery, safety-classified
+ device controls (locks/covers/cameras gated), rule-based AI
+ intents over real inventory. Everything off/unconfigured by
+ default; no listener, no background service, no simulated
+ devices ever presented as real.

@@ -1,0 +1,23 @@
+Source: dayoos-cloud
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-cloud
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-backup, dayoos-maintenance, curl
+Suggests: rclone, restic, borgbackup, openssh-client, wireguard-tools, python3-keyring
+Description: Dayo Cloud Manager — optional cloud & device sync
+ Optional Dayo OS cloud ecosystem (Phase 21): Dayo ID OIDC
+ client (no Dayo-operated backend exists or is implied),
+ local/WebDAV sync providers, a three-way file-sync engine
+ with preserved conflicts and an offline queue, settings
+ sync with preview/apply, Phase 6 cloud-backup integration
+ with verification gating, LAN device sharing with pairing
+ codes and hash-verified transfers, clipboard/notification
+ side channels with sensitive-content refusal, and a
+ policy-first remote-access layer (off by default, always
+ audited, no Dayo listener). Everything is disabled until
+ configured; the OS remains fully functional offline.

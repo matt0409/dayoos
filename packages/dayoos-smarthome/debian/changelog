@@ -1,0 +1,10 @@
+dayoos-smarthome (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Smart Home (Phase 22): Home Assistant REST+WS
+    client, MQTT 3.1.1 client (TLS, publish allowlist, HA
+    discovery), safety classifier for high-risk devices,
+    Zigbee2MQTT parsing + coordinator hints, EXPERIMENTAL
+    Matter/Thread detection, Phase 9 Bluetooth reuse,
+    permission-gated SSDP/mDNS discovery, automations/scenes
+    via HA, rule-based AI intents, Smart Home Center GUI and
+    dayo-home CLI. All integrations off by default.

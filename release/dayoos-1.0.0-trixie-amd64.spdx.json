@@ -5,7 +5,7 @@
   "name": "dayoos-1.0.0-trixie-amd64",
   "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-trixie-amd64-a64cd059-9533-53dd-9d6f-359b677ebe12",
   "creationInfo": {
-    "created": "2026-12-27T12:27:14Z",
+    "created": "2026-12-27T12:42:41Z",
     "creators": [
       "Tool: dayoos-make-sbom (tools/make_sbom.py)",
       "Organization: DAYO OS Project"
@@ -409,6 +409,26 @@
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-cloud",
+      "name": "dayoos-cloud",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-cloud@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-compat",
       "name": "dayoos-compat",
       "versionInfo": "NOASSERTION",
@@ -604,6 +624,26 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:deb/debian/dayoos-security@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-dayoos-smarthome",
+      "name": "dayoos-smarthome",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-smarthome@?arch=amd64&distro=trixie"
         }
       ],
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
@@ -2309,6 +2349,11 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-cloud"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-compat"
     },
     {
@@ -2355,6 +2400,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-security"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-smarthome"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

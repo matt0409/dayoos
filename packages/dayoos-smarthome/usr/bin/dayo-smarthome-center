@@ -1,0 +1,579 @@
+#!/usr/bin/env python3
+"""Dayo Smart Home Center (Phase 22).
+
+Native PyQt6 manager over the dayo_home engine: overview
+of the configured integrations (Home Assistant, MQTT,
+Zigbee2MQTT, Matter/Thread experimental, Bluetooth),
+device inventory grouped from real sources only, favorites,
+safety-gated device controls (locks/covers/cameras always
+ask first; cameras blocked without your grant), automations
+& scenes from Home Assistant, LAN discovery (permission-
+gated), and an activity/security tab with the audit log.
+
+No simulated devices are ever shown as real: every entry
+carries its source, and unconfigured integrations say so.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QCheckBox, QGridLayout, QInputDialog, QLabel,
+    QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+    QPushButton, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_home import audit as _audit
+from dayo_home import automations as _automations
+from dayo_home import bluetooth_link as _bt
+from dayo_home import config as _cfg
+from dayo_home import credentials as _creds
+from dayo_home import discovery as _discovery
+from dayo_home import engine
+from dayo_home import matter as _matter
+from dayo_home import zigbee as _zigbee
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            self.done.emit(self._func())
+        except Exception as exc:  # noqa: BLE001 - surfaced
+            self.failed.emit(str(exc))
+
+
+class SmartHomeCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Smart Home Center")
+        self.resize(1120, 740)
+        self._workers = []
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_overview(), "Overview")
+        tabs.addTab(self._build_devices(), "Devices")
+        tabs.addTab(self._build_automations(),
+                    "Automations & Scenes")
+        tabs.addTab(self._build_zigbee(), "Zigbee")
+        tabs.addTab(self._build_matter(), "Matter & Thread")
+        tabs.addTab(self._build_bluetooth(), "Bluetooth")
+        tabs.addTab(self._build_discovery(), "Discovery")
+        tabs.addTab(self._build_integrations(), "Integrations")
+        tabs.addTab(self._build_activity(),
+                    "Activity & Security")
+        self.setCentralWidget(tabs)
+
+    # -- helpers ---------------------------------------------------- #
+    def _run(self, func, slot):
+        worker = Worker(func)
+        self._workers.append(worker)
+
+        def _done(result):
+            slot(result)
+            self._workers.remove(worker)
+
+        def _failed(message):
+            QMessageBox.warning(self, "Operation failed",
+                                message)
+            self._workers.remove(worker)
+
+        worker.done.connect(_done)
+        worker.failed.connect(_failed)
+        worker.start()
+
+    @staticmethod
+    def _output():
+        edit = QPlainTextEdit()
+        edit.setReadOnly(True)
+        return edit
+
+    @staticmethod
+    def _show(widget, payload):
+        widget.setPlainText(json.dumps(payload, indent=2,
+                                       default=str))
+
+    def _confirm(self, title, text):
+        answer = QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No)
+        return answer == QMessageBox.StandardButton.Yes
+
+    # -- Overview ----------------------------------------------------- #
+    def _build_overview(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        info = QLabel(
+            "Dayo Smart Home connects only to services YOU "
+            "configure (your Home Assistant, your MQTT "
+            "broker). Nothing is discovered, controlled, or "
+            "uploaded until you set that up here. Simulated "
+            "devices are never shown as real.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.overview_output = self._output()
+        layout.addWidget(self.overview_output)
+        refresh = QPushButton("Refresh overview")
+        refresh.clicked.connect(self._refresh_overview)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_overview(self):
+        self._run(lambda: engine.overview(),
+                  lambda r: self._show(self.overview_output, r))
+
+    # -- Devices -------------------------------------------------------- #
+    def _build_devices(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.devices_output = self._output()
+        layout.addWidget(self.devices_output)
+        row = QGridLayout()
+        refresh = QPushButton("Refresh inventory")
+        refresh.clicked.connect(self._refresh_devices)
+        offline = QPushButton("Offline only")
+        offline.clicked.connect(self._offline_devices)
+        favs = QPushButton("Favorites")
+        favs.clicked.connect(self._favorite_devices)
+        row.addWidget(refresh, 0, 0)
+        row.addWidget(offline, 0, 1)
+        row.addWidget(favs, 0, 2)
+        layout.addLayout(row)
+        grid = QGridLayout()
+        self.ctl_domain = QLineEdit()
+        self.ctl_domain.setPlaceholderText("domain (e.g. light)")
+        self.ctl_service = QLineEdit()
+        self.ctl_service.setPlaceholderText("service (e.g. turn_on)")
+        self.ctl_entity = QLineEdit()
+        self.ctl_entity.setPlaceholderText("entity_id (e.g. light.kitchen)")
+        grid.addWidget(QLabel("Domain:"), 0, 0)
+        grid.addWidget(self.ctl_domain, 0, 1)
+        grid.addWidget(QLabel("Service:"), 1, 0)
+        grid.addWidget(self.ctl_service, 1, 1)
+        grid.addWidget(QLabel("Entity:"), 2, 0)
+        grid.addWidget(self.ctl_entity, 2, 1)
+        layout.addLayout(grid)
+        ctl_row = QGridLayout()
+        send = QPushButton("Send control…")
+        send.clicked.connect(lambda: self._send_control(False))
+        fav_btn = QPushButton("Toggle favorite for entity")
+        fav_btn.clicked.connect(self._toggle_favorite)
+        ctl_row.addWidget(send, 0, 0)
+        ctl_row.addWidget(fav_btn, 0, 1)
+        layout.addLayout(ctl_row)
+        note = QLabel(
+            "Safety gate: locks, garage covers, alarm panels "
+            "and climate setpoints always ask for confirmation "
+            "naming the exact device; cameras are blocked "
+            "unless you grant camera access in Integrations. "
+            "Results always report what Home Assistant "
+            "actually answered.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _refresh_devices(self):
+        self._run(lambda: engine.inventory(),
+                  lambda r: self._show(self.devices_output, r))
+
+    def _offline_devices(self):
+        def work():
+            return engine.offline_devices(engine.inventory())
+        self._run(work, lambda r: self._show(
+            self.devices_output, r))
+
+    def _favorite_devices(self):
+        def work():
+            return engine.favorite_devices(engine.inventory())
+        self._run(work, lambda r: self._show(
+            self.devices_output, r))
+
+    def _toggle_favorite(self):
+        entity = self.ctl_entity.text().strip()
+        if not entity:
+            QMessageBox.information(
+                self, "Favorite",
+                "Enter an entity_id first.")
+            return
+
+        def work():
+            cfg = _cfg.load_config()
+            on = entity not in (cfg.get("favorites") or [])
+            return engine.set_favorite(entity, on)
+        self._run(work, lambda r: self._show(
+            self.devices_output, r))
+
+    def _send_control(self, confirmed):
+        domain = self.ctl_domain.text().strip()
+        service = self.ctl_service.text().strip()
+        entity = self.ctl_entity.text().strip() or None
+        if not domain or not service:
+            QMessageBox.information(
+                self, "Control",
+                "Domain and service are required.")
+            return
+
+        def work():
+            return engine.control(domain, service, entity,
+                                  confirm=confirmed)
+
+        def slot(result):
+            if isinstance(result, dict) \
+                    and result.get("needs_confirmation"):
+                if self._confirm(
+                        "Confirm device control",
+                        f"This will run {domain}.{service} "
+                        f"on {result.get('target')}.\n\n"
+                        f"Risk: {result.get('risk')} — "
+                        f"{result.get('reason')}\n\nProceed?"):
+                    self._send_control(True)
+                    return
+            self._show(self.devices_output, result)
+        self._run(work, slot)
+
+    # -- Automations & Scenes ------------------------------------------- #
+    def _build_automations(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.auto_output = self._output()
+        layout.addWidget(self.auto_output)
+        row = QGridLayout()
+        for label, kind in (("Automations", "automations"),
+                            ("Scenes", "scenes"),
+                            ("Schedules", "schedules"),
+                            ("Scripts", "scripts")):
+            button = QPushButton(label)
+            button.clicked.connect(
+                lambda _checked=False, k=kind:
+                self._list_kind(k))
+            row.addWidget(button, 0, row.count())
+        layout.addLayout(row)
+        note = QLabel(
+            _automations.CREATION_NOTE + "\n\nActivate scenes "
+            "and toggle automations from the Devices tab "
+            "controls (scene.turn_on / automation.turn_off) — "
+            "the safety gate confirms sensitive actions.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _list_kind(self, kind):
+        def work():
+            client = engine.make_ha_client()
+            return _automations.list_by_kind(client.states(),
+                                             kind)
+        self._run(work, lambda r: self._show(self.auto_output, r))
+
+    # -- Zigbee ------------------------------------------------------------ #
+    def _build_zigbee(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.zigbee_output = self._output()
+        layout.addWidget(self.zigbee_output)
+        refresh = QPushButton("Coordinator & bridge status")
+        refresh.clicked.connect(self._refresh_zigbee)
+        layout.addWidget(refresh)
+        note = QLabel(_zigbee.PAIRING_GUIDANCE)
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _refresh_zigbee(self):
+        self._run(lambda: _zigbee.status(),
+                  lambda r: self._show(self.zigbee_output, r))
+
+    # -- Matter & Thread ------------------------------------------------------ #
+    def _build_matter(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.matter_output = self._output()
+        layout.addWidget(self.matter_output)
+        refresh = QPushButton("Matter/Thread detection")
+        refresh.clicked.connect(self._refresh_matter)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_matter(self):
+        self._run(lambda: _matter.status(),
+                  lambda r: self._show(self.matter_output, r))
+
+    # -- Bluetooth -------------------------------------------------------------- #
+    def _build_bluetooth(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.bt_output = self._output()
+        layout.addWidget(self.bt_output)
+        row = QGridLayout()
+        status_btn = QPushButton("Adapter status")
+        status_btn.clicked.connect(self._bt_status)
+        paired_btn = QPushButton("Paired devices")
+        paired_btn.clicked.connect(self._bt_paired)
+        scan_btn = QPushButton("Scan (confirm)…")
+        scan_btn.clicked.connect(self._bt_scan)
+        row.addWidget(status_btn, 0, 0)
+        row.addWidget(paired_btn, 0, 1)
+        row.addWidget(scan_btn, 0, 2)
+        layout.addLayout(row)
+        note = QLabel(
+            "Uses Phase 9 Device Manager's Bluetooth stack. "
+            "Scans need the Bluetooth toggle (Integrations) "
+            "plus explicit confirmation. Arbitrary BLE "
+            "device control is not implemented — Dayo never "
+            "bypasses device authentication.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _bt_status(self):
+        self._run(lambda: _bt.status(),
+                  lambda r: self._show(self.bt_output, r))
+
+    def _bt_paired(self):
+        self._run(lambda: _bt.paired_devices(),
+                  lambda r: self._show(self.bt_output, r))
+
+    def _bt_scan(self):
+        if not self._confirm(
+                "Scan for Bluetooth devices?",
+                "This actively scans for nearby BLE devices "
+                "for ~10 seconds. Continue?"):
+            return
+        self._run(lambda: _bt.scan(seconds=10, confirm=True),
+                  lambda r: self._show(self.bt_output, r))
+
+    # -- Discovery --------------------------------------------------------------- #
+    def _build_discovery(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.disc_output = self._output()
+        layout.addWidget(self.disc_output)
+        run_btn = QPushButton("Run LAN discovery…")
+        run_btn.clicked.connect(self._run_discovery)
+        layout.addWidget(run_btn)
+        note = QLabel(
+            "Permission-gated. Only devices that actually "
+            "respond are listed, with manufacturer/model/IP "
+            "only when a reply legitimately contains them. "
+            "Results are 'discovered (unverified)' until you "
+            "identify them. Discovery stays on your local "
+            "network only.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _run_discovery(self):
+        if not self._confirm(
+                "Run local network discovery?",
+                "This sends SSDP/mDNS probes on your local "
+                "network and lists responders. Continue?"):
+            return
+
+        def work():
+            result = _discovery.run_all()
+            _audit.record("discovery.run",
+                          f"{len(result['discovered'])} "
+                          f"responded")
+            return result
+        self._run(work, lambda r: self._show(self.disc_output, r))
+
+    # -- Integrations --------------------------------------------------------------- #
+    def _build_integrations(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        grid = QGridLayout()
+        self.ha_url = QLineEdit()
+        self.ha_url.setPlaceholderText(
+            "Home Assistant URL, e.g. http://homeassistant.local:8123")
+        self.mqtt_host = QLineEdit()
+        self.mqtt_host.setPlaceholderText("MQTT broker host")
+        self.mqtt_user = QLineEdit()
+        self.mqtt_user.setPlaceholderText("MQTT username (optional)")
+        grid.addWidget(QLabel("HA URL:"), 0, 0)
+        grid.addWidget(self.ha_url, 0, 1)
+        grid.addWidget(QLabel("MQTT host:"), 1, 0)
+        grid.addWidget(self.mqtt_host, 1, 1)
+        grid.addWidget(QLabel("MQTT user:"), 2, 0)
+        grid.addWidget(self.mqtt_user, 2, 1)
+        layout.addLayout(grid)
+        self.toggles = {}
+        labels = {
+            "homeassistant": "Home Assistant enabled",
+            "mqtt": "MQTT enabled",
+            "lan_discovery": "LAN discovery permission",
+            "bluetooth_scan": "Bluetooth scan permission",
+            "zigbee": "Zigbee2MQTT bridge reading",
+            "matter_experimental": "Matter/Thread detection "
+                                   "(experimental)",
+        }
+        cfg = _cfg.load_config()
+        for key, label in labels.items():
+            check = QCheckBox(label)
+            check.setChecked(_cfg.privacy_enabled(cfg, key))
+            self.toggles[key] = check
+            layout.addWidget(check)
+        self.notif_checks = {}
+        for key, label in (
+                ("device_status", "Device-status notifications"),
+                ("automations", "Automation notifications")):
+            check = QCheckBox(label)
+            check.setChecked(bool(
+                (cfg.get("notifications") or {}).get(key)))
+            self.notif_checks[key] = check
+            layout.addWidget(check)
+        self.camera_check = QCheckBox(
+            "Grant camera access (cameras stay "
+            "confirmation-gated even then)")
+        self.camera_check.setChecked(bool(cfg.get("camera_grant")))
+        layout.addWidget(self.camera_check)
+        row = QGridLayout()
+        save = QPushButton("Save integrations")
+        save.clicked.connect(self._save_integrations)
+        token_btn = QPushButton("Set HA token…")
+        token_btn.clicked.connect(self._set_ha_token)
+        mqtt_pw_btn = QPushButton("Set MQTT password…")
+        mqtt_pw_btn.clicked.connect(self._set_mqtt_password)
+        row.addWidget(save, 0, 0)
+        row.addWidget(token_btn, 0, 1)
+        row.addWidget(mqtt_pw_btn, 0, 2)
+        layout.addLayout(row)
+        self.integ_output = self._output()
+        layout.addWidget(self.integ_output)
+        return page
+
+    def _save_integrations(self):
+        def work():
+            cfg = _cfg.load_config()
+            if self.ha_url.text().strip():
+                cfg["homeassistant"]["base_url"] = \
+                    self.ha_url.text().strip()
+            if self.mqtt_host.text().strip():
+                cfg["mqtt"]["host"] = self.mqtt_host.text().strip()
+            if self.mqtt_user.text().strip():
+                cfg["mqtt"]["username"] = \
+                    self.mqtt_user.text().strip()
+            mapping = {
+                "homeassistant": ("homeassistant", "enabled"),
+                "mqtt": ("mqtt", "enabled"),
+                "lan_discovery": ("discovery", "enabled"),
+                "bluetooth_scan": ("bluetooth", "enabled"),
+                "zigbee": ("zigbee", "enabled"),
+                "matter_experimental": ("matter", "enabled"),
+            }
+            for key, check in self.toggles.items():
+                section, field = mapping[key]
+                cfg.setdefault(section, {})[field] = \
+                    check.isChecked()
+            for key, check in self.notif_checks.items():
+                cfg.setdefault("notifications", {})[key] = \
+                    check.isChecked()
+            cfg["camera_grant"] = self.camera_check.isChecked()
+            _cfg.save_config(cfg)
+            _audit.record("integrations.saved", "")
+            return engine.overview(cfg)
+        self._run(work, lambda r: self._show(self.integ_output, r))
+
+    def _set_secret_dialog(self, key, label):
+        text, ok = QInputDialog.getText(
+            self, label, label + ":",
+            QLineEdit.EchoMode.Password)
+        if not ok or not text:
+            return
+
+        def work():
+            backend = _creds.set_secret(key, text)
+            _audit.record("credential.set", key,
+                          backend=backend)
+            return {"stored": True, "backend": backend,
+                    "detail": "kept in the Secret Service "
+                              "or memory only — never in "
+                              "config files or logs"}
+        self._run(work, lambda r: self._show(
+            self.integ_output, r))
+
+    def _set_ha_token(self):
+        self._set_secret_dialog(_creds.HA_TOKEN_KEY,
+                                "Home Assistant access token")
+
+    def _set_mqtt_password(self):
+        self._set_secret_dialog(_creds.MQTT_PASSWORD_KEY,
+                                "MQTT broker password")
+
+    # -- Activity & Security ---------------------------------------------------------- #
+    def _build_activity(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        info = QLabel(
+            "Append-only audit of smart-home actions "
+            "(controls, confirmations, refusals, discovery, "
+            "credential changes). Tokens and passwords are "
+            "never recorded. This is your activity history — "
+            "delete the data directory to erase it.")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.audit_output = self._output()
+        layout.addWidget(self.audit_output)
+        row = QGridLayout()
+        show_btn = QPushButton("Show audit log")
+        show_btn.clicked.connect(self._show_audit)
+        deps_btn = QPushButton("Optional dependencies")
+        deps_btn.clicked.connect(self._show_deps)
+        row.addWidget(show_btn, 0, 0)
+        row.addWidget(deps_btn, 0, 1)
+        layout.addLayout(row)
+        return page
+
+    def _show_audit(self):
+        self._run(lambda: _audit.read(50),
+                  lambda r: self._show(self.audit_output, r))
+
+    def _show_deps(self):
+        def work():
+            import shutil
+            import subprocess
+            info = {}
+            for pkg, tool in (("mosquitto", "mosquitto_pub"),
+                              ("bluez", "bluetoothctl"),
+                              ("avahi-utils", "avahi-browse"),
+                              ("usbutils", "lsusb")):
+                present = shutil.which(tool) is not None
+                installed = None
+                if shutil.which("dpkg-query"):
+                    proc = subprocess.run(
+                        ["dpkg-query", "-W", "-f=${Status}",
+                         pkg], capture_output=True, text=True,
+                        timeout=15)
+                    installed = "install ok installed" in \
+                        proc.stdout
+                info[pkg] = {"tool_present": present,
+                             "installed": installed}
+            return {"dependencies": info,
+                    "detail": "Install via Dayo App Center "
+                              "search (real apt packages) — "
+                              "Smart Home Center never "
+                              "installs or enables services "
+                              "silently. Zigbee2MQTT is not "
+                              "a Debian package; install it "
+                              "manually per zigbee2mqtt.io."}
+        self._run(work, lambda r: self._show(
+            self.audit_output, r))
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = SmartHomeCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

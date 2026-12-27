@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""`dayo-home` — Dayo Smart Home & IoT CLI (Phase 22).
+
+  dayo-home status | doctor
+  dayo-home ha status|configure --url U|set-token|clear-token|entities|scenes|automations|areas|call
+  dayo-home mqtt status|test|publish <topic> <payload>
+  dayo-home zigbee status
+  dayo-home matter status
+  dayo-home bluetooth status
+  dayo-home discover run
+  dayo-home devices list|offline|favorites
+  dayo-home fav <entity-id> on|off
+  dayo-home control <domain> <service> <entity> [--yes]
+  dayo-home intent "<text>" [--yes]
+  dayo-home explain <topic>
+  dayo-home history
+
+Exit codes: 0 ok · 1 operation failed · 2 usage/not found ·
+3 needs confirmation (or refused by safety policy).
+Everything is off until you configure it; no device is
+ever controlled silently or without the safety gate.
+"""
+
+import getpass
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_home import audit as _audit  # noqa: E402
+from dayo_home import automations as _automations  # noqa: E402
+from dayo_home import bluetooth_link as _bt  # noqa: E402
+from dayo_home import config as _cfg  # noqa: E402
+from dayo_home import credentials as _creds  # noqa: E402
+from dayo_home import discovery as _discovery  # noqa: E402
+from dayo_home import engine  # noqa: E402
+from dayo_home import homeassistant as _ha  # noqa: E402
+from dayo_home import matter as _matter  # noqa: E402
+from dayo_home import mqtt as _mqtt  # noqa: E402
+from dayo_home import zigbee as _zigbee  # noqa: E402
+
+USAGE = __doc__
+
+
+def _print(obj):
+    if isinstance(obj, str):
+        print(obj)
+    else:
+        print(json.dumps(obj, indent=2, default=str))
+
+
+def _pop_value(args, flag):
+    if flag in args:
+        i = args.index(flag)
+        if i + 1 < len(args):
+            return args[i + 1]
+    return None
+
+
+def _positional(args):
+    out, skip = [], False
+    flags_with_value = ("--url", "--domain", "--topic",
+                        "--payload", "--text")
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a in flags_with_value:
+            skip = True
+            continue
+        if a.startswith("--"):
+            continue
+        out.append(a)
+    return out
+
+
+def _control_rc(result):
+    if result.get("executed"):
+        return 0
+    if result.get("needs_confirmation") or result.get("blocked"):
+        return 3
+    return 1
+
+
+def _cmd_ha(rest, yes):
+    cfg = _cfg.load_config()
+    action = rest[0] if rest else "status"
+    if action == "status":
+        _print(engine.ha_status(cfg))
+        return 0
+    if action == "configure":
+        url = _pop_value(rest, "--url") or ""
+        if not url:
+            print("usage: dayo-home ha configure --url "
+                  "http://your-home-assistant:8123",
+                  file=sys.stderr)
+            return 2
+        _ha.HAClient(url)  # validate shape early
+        cfg.setdefault("homeassistant", {})["base_url"] = url
+        cfg["homeassistant"]["enabled"] = True
+        _cfg.save_config(cfg)
+        _audit.record("ha.configure", url)
+        _print(engine.ha_status(cfg))
+        return 0
+    if action == "set-token":
+        token = getpass.getpass(
+            "Home Assistant long-lived access token: ")
+        if not token:
+            print("empty token — nothing stored",
+                  file=sys.stderr)
+            return 2
+        backend = _creds.set_secret(_creds.HA_TOKEN_KEY,
+                                    token.strip())
+        _audit.record("ha.token_set", backend=backend)
+        print(f"token stored (backend: {backend}); it is "
+              f"never written to config or logs")
+        return 0
+    if action == "clear-token":
+        _creds.clear_secret(_creds.HA_TOKEN_KEY)
+        _audit.record("ha.token_cleared", "")
+        print("Home Assistant token cleared")
+        return 0
+    if action == "entities":
+        domain = _pop_value(rest, "--domain")
+        client = engine.make_ha_client(cfg)
+        states = client.states()
+        if domain:
+            states = [s for s in states if (
+                s.get("entity_id") or "").startswith(
+                    domain + ".")]
+        _print([
+            {"entity_id": s.get("entity_id"),
+             "state": s.get("state"),
+             "friendly_name": (s.get("attributes") or {}).get(
+                 "friendly_name")}
+            for s in states])
+        return 0
+    if action == "scenes":
+        client = engine.make_ha_client(cfg)
+        _print(_automations.list_by_kind(client.states(),
+                                         "scenes"))
+        return 0
+    if action == "automations":
+        client = engine.make_ha_client(cfg)
+        _print(_automations.list_by_kind(client.states(),
+                                         "automations"))
+        return 0
+    if action == "areas":
+        ha_cfg = cfg.get("homeassistant") or {}
+        ws = _ha.HAWebSocket(
+            ha_cfg.get("base_url", ""),
+            token_provider=lambda: _creds.get_secret(
+                _creds.HA_TOKEN_KEY),
+            verify=bool(ha_cfg.get("verify_tls", True)))
+        ws.connect_and_auth()
+        try:
+            _print(ws.areas())
+        finally:
+            ws.close()
+        return 0
+    if action == "call":
+        pos = _positional(rest[1:])
+        if len(pos) < 3:
+            print("usage: dayo-home ha call <domain> "
+                  "<service> <entity> [--yes]",
+                  file=sys.stderr)
+            return 2
+        result = engine.control(pos[0], pos[1], pos[2],
+                                confirm=yes, config=cfg)
+        _print(result)
+        return _control_rc(result)
+    print(f"unknown ha action {action!r}", file=sys.stderr)
+    return 2
+
+
+def _cmd_mqtt(rest, yes):
+    cfg = _cfg.load_config()
+    action = rest[0] if rest else "status"
+    if action == "status":
+        _print(engine.mqtt_status(cfg))
+        return 0
+    if action == "test":
+        result = engine.mqtt_connect_test(cfg)
+        _print(result)
+        return 0 if result.get("connected") else 1
+    if action == "publish":
+        pos = _positional(rest[1:])
+        topic = _pop_value(rest, "--topic") or (
+            pos[0] if pos else "")
+        payload = _pop_value(rest, "--payload")
+        if payload is None and len(pos) >= 2:
+            payload = pos[1]
+        if not topic or payload is None:
+            print("usage: dayo-home mqtt publish <topic> "
+                  "<payload>", file=sys.stderr)
+            return 2
+        prefixes = (cfg.get("mqtt") or {}).get(
+            "publish_prefixes") or []
+        try:
+            allowed = _mqtt.check_publish_allowed(topic,
+                                                  prefixes)
+        except _mqtt.MqttError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not allowed:
+            print("refused: topic is outside your MQTT "
+                  "publish allowlist (config "
+                  "mqtt.publish_prefixes) — Dayo never "
+                  "publishes to unknown topics",
+                  file=sys.stderr)
+            return 3
+        if not _cfg.privacy_enabled(cfg, "mqtt"):
+            print("error: MQTT integration disabled",
+                  file=sys.stderr)
+            return 3
+        client = engine.make_mqtt_client(cfg)
+        try:
+            client.connect_with_retry(attempts=2,
+                                      backoff=0.3)
+            client.publish(topic, payload)
+            client.disconnect()
+        except (_mqtt.MqttError, OSError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        _audit.record("mqtt.publish", topic)
+        print(f"published to {topic}")
+        return 0
+    print(f"unknown mqtt action {action!r}", file=sys.stderr)
+    return 2
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-home {engine.ENGINE_VERSION} "
+              f"(Dayo Smart Home)")
+        return 0
+    cmd = args[0]
+    rest = args[1:]
+    yes = "--yes" in rest
+
+    try:
+        if cmd == "status":
+            _print(engine.overview())
+            return 0
+        if cmd == "doctor":
+            import shutil
+            tools = {}
+            for tool in ("curl", "ssh", "mosquitto_pub",
+                         "mosquitto", "avahi-browse",
+                         "bluetoothctl", "lsusb"):
+                tools[tool] = shutil.which(tool) is not None
+            _print({"tools": tools,
+                    "home_assistant": engine.ha_status(),
+                    "mqtt": engine.mqtt_status(),
+                    "detail": "missing optional tools are "
+                              "guidance only (App Center "
+                              "can install mosquitto/bluez/"
+                              "avahi-utils); smart home "
+                              "stays inert until configured"})
+            return 0
+        if cmd == "ha":
+            return _cmd_ha(rest, yes)
+        if cmd == "mqtt":
+            return _cmd_mqtt(rest, yes)
+        if cmd == "zigbee":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_zigbee.status())
+                return 0
+            print(f"unknown zigbee action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "matter":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_matter.status())
+                return 0
+            print(f"unknown matter action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "bluetooth":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_bt.status())
+                return 0
+            if action == "paired":
+                _print(_bt.paired_devices())
+                return 0
+            if action == "scan":
+                if not yes:
+                    print("refused: BLE scan needs --yes "
+                          "confirmation", file=sys.stderr)
+                    return 3
+                _print(_bt.scan(confirm=True))
+                return 0
+            print(f"unknown bluetooth action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "discover":
+            action = rest[0] if rest else "run"
+            if action == "run":
+                result = _discovery.run_all()
+                _audit.record("discovery.run",
+                              f"{len(result['discovered'])} "
+                              f"responded")
+                _print(result)
+                return 0
+            print(f"unknown discover action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "devices":
+            action = rest[0] if rest else "list"
+            inv = engine.inventory()
+            if action == "list":
+                _print(inv)
+                return 0
+            if action == "offline":
+                _print(engine.offline_devices(inv))
+                return 0
+            if action == "favorites":
+                _print(engine.favorite_devices(inv))
+                return 0
+            print(f"unknown devices action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "fav":
+            pos = _positional(rest)
+            if len(pos) < 2 or pos[1] not in ("on", "off"):
+                print("usage: dayo-home fav <entity-id> "
+                      "on|off", file=sys.stderr)
+                return 2
+            _print(engine.set_favorite(pos[0],
+                                       pos[1] == "on"))
+            return 0
+        if cmd == "control":
+            pos = _positional(rest)
+            if len(pos) < 3:
+                print("usage: dayo-home control <domain> "
+                      "<service> <entity> [--yes]",
+                      file=sys.stderr)
+                return 2
+            result = engine.control(pos[0], pos[1], pos[2],
+                                    confirm=yes)
+            _print(result)
+            return _control_rc(result)
+        if cmd == "intent":
+            text = _pop_value(rest, "--text")
+            if not text:
+                pos = _positional(rest)
+                text = " ".join(pos)
+            if not text:
+                print("usage: dayo-home intent \"<text>\" "
+                      "[--yes]", file=sys.stderr)
+                return 2
+            result = engine.handle_intent(text,
+                                          confirm=yes)
+            _print(result)
+            if result.get("needs_confirmation") \
+                    or result.get("blocked"):
+                return 3
+            return 0 if result.get("executed") \
+                or result.get("intent") in (
+                    "list_offline", "connection_status",
+                    "status_summary", "list_devices") \
+                else 1
+        if cmd == "explain":
+            topic = rest[0] if rest else "status"
+            _print(engine.explain_with_ai(
+                topic, engine.overview()))
+            return 0
+        if cmd == "history":
+            _print(_audit.read(50))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except (_ha.HAError, _mqtt.MqttError,
+            _discovery.DiscoveryError,
+            _bt.BluetoothLinkError,
+            _cfg.SmartHomeConfigError,
+            ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

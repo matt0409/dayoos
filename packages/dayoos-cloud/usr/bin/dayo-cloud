@@ -1,0 +1,443 @@
+#!/usr/bin/env python3
+"""`dayo-cloud` — Dayo cloud & device sync CLI (Phase 21).
+
+  dayo-cloud status
+  dayo-cloud doctor
+  dayo-cloud account status|configure|authorize-url|exchange|userinfo|signout
+  dayo-cloud devices list|this|rename|payload
+  dayo-cloud sync status|plan|run|pause|resume|history|resolve
+  dayo-cloud settings export|preview|apply --yes
+  dayo-cloud backup status|upload <backup-dir>
+  dayo-cloud share discover|receive|send
+  dayo-cloud clipboard send <host> <port> <code> --text "..."
+  dayo-cloud remote status|enable --yes|disable|audit
+  dayo-cloud explain <topic>
+
+Exit codes: 0 ok · 1 operation failed · 2 usage/not found ·
+3 needs confirmation. Cloud features are OFF until you
+configure them; nothing uploads or syncs silently.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from dayo_cloud import account as _account  # noqa: E402
+from dayo_cloud import audit as _audit  # noqa: E402
+from dayo_cloud import backup_link as _backup  # noqa: E402
+from dayo_cloud import clipboard as _clipboard  # noqa: E402
+from dayo_cloud import config as _cfg  # noqa: E402
+from dayo_cloud import devices as _devices  # noqa: E402
+from dayo_cloud import engine  # noqa: E402
+from dayo_cloud import providers as _providers  # noqa: E402
+from dayo_cloud import remote as _remote  # noqa: E402
+from dayo_cloud import settings_sync as _settings  # noqa: E402
+from dayo_cloud import sharing as _sharing  # noqa: E402
+from dayo_cloud import sync_engine as _sync  # noqa: E402
+
+USAGE = __doc__
+
+
+def _print(obj):
+    if isinstance(obj, str):
+        print(obj)
+    else:
+        print(json.dumps(obj, indent=2, default=str))
+
+
+def _pop_value(args, flag):
+    if flag in args:
+        i = args.index(flag)
+        if i + 1 < len(args):
+            return args[i + 1]
+    return None
+
+
+def _positional(args):
+    out, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a in ("--issuer", "--client-id", "--redirect",
+                 "--code", "--verifier", "--text", "--port",
+                 "--dest", "--name"):
+            skip = True
+            continue
+        if a.startswith("--"):
+            continue
+        out.append(a)
+    return out
+
+
+def _sync_cfg(cfg):
+    return cfg.get("sync") or {}
+
+
+def _cmd_account(args):
+    cfg = _cfg.load_config()
+    action = args[0] if args else "status"
+    if action == "status":
+        _print(_account.status(cfg))
+        return 0
+    if action == "configure":
+        issuer = _pop_value(args, "--issuer") or ""
+        client_id = _pop_value(args, "--client-id") or ""
+        cfg["account"]["issuer"] = issuer
+        cfg["account"]["client_id"] = client_id
+        cfg["account"]["enabled"] = bool(issuer)
+        _cfg.save_config(cfg)
+        _audit.record("account.configure", issuer or "(cleared)")
+        inj = _account.status(cfg)
+        _print(inj)
+        return 0
+    if action == "authorize-url":
+        issuer = (cfg.get("account") or {}).get("issuer", "")
+        client_id = (cfg.get("account") or {}).get("client_id", "")
+        if not issuer or not client_id:
+            print("error: configure --issuer and --client-id "
+                  "first", file=sys.stderr)
+            return 2
+        redirect = _pop_value(args, "--redirect") \
+            or "http://127.0.0.1:8765/dayo-cloud/callback"
+        doc = _account.discover(issuer)
+        built = _account.build_authorize_url(
+            doc, client_id, redirect,
+            (cfg.get("account") or {}).get("scopes"))
+        print("Open this URL and sign in at your issuer:")
+        print(built["url"])
+        print("\nAfter sign-in you get a code=... in the "
+              "redirect URL. Exchange it with:\n"
+              "  dayo-cloud account exchange --code <code> "
+              "--verifier <verifier> --redirect <same-url>")
+        print(f"\ncode_verifier (keep private): "
+              f"{built['code_verifier']}")
+        print(f"state: {built['state']}")
+        return 0
+    if action == "exchange":
+        issuer = (cfg.get("account") or {}).get("issuer", "")
+        client_id = (cfg.get("account") or {}).get("client_id", "")
+        code = _pop_value(args, "--code") or ""
+        verifier = _pop_value(args, "--verifier") or ""
+        redirect = _pop_value(args, "--redirect") \
+            or "http://127.0.0.1:8765/dayo-cloud/callback"
+        if not code or not verifier:
+            print("usage: dayo-cloud account exchange "
+                  "--code C --verifier V [--redirect U]",
+                  file=sys.stderr)
+            return 2
+        doc = _account.discover(issuer)
+        result = _account.exchange_code(
+            doc, client_id, code, verifier, redirect)
+        _print(result)
+        return 0
+    if action == "userinfo":
+        issuer = (cfg.get("account") or {}).get("issuer", "")
+        doc = _account.discover(issuer)
+        _print(_account.fetch_userinfo(doc))
+        return 0
+    if action == "signout":
+        issuer = (cfg.get("account") or {}).get("issuer", "")
+        doc = None
+        if issuer:
+            try:
+                doc = _account.discover(issuer)
+            except _account.AccountError:
+                doc = None
+        _print(_account.sign_out(doc))
+        return 0
+    print(f"unknown account action {action!r}",
+          file=sys.stderr)
+    return 2
+
+
+def _cmd_sync(args, yes):
+    cfg = _cfg.load_config()
+    action = args[0] if args else "status"
+    sync_cfg = _sync_cfg(cfg)
+    if action == "status":
+        state = _sync.load_state()
+        _print({
+            "enabled": bool(sync_cfg.get("enabled")),
+            "paused": bool(sync_cfg.get("paused")),
+            "provider": sync_cfg.get("provider"),
+            "local_root": sync_cfg.get("local_root"),
+            "last_sync": state.get("last_sync"),
+            "known_files": len(state.get("files") or {}),
+            "queued": len(_sync.pending_queue()),
+            "detail": "enable + choose folders in Cloud "
+                      "Manager → Sync" if not sync_cfg.get(
+                          "enabled") else "configured",
+        })
+        return 0
+    if action in ("pause", "resume"):
+        cfg.setdefault("sync", {})["paused"] = action == "pause"
+        _cfg.save_config(cfg)
+        _audit.record(f"sync.{action}", "")
+        print(f"sync {'paused' if action == 'pause' else 'resumed'}")
+        return 0
+    if action == "history":
+        _print(_sync.history())
+        return 0
+    if action == "queue":
+        _print(_sync.pending_queue())
+        return 0
+    if action == "plan":
+        prov = _providers.make_provider(cfg)
+        local = _sync.scan_local(
+            sync_cfg.get("local_root", ""),
+            sync_cfg.get("folders") or [""],
+            sync_cfg.get("max_file_mb", 512))
+        remote_scan = _sync.scan_remote(
+            prov, sync_cfg.get("folders") or [""])
+        planned = _sync.plan(local["files"], remote_scan["files"],
+                             _sync.load_state()["files"])
+        _print({"plan": planned, "skipped": local["skipped"]})
+        return 0
+    if action == "conflicts":
+        prov = _providers.make_provider(cfg)
+        local = _sync.scan_local(
+            sync_cfg.get("local_root", ""),
+            sync_cfg.get("folders") or [""],
+            sync_cfg.get("max_file_mb", 512))
+        remote_scan = _sync.scan_remote(
+            prov, sync_cfg.get("folders") or [""])
+        planned = _sync.plan(local["files"], remote_scan["files"],
+                             _sync.load_state()["files"])
+        _print([p for p in planned
+                if p["action"] == "conflict"])
+        return 0
+    if action == "run":
+        result = _sync.run_sync(
+            config=cfg, dry_run="--dry-run" in args)
+        _print({k: result.get(k) for k in
+                ("ran", "applied", "failed", "reason",
+                 "offline", "dry_run")})
+        return 0 if result.get("ran") else 1
+    if action == "resolve":
+        pos = _positional(args[1:])
+        if len(pos) < 2:
+            print("usage: dayo-cloud sync resolve <path> "
+                  "keep-local|keep-remote|keep-both",
+                  file=sys.stderr)
+            return 2
+        result = _sync.run_sync(
+            config=cfg, resolutions={pos[0]: pos[1]})
+        _print({k: result.get(k) for k in
+                ("ran", "applied", "failed", "reason")})
+        return 0 if result.get("ran") else 1
+    print(f"unknown sync action {action!r}", file=sys.stderr)
+    return 2
+
+
+def _cmd_share(args):
+    cfg = _cfg.load_config()
+    action = args[0] if args else ""
+    if action == "discover":
+        _print(_sharing.discover())
+        return 0
+    if action == "receive":
+        port = int(_pop_value(args, "--port") or 53318)
+        dest = _pop_value(args, "--dest") or \
+            str(_cfg.data_home() / "received")
+        code = _pop_value(args, "--code") \
+            or _sharing.new_pairing_code()
+        auto = "--accept" in args
+
+        def prompt(offer):
+            if auto:
+                return True
+            print(f"\nIncoming {offer.get('kind', 'files')} "
+                  f"from {offer.get('name')} "
+                  f"({offer.get('_from')}) — pairing code "
+                  f"match: {offer.get('_code_ok')}")
+            answer = input("Accept? [y/N] ").strip().lower()
+            return answer == "y"
+
+        handler = engine.default_payload_handler(cfg)
+        receiver = _sharing.Receiver(
+            dest, port=port, pair_code=code, prompt=prompt,
+            payload_handler=handler, max_transfers=1)
+        print(f"Listening for ONE Dayo share transfer on "
+              f"port {port}. Tell the sender this pairing "
+              f"code: {code}")
+        receiver.start()
+        receiver.join()
+        _print(receiver.results)
+        return 0 if receiver.results and \
+            receiver.results[0].get("ok") else 1
+    if action == "send":
+        pos = _positional(args[1:])
+        if len(pos) < 4:
+            print("usage: dayo-cloud share send <host> "
+                  "<port> <code> <file...>", file=sys.stderr)
+            return 2
+        result = _sharing.send_files(
+            pos[0], int(pos[1]), pos[3:], pos[2])
+        _print(result)
+        return 0 if result.get("ok") else 1
+    print(f"unknown share action {action!r}",
+          file=sys.stderr)
+    return 2
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0 if args else 2
+    if args[0] in ("--version", "-V", "version"):
+        print(f"dayo-cloud {engine.ENGINE_VERSION} "
+              f"(Dayo Cloud)")
+        return 0
+    cmd = args[0]
+    rest = args[1:]
+    yes = "--yes" in rest
+
+    try:
+        if cmd == "status":
+            _print(engine.overview())
+            return 0
+        if cmd == "doctor":
+            import shutil
+            tools = {}
+            for tool in ("curl", "ssh", "sshd", "wg", "rclone",
+                         "restic", "borg"):
+                tools[tool] = shutil.which(tool) is not None
+            _print({"tools": tools,
+                    "account": _account.status(),
+                    "detail": "missing tools are guidance; "
+                              "cloud stays off until "
+                              "configured"})
+            return 0
+        if cmd == "account":
+            return _cmd_account(rest)
+        if cmd == "devices":
+            action = rest[0] if rest else "list"
+            if action == "list":
+                _print(_devices.list_devices())
+                return 0
+            if action == "this":
+                _print(_devices.this_device())
+                return 0
+            if action == "rename":
+                name = _pop_value(rest, "--name") or (
+                    _positional(rest[1:]) or [""])[0]
+                _print(_devices.rename(name))
+                return 0
+            if action == "payload":
+                _print(_devices.registration_payload())
+                return 0
+            print(f"unknown devices action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "sync":
+            return _cmd_sync(rest, yes)
+        if cmd == "settings":
+            action = rest[0] if rest else ""
+            cfg = _cfg.load_config()
+            if action == "apply" and not yes:
+                print("refused: applying remote settings "
+                      "needs --yes (preview first with "
+                      "`dayo-cloud settings preview`)",
+                      file=sys.stderr)
+                return 3
+            cats = [c for c, on in ((cfg.get("settings_sync")
+                                     or {}).get("categories")
+                                    or {}).items() if on]
+            prov = _providers.make_provider(cfg)
+            if action == "export":
+                _print(_settings.export_bundle(prov, cats
+                                               or ["kde_globals"]))
+                return 0
+            if action == "preview":
+                result = _settings.preview(prov)
+                result.pop("remote", None)
+                _print(result)
+                return 0
+            if action == "apply":
+                _print(_settings.apply_remote(prov,
+                                              confirm=True))
+                return 0
+            print(f"unknown settings action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "backup":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                cfg = _cfg.load_config()
+                _print(_backup.status(cfg))
+                return 0
+            if action == "upload":
+                pos = _positional(rest[1:])
+                if not pos:
+                    print("usage: dayo-cloud backup upload "
+                          "<backup-dir>", file=sys.stderr)
+                    return 2
+                _print(_backup.upload_backup(pos[0]))
+                return 0
+            print(f"unknown backup action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "share":
+            return _cmd_share(rest)
+        if cmd == "clipboard":
+            action = rest[0] if rest else ""
+            if action == "send":
+                pos = _positional(rest[1:])
+                text = _pop_value(rest, "--text")
+                if len(pos) < 3 or text is None:
+                    print("usage: dayo-cloud clipboard send "
+                          "<host> <port> <code> --text \"...\"",
+                          file=sys.stderr)
+                    return 2
+                result = _clipboard.send_to_peer(
+                    pos[0], int(pos[1]), text, pos[2])
+                _print(result)
+                return 0 if result.get("sent") else 1
+            print("usage: dayo-cloud clipboard send ...",
+                  file=sys.stderr)
+            return 2
+        if cmd == "remote":
+            action = rest[0] if rest else "status"
+            if action == "status":
+                _print(_remote.policy())
+                return 0
+            if action == "enable":
+                if not yes:
+                    print("refused: enabling remote access "
+                          "needs --yes confirmation",
+                          file=sys.stderr)
+                    return 3
+                _print(_remote.set_enabled(True, confirm=True))
+                return 0
+            if action == "disable":
+                _print(_remote.set_enabled(False))
+                return 0
+            if action == "audit":
+                _print(_remote.audit_tail())
+                return 0
+            print(f"unknown remote action {action!r}",
+                  file=sys.stderr)
+            return 2
+        if cmd == "explain":
+            topic = rest[0] if rest else "sync"
+            _print(engine.explain_with_ai(
+                topic, engine.overview()))
+            return 0
+        print(f"unknown command {cmd!r}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2
+    except (_account.AccountError, _devices.__dict__.get(
+            "ValueError", ValueError),
+            _providers.ProviderError, _sync.SyncError,
+            _sharing.ShareError, _cfg.CloudConfigError,
+            _remote.__dict__.get("ValueError", ValueError),
+            ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
