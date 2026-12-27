@@ -34,3 +34,5 @@ Thumbs.db
 *.key
 *.asc
 .env
+
+__pycache__/

@@ -54,6 +54,16 @@ jobs:
           path: out/SHA256SUMS-${{ matrix.arch }}
           retention-days: 30
 
+  backup-tests:
+    name: Backup engine tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y rsync borgbackup
+      - name: Unit tests (packages/dayoos-backup)
+        run: python3 -m unittest discover -s packages/dayoos-backup/tests -v
+
   source-zip:
     name: Source zip
     runs-on: ubuntu-24.04

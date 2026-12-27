@@ -58,7 +58,7 @@ find "$SRC/packages" -name '*.deb' -exec cp {} "$ROOTFS/dayoos-debs/" \; 2>/dev/
 # the remote apt line and install the .debs separately below.
 PKGS=$(grep -v '^[[:space:]#]' "$SRC/build/packages.list" \
     | grep -v '^[[:space:]]*$' \
-    | grep -v -E '^[[:space:]]*dayoos-(base|desktop|live)[[:space:]]*$' \
+    | grep -v -E '^[[:space:]]*dayoos-(base|desktop|live|backup)[[:space:]]*$' \
     | tr '\n' ' ')
 # On arm64 the amd64-only package names don't exist; swap kernel/boot names.
 if [ "$ARCH" = arm64 ]; then

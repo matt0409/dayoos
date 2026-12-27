@@ -53,6 +53,7 @@ sha256sum -c SHA256SUMS
 - **Calamares installer** — friendly graphical installer, works on any device
 - **Works everywhere** — x86_64 PCs/laptops and ARM64 boards (Raspberry Pi, etc.)
 - **Secure Boot ready** — UEFI + legacy BIOS hybrid ISO
+- **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — ~2 GB ISO, runs comfortably on 2 GB RAM
 

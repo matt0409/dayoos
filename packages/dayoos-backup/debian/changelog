@@ -1,0 +1,6 @@
+dayoos-backup (1.0.0-1) unstable; urgency=medium
+
+  * Initial release: native Dayo Backup & Recovery engine, CLI, KDE/Qt
+    Backup Manager, systemd scheduler, polkit policy, recovery console.
+
+ -- DAYO OS Project <dayoos@example.com>  Sun, 27 Dec 2026 10:58:04 +0000

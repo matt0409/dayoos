@@ -1,0 +1,16 @@
+[Unit]
+Description=Dayo OS Backup & Recovery - daily scheduler tick
+Documentation=file:///usr/share/doc/dayoos-backup/BACKUP.md
+
+[Timer]
+# Wake daily at 02:00 (+ random delay). The service checks each profile's
+# own frequency (daily/weekly/monthly/custom) and runs only those that are
+# due. Persistent=true: if the machine was off at 02:00, the missed run
+# happens at the next boot instead of being silently skipped.
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=15min
+Unit=dayo-backup.service
+
+[Install]
+WantedBy=timers.target

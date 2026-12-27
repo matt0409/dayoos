@@ -1,0 +1,861 @@
+#!/usr/bin/env python3
+"""Dayo Backup Manager -- native KDE/Qt desktop application.
+
+This is a thin presentation layer over the reusable ``dayo_backup`` engine:
+creating, verifying, restoring, pruning and scheduling are all performed by
+the engine (shared with the CLI, the systemd timer and the recovery console).
+The GUI never invents status: dashboard values come from real engine calls
+and real filesystem state.  Progress bars reflect bytes actually copied;
+Cancel sets the engine's cancellation event for real.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+try:
+    from PyQt6.QtCore import QObject, QThread, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
+        QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+        QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
+        QRadioButton, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
+        QVBoxLayout, QWidget, QSpinBox, QTimeEdit,
+    )
+    from PyQt6.QtCore import QTime
+except ImportError as exc:  # GUI unavailable, engine/CLI still fully usable
+    sys.stderr.write(
+        "Dayo Backup Manager needs PyQt6 (python3-pyqt6).\n"
+        f"Import error: {exc}\n"
+        "Use the 'dayo-backup' command line instead, or install: "
+        "sudo apt install python3-pyqt6\n")
+    raise SystemExit(1)
+
+from dayo_backup import engine as eng  # noqa: E402
+from dayo_backup import borg_engine as borg  # noqa: E402
+
+STYLE = """
+QMainWindow { background: #05091B; }
+QWidget { color: #E8F1FF; font-size: 13px; }
+QTabWidget::pane { border: 1px solid #1D2D5F; background: #07102B; }
+QTabBar::tab { background: #0A1738; color: #BFD4FF; padding: 8px 14px; }
+QTabBar::tab:selected { background: #087BFF; color: white; }
+QPushButton { background: #12265C; border: 1px solid #2456C8; border-radius: 8px;
+              padding: 7px 14px; }
+QPushButton:hover { background: #1A3A8F; }
+QPushButton:disabled { color: #5A6E9E; }
+QPushButton.primary { background: #087BFF; color: white; font-weight: bold; }
+QLineEdit, QComboBox, QSpinBox, QTimeEdit, QListWidget, QTableWidget, QTextEdit {
+    background: #0A1738; border: 1px solid #1D2D5F; border-radius: 6px; padding: 5px; }
+QProgressBar { border: 1px solid #2456C8; border-radius: 7px; height: 18px;
+               background: #0A1738; text-align: center; }
+QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+    stop:0 #35D8FF, stop:1 #A34BFF); border-radius: 6px; }
+QLabel.title { font-size: 19px; font-weight: bold; }
+QLabel.muted { color: #8FA8D8; }
+QHeaderView::section { background: #0A1738; color: #BFD4FF; padding: 5px; }
+"""
+
+
+def user_config_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "dayoos" / "backup.json"
+
+
+def user_state_path():
+    base = os.environ.get("XDG_STATE_HOME") or str(
+        Path.home() / ".local" / "state")
+    return Path(base) / "dayoos" / "backup-state.json"
+
+
+def default_sources():
+    home = Path.home()
+    out = []
+    for name in ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"):
+        if (home / name).is_dir():
+            out.append(str(home / name))
+    return out
+
+
+class Worker(QObject):
+    progress = pyqtSignal(int, str)      # percent (-1 = indeterminate), text
+    finished = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+        self.cancel = threading.Event()
+
+    def run(self):
+        def on_event(event):
+            kind = event.get("type")
+            if kind == "progress" and event.get("percent") is not None:
+                self.progress.emit(int(event["percent"]),
+                                   str(event.get("current", "")))
+            elif kind in ("verify", "restore"):
+                total = event.get("total") or 0
+                done = event.get("done") or event.get("checked") or 0
+                pct = int(done * 100 / total) if total else -1
+                self.progress.emit(pct, str(event.get("current", "")))
+            elif kind == "phase":
+                self.progress.emit(-1, str(event.get("current", "")))
+
+        try:
+            result = self.fn(on_event, self.cancel)
+            self.finished.emit(result)
+        except eng.CancelledError:
+            self.failed.emit("Operation cancelled. Partial data, if any, "
+                             "was kept in an incomplete directory and is "
+                             "not a valid backup.")
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class BackupManager(QMainWindow):
+    def __init__(self, preselected=None):
+        super().__init__()
+        self.setWindowTitle("Dayo Backup Manager")
+        self.resize(980, 680)
+        self.worker = None
+        self.thread = None
+        self.preselected = preselected
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._dashboard_tab(), "Dashboard")
+        self.tabs.addTab(self._create_tab(), "Create backup")
+        self.tabs.addTab(self._history_tab(), "History & verify")
+        self.tabs.addTab(self._restore_tab(), "Restore")
+        self.tabs.addTab(self._schedule_tab(), "Schedule")
+        self.tabs.addTab(self._storage_tab(), "Storage")
+        self.tabs.addTab(self._recovery_tab(), "Recovery")
+        self.setCentralWidget(self.tabs)
+        self.refresh_dashboard()
+        if preselected:
+            self.tabs.setCurrentIndex(1)
+
+    # ------------------------------------------------------------------ util
+    def _run_worker(self, fn, bar=None, status_label=None, on_done=None):
+        if self.worker is not None:
+            QMessageBox.warning(self, "Busy", "Another operation is running.")
+            return
+        self.worker = Worker(fn)
+        self.thread = QThread()
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.finished.connect(self.thread.quit)
+        self.worker.failed.connect(self.thread.quit)
+        self.thread.finished.connect(self._worker_done)
+
+        def on_progress(pct, text):
+            if bar is not None and pct >= 0:
+                bar.setValue(pct)
+            if status_label is not None:
+                status_label.setText(text)
+
+        self.worker.progress.connect(on_progress)
+
+        def done(result):
+            self._pending_done = on_done
+            self._pending_result = result
+
+        def failed(msg):
+            self._pending_done = None
+            QMessageBox.critical(self, "Operation failed", msg)
+
+        self.worker.finished.connect(done)
+        self.worker.failed.connect(failed)
+        self.thread.start()
+
+    def _worker_done(self):
+        fn, result = getattr(self, "_pending_done", None), \
+            getattr(self, "_pending_result", None)
+        self._pending_done = self._pending_result = None
+        self.worker = self.thread = None
+        self.refresh_dashboard()
+        if fn:
+            fn(result)
+
+    def _cancel(self):
+        if self.worker is not None:
+            self.worker.cancel.set()
+
+    @staticmethod
+    def _row(*widgets):
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        for item in widgets:
+            lay.addWidget(item)
+        return w
+
+    @staticmethod
+    def _pick_dir(parent, caption="Select folder"):
+        return QFileDialog.getExistingDirectory(parent, caption) or None
+
+    @staticmethod
+    def _pick_file(parent, caption="Select file"):
+        path, _ = QFileDialog.getOpenFileName(parent, caption)
+        return path or None
+
+    # -------------------------------------------------------------- dashboard
+    def _dashboard_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        title = QLabel("Dayo Backup & Recovery")
+        title.setProperty("class", "title")
+        lay.addWidget(title)
+        lay.addWidget(QLabel(
+            "Real backup status from this system. Nothing here is estimated: "
+            "values come from the backup engine and the actual filesystems."))
+        self.dash_last = QLabel("Last backup: —")
+        self.dash_next = QLabel("Next scheduled: —")
+        self.dash_engines = QLabel("Engines: —")
+        self.dash_dest = QLabel("Destination: —")
+        for lbl in (self.dash_last, self.dash_next, self.dash_engines, self.dash_dest):
+            lay.addWidget(lbl)
+        self.dash_text = QTextEdit()
+        self.dash_text.setReadOnly(True)
+        lay.addWidget(self.dash_text, 1)
+        refresh = QPushButton("Refresh status")
+        refresh.clicked.connect(self.refresh_dashboard)
+        lay.addWidget(refresh)
+        return w
+
+    def refresh_dashboard(self):
+        if not hasattr(self, "dash_last"):
+            return
+        lines = []
+        rsync = shutil.which("rsync")
+        lines.append(f"rsync: {rsync or 'not installed — internal copy backend is used'}")
+        lines.append(f"borg (encrypted snapshots): {borg.borg_version() or 'not installed'}")
+        btrfs = eng.btrfs_snapshot_status("/")
+        lines.append(f"Btrfs snapshots: {'available' if btrfs['supported'] else 'unavailable'}"
+                     f" — {btrfs['reason']}")
+        self.dash_engines.setText(" • ".join(lines[:2]))
+        last_text, next_text = "Last backup: never recorded", "Next scheduled: —"
+        state = {}
+        state_path = user_state_path()
+        if state_path.is_file():
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                state = {}
+        profiles_state = state.get("profiles") or {}
+        if profiles_state:
+            successes = [v.get("last_success") for v in profiles_state.values()
+                         if v.get("last_success")]
+            if successes:
+                last_text = f"Last backup: {max(successes)}"
+        config = eng.load_config(str(user_config_path())) \
+            if user_config_path().exists() else {"profiles": []}
+        nexts = []
+        for profile in config.get("profiles", []):
+            entry = profiles_state.get(profile.get("name", ""), {})
+            nxt = eng.next_run(profile, entry.get("last_success"))
+            if nxt:
+                nexts.append(nxt)
+            if profile.get("destination"):
+                self.dash_dest.setText(
+                    f"Profile destination: {profile['destination']}")
+        if nexts:
+            next_text = f"Next scheduled: {min(nexts).isoformat()}"
+        self.dash_last.setText(last_text)
+        self.dash_next.setText(next_text)
+        self.dash_text.setPlainText("\n".join(lines))
+
+    # ----------------------------------------------------------------- create
+    def _create_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel("Back up selected folders (personal) or Dayo/OS "
+                             "configuration. System-scope configuration needs "
+                             "administrator privileges and is done from the CLI "
+                             "with sudo/pkexec."))
+        self.src_list = QListWidget()
+        for src in (self.preselected or default_sources()):
+            self.src_list.addItem(src)
+        lay.addWidget(self.src_list)
+        add_file = QPushButton("Add file…")
+        add_file.clicked.connect(lambda: self._add_source(False))
+        add_dir = QPushButton("Add folder…")
+        add_dir.clicked.connect(lambda: self._add_source(True))
+        remove = QPushButton("Remove selected")
+        remove.clicked.connect(
+            lambda: [self.src_list.takeItem(i) for i in
+                     sorted((r.row() for r in self.src_list.selectedItems()),
+                            reverse=True)])
+        lay.addWidget(self._row(add_file, add_dir, remove))
+
+        form = QFormLayout()
+        self.create_dest = QLineEdit(str(Path.home() / "Backups"))
+        dest_pick = QPushButton("Browse…")
+        dest_pick.clicked.connect(
+            lambda: self.create_dest.setText(
+                self._pick_dir(self, "Backup destination") or self.create_dest.text()))
+        form.addRow("Destination", self._row(self.create_dest, dest_pick))
+        self.create_type = QComboBox()
+        self.create_type.addItems(["personal", "config"])
+        form.addRow("Type", self.create_type)
+        self.create_engine = QComboBox()
+        self.create_engine.addItems(["auto", "rsync", "copy", "borg (encrypted)"])
+        if not borg.borg_available():
+            self.create_engine.setItemText(3, "borg (encrypted) — not installed")
+        form.addRow("Engine", self.create_engine)
+        self.create_label = QLineEdit("manual")
+        form.addRow("Label", self.create_label)
+        lay.addLayout(form)
+
+        self.create_bar = QProgressBar()
+        self.create_status = QLabel("Ready.")
+        lay.addWidget(self.create_bar)
+        lay.addWidget(self.create_status)
+        go = QPushButton("Create backup", )
+        go.setProperty("class", "primary")
+        go.clicked.connect(self.do_create)
+        cancel = QPushButton("Cancel running operation")
+        cancel.clicked.connect(self._cancel)
+        lay.addWidget(self._row(go, cancel))
+        return w
+
+    def _add_source(self, directory):
+        path = self._pick_dir(self, "Select folder") if directory \
+            else self._pick_file(self, "Select file")
+        if path:
+            self.src_list.addItem(path)
+
+    def do_create(self):
+        sources = [self.src_list.item(i).text()
+                   for i in range(self.src_list.count())]
+        dest = self.create_dest.text().strip()
+        if not sources or not dest:
+            QMessageBox.warning(self, "Missing input",
+                                "Select at least one source and a destination.")
+            return
+        engine_choice = self.create_engine.currentText()
+        use_borg = engine_choice.startswith("borg")
+        label = self.create_label.text().strip() or "manual"
+        self.create_bar.setValue(0)
+
+        if use_borg:
+            if not borg.borg_available():
+                QMessageBox.warning(
+                    self, "Borg not installed",
+                    "Encrypted Borg backups need the borgbackup package. "
+                    "Install it (sudo apt install borgbackup) or choose the "
+                    "rsync/copy engine — those backups are NOT encrypted.")
+                return
+            passphrase, ok = QInputDialog.getText(
+                self, "Borg passphrase", "Backup passphrase (never stored):",
+                QInputDialog.EchoMode.Password)
+            if not ok or not passphrase:
+                return
+
+            def fn(on_event, cancel):
+                borg.borg_init(dest, passphrase)
+                return borg.borg_create(dest, sources, passphrase,
+                                        label=label, progress=on_event,
+                                        cancel_event=cancel)
+        else:
+            engine_name = {"auto": "auto", "rsync": "rsync",
+                           "copy": "copy"}.get(engine_choice, "auto")
+
+            def fn(on_event, cancel):
+                return eng.create_backup(
+                    sources, dest, backup_type=self.create_type.currentText(),
+                    engine=engine_name, label=label, progress=on_event,
+                    cancel_event=cancel)
+
+        def done(manifest):
+            self.create_bar.setValue(100)
+            self.create_status.setText(
+                f"Complete: {manifest.get('backup_id')} at "
+                f"{manifest.get('backup_dir') or manifest.get('borg_archive', '')}")
+            if manifest.get("engine") == "borg":
+                QMessageBox.information(
+                    self, "Encrypted backup created",
+                    "Export and store the Borg recovery key separately "
+                    "(dayo-backup export-key). Losing the passphrase and the "
+                    "key means losing access to this backup.")
+
+        self._run_worker(fn, self.create_bar, self.create_status, done)
+
+    # ---------------------------------------------------------------- history
+    def _history_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        self.hist_dest = QLineEdit(str(Path.home() / "Backups"))
+        refresh = QPushButton("Load backups")
+        refresh.clicked.connect(self.load_history)
+        lay.addWidget(self._row(self.hist_dest, refresh))
+        self.hist_table = QTableWidget(0, 5)
+        self.hist_table.setHorizontalHeaderLabels(
+            ["Backup ID", "Created", "Type", "Files", "Bytes"])
+        lay.addWidget(self.hist_table, 1)
+        verify = QPushButton("Verify selected")
+        verify.clicked.connect(self.do_verify)
+        delete = QPushButton("Delete selected…")
+        delete.clicked.connect(self.do_delete)
+        prune = QPushButton("Retention: preview cleanup")
+        prune.clicked.connect(self.do_prune_preview)
+        self.hist_status = QLabel("")
+        lay.addWidget(self._row(verify, prune, delete))
+        lay.addWidget(self.hist_status)
+        return w
+
+    def load_history(self):
+        dest = self.hist_dest.text().strip()
+        backups = eng.list_backups(dest) if dest else []
+        self.hist_table.setRowCount(len(backups))
+        for row, b in enumerate(backups):
+            for col, value in enumerate([
+                    b.get("backup_id", ""), b.get("created_at", ""),
+                    b.get("type", ""), str(b.get("file_count", "")),
+                    str(b.get("stored_bytes", ""))]):
+                self.hist_table.setItem(row, col, QTableWidgetItem(value))
+        self.hist_status.setText(f"{len(backups)} complete backup(s) in {dest}")
+
+    def _selected_backup_id(self):
+        rows = self.hist_table.selectionModel().selectedRows()
+        if not rows:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select a backup in the table first.")
+            return None
+        return self.hist_table.item(rows[0].row(), 0).text()
+
+    def do_verify(self):
+        bid = self._selected_backup_id()
+        if not bid:
+            return
+        dest = self.hist_dest.text().strip()
+
+        def fn(on_event, cancel):
+            return eng.verify_backup(Path(dest) / bid, on_event)
+
+        def done(report):
+            if report["ok"]:
+                QMessageBox.information(
+                    self, "Verification passed",
+                    f"{report['checked']} files match their recorded "
+                    "SHA-256 checksums.")
+            else:
+                details = "\n".join(
+                    f"{f['path']}: {f['reason']}" for f in report["failures"][:15])
+                QMessageBox.critical(
+                    self, "Verification FAILED",
+                    f"{len(report['failures'])} problem(s):\n{details}\n\n"
+                    "Do not restore from this backup until you understand why.")
+
+        self._run_worker(fn, None, self.hist_status, done)
+
+    def do_delete(self):
+        bid = self._selected_backup_id()
+        if not bid:
+            return
+        dest = self.hist_dest.text().strip()
+        valid = eng.list_backups(dest)
+        allow_last = len(valid) <= 1
+        msg = (f"Delete backup {bid}?\n\nThis cannot be undone."
+               + ("\n\nNote: this is the only valid backup in the destination. "
+                  "You will be asked to confirm deleting the last backup."
+                  if allow_last else ""))
+        if QMessageBox.question(self, "Delete backup", msg) != QMessageBox.StandardButton.Yes:
+            return
+        if allow_last and QMessageBox.question(
+                self, "Delete the LAST valid backup?",
+                "This destination would have no valid backup left. "
+                "Really delete it?") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            eng.delete_backup(dest, bid, allow_last=allow_last)
+        except eng.BackupError as exc:
+            QMessageBox.critical(self, "Cannot delete", str(exc))
+            return
+        self.load_history()
+
+    def do_prune_preview(self):
+        dest = self.hist_dest.text().strip()
+        policy = {"keep_last": 3, "keep_daily": 7, "keep_weekly": 4,
+                  "keep_monthly": 6, "keep_minimum": 1}
+        plan = eng.retention_plan(dest, policy)
+        if not plan["delete"]:
+            QMessageBox.information(self, "Retention",
+                                    "Nothing to clean up under the current "
+                                    "policy (keep last 3, 7 daily, 4 weekly, "
+                                    "6 monthly; the last valid backup is "
+                                    "never auto-deleted).")
+            return
+        listing = "\n".join(
+            f"{d['backup_id']} ({d['bytes']} bytes, {d['reason']})"
+            for d in plan["delete"])
+        if QMessageBox.question(
+                self, "Apply retention cleanup?",
+                f"These backups would be deleted:\n{listing}\n\nContinue?"
+        ) == QMessageBox.StandardButton.Yes:
+            eng.prune_backups(dest, policy, apply=True)
+            self.load_history()
+
+    # ---------------------------------------------------------------- restore
+    def _restore_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            "Restore selected files/folders into a target directory. "
+            "Integrity is verified first by default. Overwriting requires "
+            "your explicit choice and safety copies are made first."))
+        self.restore_dest = QLineEdit(str(Path.home() / "Backups"))
+        self.restore_target = QLineEdit(str(Path.home()))
+        load = QPushButton("Load backups")
+        load.clicked.connect(self.load_restore_backups)
+        lay.addWidget(self._row(QLabel("Backup destination"), self.restore_dest, load))
+        self.restore_combo = QComboBox()
+        lay.addWidget(self.restore_combo)
+        self.restore_files = QListWidget()
+        lay.addWidget(self.restore_files, 1)
+        pick_target = QPushButton("Browse target…")
+        pick_target.clicked.connect(
+            lambda: self.restore_target.setText(
+                self._pick_dir(self, "Restore target") or self.restore_target.text()))
+        lay.addWidget(self._row(QLabel("Restore into"), self.restore_target, pick_target))
+        self.restore_overwrite = QRadioButton(
+            "Overwrite existing files (safety copies first)")
+        self.restore_skip = QRadioButton("Skip files that already exist")
+        self.restore_skip.setChecked(True)
+        form = QFormLayout()
+        form.addRow("", self.restore_overwrite)
+        form.addRow("", self.restore_skip)
+        self.restore_verify = QCheckBox("Verify integrity before restoring")
+        self.restore_verify.setChecked(True)
+        form.addRow("", self.restore_verify)
+        lay.addLayout(form)
+        self.restore_bar = QProgressBar()
+        self.restore_status = QLabel("Ready.")
+        lay.addWidget(self.restore_bar)
+        lay.addWidget(self.restore_status)
+        go = QPushButton("Restore selected…")
+        go.setProperty("class", "primary")
+        go.clicked.connect(self.do_restore)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self._cancel)
+        lay.addWidget(self._row(go, cancel))
+        self._restore_manifest = None
+        return w
+
+    def load_restore_backups(self):
+        dest = self.restore_dest.text().strip()
+        backups = eng.list_backups(dest)
+        self.restore_combo.clear()
+        for b in backups:
+            self.restore_combo.addItem(
+                f"{b['backup_id']}  ({b.get('created_at')}, "
+                f"{b.get('file_count')} files)", b["backup_id"])
+        if backups:
+            self._load_restore_files(backups[0])
+
+    def _load_restore_files(self, manifest):
+        self._restore_manifest = manifest
+        self.restore_files.clear()
+        for f in manifest.get("files", [])[:1000]:
+            item = QListWidgetItem(f["path"])
+            item.setFlags(item.flags() | 0x20)  # ItemIsUserCheckable
+            item.setCheckState(0)  # unchecked = restore none individually
+            item.setData(0x100, f["path"])
+            self.restore_files.addItem(item)
+        if len(manifest.get("files", [])) > 1000:
+            self.restore_files.addItem(
+                QListWidgetItem("… (first 1000 files shown; use the CLI "
+                                "for precise large selections)"))
+
+    def do_restore(self):
+        bid = self.restore_combo.currentData()
+        dest = self.restore_dest.text().strip()
+        target = self.restore_target.text().strip()
+        if not bid or not target:
+            QMessageBox.warning(self, "Missing input",
+                                "Load backups and choose a restore target.")
+            return
+        backup_dir = Path(dest) / bid
+        manifest = eng.load_manifest(backup_dir)
+        checked = [self.restore_files.item(i).data(0x100)
+                   for i in range(self.restore_files.count())
+                   if self.restore_files.item(i).checkState() == 2]
+        selection = checked or None
+        try:
+            rels = eng._normalize_selection(selection, manifest.get("files", []))
+        except eng.BackupError as exc:
+            QMessageBox.critical(self, "Invalid selection", str(exc))
+            return
+        conflicts = [eng.dest_rel(r, "data/") for r in rels
+                     if os.path.lexists(Path(target) / eng.dest_rel(r, "data/"))]
+        overwrite = self.restore_overwrite.isChecked()
+        if conflicts and overwrite:
+            if QMessageBox.question(
+                    self, "Overwrite confirmation",
+                    f"Restore would overwrite {len(conflicts)} existing "
+                    f"file(s) under {target}.\n\nSafety copies will be made "
+                    "first. Continue?") != QMessageBox.StandardButton.Yes:
+                return
+        if QMessageBox.question(
+                self, "Confirm restore",
+                f"Restore {len(rels)} file(s) from {bid} into {target}?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+
+        def fn(on_event, cancel):
+            return eng.restore_backup(
+                backup_dir, target, selection=selection, overwrite=overwrite,
+                skip_conflicts=not overwrite, verify_first=self.restore_verify.isChecked(),
+                progress=on_event, cancel_event=cancel)
+
+        def done(result):
+            msg = f"Restored {len(result['restored'])} file(s)."
+            if result.get("safety_dir"):
+                msg += f"\nSafety copies: {result['safety_dir']}"
+            if result.get("skipped_conflicts"):
+                msg += f"\nSkipped {len(result['skipped_conflicts'])} conflict(s)."
+            QMessageBox.information(self, "Restore complete", msg)
+
+        self._run_worker(fn, self.restore_bar, self.restore_status, done)
+
+    # --------------------------------------------------------------- schedule
+    def _schedule_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            "Profiles run through the systemd timer service "
+            "(dayo-backup.timer) — no desktop session needs to be open, and "
+            "missed runs are caught up after reboot (Persistent=true)."))
+        form = QFormLayout()
+        self.sched_name = QLineEdit("personal")
+        form.addRow("Profile name", self.sched_name)
+        self.sched_dest = QLineEdit(str(Path.home() / "Backups"))
+        form.addRow("Destination", self.sched_dest)
+        self.sched_freq = QComboBox()
+        self.sched_freq.addItems(["daily", "weekly", "monthly", "custom", "manual"])
+        form.addRow("Frequency", self.sched_freq)
+        self.sched_time = QTimeEdit(QTime(2, 0))
+        self.sched_time.setDisplayFormat("HH:mm")
+        form.addRow("Time", self.sched_time)
+        self.sched_keep_last = QSpinBox()
+        self.sched_keep_last.setRange(1, 365)
+        self.sched_keep_last.setValue(3)
+        form.addRow("Keep last (minimum retained)", self.sched_keep_last)
+        lay.addLayout(form)
+        save = QPushButton("Save profile")
+        save.setProperty("class", "primary")
+        save.clicked.connect(self.save_schedule)
+        lay.addWidget(save)
+        self.sched_text = QTextEdit()
+        self.sched_text.setReadOnly(True)
+        lay.addWidget(self.sched_text, 1)
+        show = QPushButton("Show profiles & timer status")
+        show.clicked.connect(self.show_schedule)
+        lay.addWidget(show)
+        return w
+
+    def save_schedule(self):
+        config_path = user_config_path()
+        config = eng.load_config(str(config_path)) \
+            if config_path.exists() else {"schema": eng.SCHEMA_VERSION, "profiles": []}
+        profile = {
+            "name": self.sched_name.text().strip() or "personal",
+            "type": "personal",
+            "engine": "auto",
+            "destination": self.sched_dest.text().strip(),
+            "sources": default_sources(),
+            "label": self.sched_name.text().strip() or "scheduled",
+            "frequency": self.sched_freq.currentText(),
+            "time": self.sched_time.time().toString("HH:mm"),
+            "enabled": True,
+            "retention": {"keep_last": self.sched_keep_last.value(),
+                          "keep_daily": 7, "keep_weekly": 4,
+                          "keep_monthly": 6, "keep_minimum": 1},
+        }
+        profiles = [p for p in config.get("profiles", [])
+                    if p.get("name") != profile["name"]]
+        profiles.append(profile)
+        config["profiles"] = profiles
+        eng.save_config(str(config_path), config)
+        QMessageBox.information(
+            self, "Schedule saved",
+            f"Profile saved to {config_path}.\n\nFor user profiles, run "
+            "`dayo-backup schedule run-due` daily (or enable the system "
+            "timer for system profiles: sudo systemctl enable --now "
+            "dayo-backup.timer). The timer service uses system profiles "
+            "in /etc/dayoos/backup.json.")
+        self.show_schedule()
+
+    def show_schedule(self):
+        config_path = user_config_path()
+        config = eng.load_config(str(config_path)) \
+            if config_path.exists() else {"profiles": []}
+        state = {}
+        sp = user_state_path()
+        if sp.is_file():
+            try:
+                state = json.loads(sp.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                state = {}
+        lines = [f"Config: {config_path}"]
+        timer = "systemctl not found—timer state unavailable"
+        if shutil.which("systemctl"):
+            import subprocess
+            proc = subprocess.run(
+                ["systemctl", "is-active", "dayo-backup.timer"],
+                capture_output=True, text=True)
+            timer = proc.stdout.strip() or proc.stderr.strip()
+        lines.append(f"dayo-backup.timer: {timer}")
+        for p in config.get("profiles", []):
+            entry = (state.get("profiles") or {}).get(p.get("name", ""), {})
+            nxt = eng.next_run(p, entry.get("last_success"))
+            lines.append(
+                f"\n{p.get('name')}: {p.get('frequency')} at {p.get('time')} "
+                f"({'enabled' if p.get('enabled', True) else 'disabled'})\n"
+                f"  destination: {p.get('destination')}\n"
+                f"  last success: {entry.get('last_success') or 'never'}\n"
+                f"  next run: {nxt.isoformat() if nxt else 'manual'}")
+        if not config.get("profiles"):
+            lines.append("\nNo profiles yet — fill the form above and Save.")
+        self.sched_text.setPlainText("\n".join(lines))
+
+    # ---------------------------------------------------------------- storage
+    def _storage_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        self.storage_text = QTextEdit()
+        self.storage_text.setReadOnly(True)
+        lay.addWidget(self.storage_text, 1)
+        refresh = QPushButton("Refresh storage information")
+        refresh.clicked.connect(self.refresh_storage)
+        lay.addWidget(refresh)
+        return w
+
+    def refresh_storage(self):
+        info = eng.storage_info()
+        lines = []
+        devices = info.get("devices")
+        if isinstance(devices, dict) and "blockdevices" in devices:
+            lines.append("Block devices:")
+            for dev in devices["blockdevices"]:
+                mounts = ",".join(dev.get("mountpoints") or [])
+                lines.append(f"  {dev.get('name')}  {dev.get('size')}  "
+                             f"{dev.get('type')}  {dev.get('fstype') or '-'}  {mounts}")
+        else:
+            lines.append(f"Block devices unavailable: {info.get('devices_error')}")
+        lines.append("\nMounted filesystems:")
+        for m in info["mounts"]:
+            lines.append(f"  {m['mountpoint']:<28} {m['filesystem']:<24} "
+                         f"used {m['use_percent']}, free "
+                         f"{m['available_kb'] // 1024} MiB")
+        lines.append(f"\nRoot filesystem type: {eng.fs_type('/')}")
+        self.storage_text.setPlainText("\n".join(lines))
+
+    # --------------------------------------------------------------- recovery
+    def _recovery_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.addWidget(QLabel(
+            "Recovery tools. The full recovery environment is also available "
+            "from the GRUB entry 'Dayo OS recovery tools' — it runs on the "
+            "console (tty1) without KDE or sddm, so it works even when the "
+            "graphical session cannot start."))
+        btrfs = eng.btrfs_snapshot_status("/")
+        self.btrfs_label = QLabel(
+            f"Btrfs snapshots: {'available' if btrfs['supported'] else 'unavailable'}"
+            f"\n{btrfs['reason']}")
+        self.btrfs_label.setWordWrap(True)
+        lay.addWidget(self.btrfs_label)
+        self.recovery_text = QTextEdit()
+        self.recovery_text.setReadOnly(True)
+        lay.addWidget(self.recovery_text, 1)
+        snap_list = QPushButton("List Btrfs snapshots (admin)")
+        snap_list.clicked.connect(self.do_snapshot_list)
+        snap_create = QPushButton("Create Btrfs snapshot (admin)…")
+        snap_create.clicked.connect(self.do_snapshot_create)
+        key_export = QPushButton("Export Borg recovery key…")
+        key_export.clicked.connect(self.do_key_export)
+        lay.addWidget(self._row(snap_list, snap_create, key_export))
+        return w
+
+    def _admin_error(self, exc):
+        QMessageBox.critical(
+            self, "Administrator privileges required",
+            f"{exc}\n\nSystem operations run through the native privilege "
+            "mechanism: use `pkexec dayo-backup ...` or sudo from a terminal.")
+
+    def do_snapshot_list(self):
+        try:
+            result = eng.list_btrfs_snapshots()
+            self.recovery_text.setPlainText(result["raw"] or "(none listed)")
+        except Exception as exc:  # noqa: BLE001
+            self._admin_error(exc)
+
+    def do_snapshot_create(self):
+        status = eng.btrfs_snapshot_status("/")
+        if not status["supported"]:
+            QMessageBox.warning(self, "Unsupported",
+                                status["reason"] + "\n\nPersonal and config "
+                                "backups (rsync/Borg) remain available.")
+            return
+        path, ok = QInputDialog.getText(
+            self, "Snapshot destination",
+            "New read-only snapshot subvolume path (same Btrfs, e.g. "
+            "/.snapshots/dayo-2026-01-01):")
+        if not ok or not path.strip():
+            return
+        try:
+            result = eng.create_btrfs_snapshot(path.strip())
+            QMessageBox.information(self, "Snapshot created",
+                                    f"Read-only snapshot: {result['created']}")
+        except Exception as exc:  # noqa: BLE001
+            self._admin_error(exc)
+
+    def do_key_export(self):
+        if not borg.borg_available():
+            QMessageBox.warning(self, "Borg not installed",
+                                "Install borgbackup to use encrypted backups "
+                                "and recovery keys.")
+            return
+        repo, ok = QInputDialog.getText(self, "Borg repository",
+                                        "Repository path:")
+        if not ok or not repo:
+            return
+        passphrase, ok = QInputDialog.getText(
+            self, "Passphrase", "Repository passphrase:",
+            QInputDialog.EchoMode.Password)
+        if not ok:
+            return
+        out, _ = QFileDialog.getSaveFileName(self, "Recovery key file")
+        if not out:
+            return
+        try:
+            result = borg.borg_key_export(repo, out, passphrase)
+            QMessageBox.warning(
+                self, "Store the recovery key safely",
+                f"{result['warning']}\n\nWritten to {out} (0600).")
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.critical(self, "Export failed", str(exc))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="dayo-backup-manager")
+    parser.add_argument("--backup", action="append", default=[],
+                        help="Folder/file to preselect in Create (repeatable; "
+                             "also used by the Dolphin service menu)")
+    args = parser.parse_args(argv)
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLE)
+    window = BackupManager(preselected=args.backup or None)
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

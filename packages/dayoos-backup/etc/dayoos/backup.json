@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "comment": "Example Dayo OS system backup profiles. Personal per-user profiles normally live in ~/.config/dayoos/backup.json; system profiles here are used by dayo-backup.service (systemd timer). Replace /mnt/backup with a real mounted destination before enabling.",
+  "profiles": [
+    {
+      "name": "personal",
+      "type": "personal",
+      "engine": "auto",
+      "destination": "/mnt/backup/dayoos/personal",
+      "sources": [
+        "/home/user/Desktop",
+        "/home/user/Documents",
+        "/home/user/Downloads",
+        "/home/user/Pictures",
+        "/home/user/Videos",
+        "/home/user/Music"
+      ],
+      "label": "scheduled-personal",
+      "frequency": "daily",
+      "time": "02:00",
+      "enabled": false,
+      "retention": {
+        "keep_last": 3,
+        "keep_daily": 7,
+        "keep_weekly": 4,
+        "keep_monthly": 6,
+        "keep_minimum": 1
+      }
+    }
+  ]
+}

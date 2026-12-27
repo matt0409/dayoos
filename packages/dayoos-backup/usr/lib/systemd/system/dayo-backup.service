@@ -1,0 +1,24 @@
+[Unit]
+Description=Dayo OS Backup & Recovery - run due backup profiles
+Documentation=file:///usr/share/doc/dayoos-backup/BACKUP.md
+After=local-fs.target network-online.target
+Wants=network-online.target
+# Scheduled backups must not depend on any desktop session being open.
+# The timer wakes this service daily; profiles decide whether they are due
+# (daily/weekly/monthly/custom), and missed runs are caught up because the
+# timer uses Persistent=true.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dayo-backup schedule run-due --system
+User=root
+Group=root
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/var/lib/dayoos-backup
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dayo-backup
+
+[Install]
+WantedBy=multi-user.target

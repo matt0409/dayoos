@@ -1,0 +1,19 @@
+Source: dayoos-backup
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-backup
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), rsync, borgbackup, util-linux, e2fsprogs, btrfs-progs, polkitd, python3-pyqt6
+Description: Dayo OS Backup & Recovery (native)
+ Dayo Backup Manager and the dayo-backup engine for Dayo OS: personal file
+ and configuration backups with SHA-256 manifests and verified restore,
+ encrypted deduplicated Borg archives, Btrfs snapshots where the root
+ filesystem is Btrfs, a systemd-timer scheduler with retention policies,
+ real storage inspection, and a desktop-independent recovery environment.
+ .
+ rsync/copy backups are unencrypted; encryption is provided by BorgBackup
+ (authenticated encryption) when an encrypted backup is created.
