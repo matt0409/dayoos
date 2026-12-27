@@ -261,3 +261,26 @@ Dayo Localization implemented + 69 tests (596/596 total expected). Honest limits
   Fonts are detected by family name; suggested packages
   install via App Center only.
 - **NOT READY carries over** (C1/C2/H1-H3 unchanged).
+
+
+## Phase 25 update (Advanced Networking & Connectivity Center)
+
+Dayo Network Center implemented + 65 tests (661/661 total). Honest limits:
+
+- Sandbox has no nmcli/iw/wireless/VPN binaries or KDE:
+  Wi-Fi association/scan, VPN tunnels, hotspot AP mode,
+  advanced live applies and GUI rendering are
+  IMPLEMENTED BUT NOT HARDWARE-TESTED (fake-runner argv/
+  parser tested). Inventory, counters, loopback ping/TCP
+  and the loopback speed-test server run live.
+- Kill switch NOT IMPLEMENTED (reliable): NetworkManager
+  has no native switch and Dayo will not strand users
+  with egress-blocking rules; provider switch advised.
+  Upload speed not measured (no trusted echo endpoint);
+  traceroute/dig absent from ISO lists (detected +
+  guided, tools in Suggests).
+- DNS: NM owns resolv.conf (no systemd-resolved in ISO);
+  DoT/DoH only where resolver/tooling supports it.
+  Firewall changes remain Security Center's executor
+  (pkexec) — live kernel applies NOT TESTED here.
+- **NOT READY carries over** (C1/C2/H1-H3 unchanged).

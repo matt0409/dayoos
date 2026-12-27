@@ -1,0 +1,22 @@
+Source: dayoos-network
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Homepage: https://github.com/matt0409/dayoos
+
+Package: dayoos-network
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6
+Recommends: network-manager, iproute2
+Suggests: plasma-nm, iputils-ping, traceroute, bind9-dnsutils, iw, ethtool, rfkill, wireguard-tools, openvpn, strongswan, network-manager-wireguard, network-manager-openvpn, fonts-noto-core
+Description: Dayo Network Center -- Wi-Fi, Ethernet, VPN, DNS, monitoring, diagnostics
+ Native connectivity center (Phase 25) over Dayo ISO's
+ real stack: NetworkManager via nmcli (no competing
+ manager), nftables via Security Center delegation,
+ kernel /sys+/proc + iproute2 inventory and counters.
+ Wi-Fi/Ethernet/DNS/VPN/proxy/hotspot/advanced changes
+ are confirmation-gated with backups and rollback;
+ passwords are never stored or logged by Dayo. VPN
+ providers are never bundled or claimed anonymous.

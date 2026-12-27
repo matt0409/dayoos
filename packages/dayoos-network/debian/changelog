@@ -1,0 +1,7 @@
+dayoos-network (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Network Center (Phase 25): nmcli-based
+    Wi-Fi/Ethernet/DNS/VPN/proxy/hotspot/advanced
+    management, Security Center firewall delegation,
+    live counter monitoring, diagnostics toolkit, opt-in
+    speed test, AI intents. No second network manager.

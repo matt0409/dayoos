@@ -54,7 +54,7 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
-**Release status: pre-release (Phase 24 Localization implemented; NOT READY
+**Release status: pre-release (Phase 25 Networking implemented; NOT READY
 for publication — first ISO build/boot verification still pending).** All native components (installer,
 backup, App Center, compatibility, Device Manager, Update Center,
 Performance Center, Security Center) are implemented and unit-tested
@@ -105,6 +105,11 @@ before downloading or publishing anything.
   timezone, fonts/scripts, SHA-256-verified language packs, computed
   translation coverage (no language claimed fully supported yet); see
   docs/LOCALIZATION_OVERVIEW.md (Phase 24)
+- **Dayo Network Center** — Wi-Fi/Ethernet/DNS/VPN/proxy management over
+  NetworkManager (no competing manager), firewall delegation to Security
+  Center, live interface monitoring, diagnostics toolkit, opt-in speed
+  test, capability-gated hotspot, AI intents; see
+  docs/NETWORK_CENTER_OVERVIEW.md (Phase 25)
 - **Dayo Backup & Recovery** — native backup manager with verified restores, scheduled backups with retention, encrypted Borg archives, and a recovery boot entry that works even if the desktop won't start
 - **Offline-ready** — full firmware set included, Wi-Fi works out of the box
 - **Lightweight** — see [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md) for minimums

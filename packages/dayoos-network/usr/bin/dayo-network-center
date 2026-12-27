@@ -1,0 +1,736 @@
+#!/usr/bin/env python3
+"""Dayo Network Center (Phase 25).
+
+Native PyQt6 center over dayo_net. Every status is read
+live from /sys, /proc, iproute2 and NetworkManager (via
+nmcli); absent tools report unavailable instead of
+simulating data. Wi-Fi/Ethernet/DNS/VPN/proxy/hotspot
+and advanced changes need explicit confirmation, back
+up prior settings, and return rollback information.
+The firewall tab delegates to Security Center (the
+single nftables executor) — plasma-nm remains the
+panel applet; this Center does not duplicate it.
+Passwords are never shown or stored by Dayo; saved
+networks reconnect through NM's own secret storage.
+"""
+
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+try:
+    from pathlib import Path as _P
+    _dev_lib = _P(__file__).resolve().parents[1] \
+        / "lib" / "python3" / "dist-packages"
+    if _dev_lib.is_dir():
+        sys.path.insert(0, str(_dev_lib))
+except Exception:
+    pass
+
+from PyQt6.QtCore import Qt, QThread, pyqtSignal  # noqa: E402
+from PyQt6.QtWidgets import (  # noqa: E402
+    QApplication, QCheckBox, QGridLayout, QLabel, QLineEdit,
+    QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
+    QSpinBox, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from dayo_net import diagnostics as _diag  # noqa: E402
+from dayo_net import dns as _dns  # noqa: E402
+from dayo_net import engine  # noqa: E402
+from dayo_net import ethernet as _eth  # noqa: E402
+from dayo_net import firewall as _fw  # noqa: E402
+from dayo_net import hotspot as _hs  # noqa: E402
+from dayo_net import monitor as _mon  # noqa: E402
+from dayo_net import proxy as _proxy  # noqa: E402
+from dayo_net import speedtest as _speed  # noqa: E402
+from dayo_net import sysinfo as _sysinfo  # noqa: E402
+from dayo_net import vpn as _vpn  # noqa: E402
+from dayo_net import wifi as _wifi  # noqa: E402
+from dayo_net import advanced as _adv  # noqa: E402
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            self.done.emit(self._func())
+        except Exception as exc:  # noqa: BLE001 - surfaced
+            self.failed.emit(str(exc))
+
+
+class NetworkCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self._workers = []
+        self.setWindowTitle("Dayo Network Center")
+        self.resize(1120, 740)
+        tabs = QTabWidget()
+        tabs.addTab(self._build_overview(), "Overview")
+        tabs.addTab(self._build_wifi(), "Wi-Fi")
+        tabs.addTab(self._build_ethernet(), "Ethernet")
+        tabs.addTab(self._build_interfaces(), "Interfaces")
+        tabs.addTab(self._build_vpn(), "VPN")
+        tabs.addTab(self._build_dns(), "DNS")
+        tabs.addTab(self._build_firewall(), "Firewall")
+        tabs.addTab(self._build_proxy(), "Proxy")
+        tabs.addTab(self._build_monitor(), "Monitor")
+        tabs.addTab(self._build_diagnostics(), "Diagnostics")
+        tabs.addTab(self._build_advanced(), "Advanced")
+        self.setCentralWidget(tabs)
+
+    # -- helpers ---------------------------------------------------- #
+    def _run(self, func, slot):
+        worker = Worker(func)
+        self._workers.append(worker)
+
+        def _done(result):
+            slot(result)
+            self._workers.remove(worker)
+
+        def _failed(message):
+            QMessageBox.warning(self, "Operation failed",
+                                message)
+            self._workers.remove(worker)
+
+        worker.done.connect(_done)
+        worker.failed.connect(_failed)
+        worker.start()
+
+    @staticmethod
+    def _output():
+        edit = QPlainTextEdit()
+        edit.setReadOnly(True)
+        return edit
+
+    @staticmethod
+    def _show(widget, payload):
+        widget.setPlainText(json.dumps(payload, indent=2,
+                                       default=str))
+
+    @staticmethod
+    def _page(intro):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        label = QLabel(intro)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        return page, layout
+
+    def _button(self, text, slot, name=None):
+        button = QPushButton(text)
+        button.setAccessibleName(name or text)
+        button.clicked.connect(slot)
+        return button
+
+    def _confirm(self, title, text):
+        answer = QMessageBox.question(
+            self, title, text)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _line(self, label, accessible, text=""):
+        edit = QLineEdit(text)
+        edit.setAccessibleName(accessible)
+        return edit
+
+    # -- Overview --------------------------------------------------- #
+    def _build_overview(self):
+        page, layout = self._page(
+            "Live status from /sys, /proc, iproute2 and "
+            "NetworkManager. Absent tools report "
+            "unavailable — nothing is simulated.")
+        out = self._output()
+        row = QGridLayout()
+        row.addWidget(self._button(
+            "Refresh overview",
+            lambda: self._run(
+                lambda: engine.overview(),
+                lambda r: self._show(out, r))), 0, 0)
+        row.addWidget(self._button(
+            "Why disconnected?",
+            lambda: self._run(
+                lambda: engine.why_disconnected(),
+                lambda r: self._show(out, r)),
+            "Diagnose disconnection"), 0, 1)
+        layout.addLayout(row)
+        layout.addWidget(out)
+        return page
+
+    # -- Wi-Fi ------------------------------------------------------ #
+    def _build_wifi(self):
+        page, layout = self._page(
+            "Saved-network secrets stay in NetworkManager "
+            "(keyring); Dayo never displays or stores "
+            "Wi-Fi passwords.")
+        out = self._output()
+        self.wifi_ssid = self._line(
+            "SSID", "Wi-Fi network name (SSID)")
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Saved network (SSID)"), 0, 0)
+        grid.addWidget(self.wifi_ssid, 0, 1)
+        grid.addWidget(self._button(
+            "Status",
+            lambda: self._run(
+                lambda: _wifi.status(),
+                lambda r: self._show(out, r))), 0, 2)
+        grid.addWidget(self._button(
+            "Scan",
+            lambda: self._run(
+                lambda: _wifi.scan(),
+                lambda r: self._show(out, r))), 1, 0)
+        grid.addWidget(self._button(
+            "Saved networks",
+            lambda: self._run(
+                lambda: _wifi.saved_networks(),
+                lambda r: self._show(out, r))), 1, 1)
+        grid.addWidget(self._button(
+            "Connect saved", self._wifi_connect_saved,
+            "Connect saved Wi-Fi"), 1, 2)
+        grid.addWidget(self._button(
+            "Forget", self._wifi_forget,
+            "Forget saved Wi-Fi network"), 2, 0)
+        grid.addWidget(self._button(
+            "Wi-Fi radio off", self._wifi_radio_off,
+            "Disable Wi-Fi radio"), 2, 1)
+        grid.addWidget(self._button(
+            "Wi-Fi radio on", self._wifi_radio_on,
+            "Enable Wi-Fi radio"), 2, 2)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+        self.wifi_output = out
+
+    def _wifi_name(self):
+        return self.wifi_ssid.text().strip()
+
+    def _wifi_connect_saved(self):
+        name = self._wifi_name()
+        if not name or not self._confirm(
+                "Connect Wi-Fi",
+                f"Connect to saved network '{name}'?\n"
+                f"The current connection may drop."):
+            return
+        self._run(lambda: _wifi.connect_saved(
+            name, confirm=True),
+            lambda r: self._show(
+                self.wifi_output, r))
+
+    def _wifi_forget(self):
+        name = self._wifi_name()
+        if not name or not self._confirm(
+                "Forget network",
+                f"Forget saved network '{name}'?\nIts "
+                f"stored password will be deleted by "
+                f"NetworkManager."):
+            return
+        self._run(lambda: _wifi.forget(name, confirm=True),
+                  lambda r: self._show(
+                      self.wifi_output, r))
+
+    def _wifi_radio_off(self):
+        if self._confirm(
+                "Wi-Fi radio", "Turn Wi-Fi off "
+                "(airplane-mode style)?"):
+            self._run(lambda: _wifi.set_radio(
+                False, confirm=True),
+                lambda r: self._show(self.wifi_output, r))
+
+    def _wifi_radio_on(self):
+        self._run(lambda: _wifi.set_radio(True,
+                                          confirm=True),
+                  lambda r: self._show(
+                      self.wifi_output, r))
+
+    # -- Ethernet --------------------------------------------------- #
+    def _build_ethernet(self):
+        page, layout = self._page(
+            "Static/DHCP changes are validated, backed "
+            "up, and may disconnect this session — "
+            "confirm only when ready.")
+        out = self._output()
+        self.eth_con = self._line("", "Ethernet connection name")
+        self.eth_cidr = self._line(
+            "", "Static IPv4 address with prefix, e.g. "
+               "192.168.1.50/24")
+        self.eth_gw = self._line("", "Default gateway")
+        self.eth_dns = self._line(
+            "", "DNS servers, comma separated")
+        grid = QGridLayout()
+        for row, (label, edit) in enumerate((
+                ("Connection", self.eth_con),
+                ("Address/CIDR", self.eth_cidr),
+                ("Gateway", self.eth_gw),
+                ("DNS (comma sep.)", self.eth_dns))):
+            grid.addWidget(QLabel(label), row, 0)
+            grid.addWidget(edit, row, 1)
+        grid.addWidget(self._button(
+            "Apply static", self._eth_static,
+            "Apply static IP"), 4, 0)
+        grid.addWidget(self._button(
+            "Restore DHCP", self._eth_dhcp,
+            "Restore DHCP"), 4, 1)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        self._ethernet_out = out
+        return page
+
+    def _eth_static(self):
+        if not self._confirm(
+                "Apply static IP",
+                _eth.DISCONNECT_WARNING):
+            return
+        con = self.eth_con.text().strip()
+        dns = [d.strip() for d in
+               self.eth_dns.text().split(",") if d.strip()]
+        self._run(lambda: _eth.set_static(
+            con, self.eth_cidr.text().strip(),
+            gateway=self.eth_gw.text().strip() or None,
+            dns=dns, confirm=True),
+            lambda r: self._show(self._ethernet_out, r))
+
+    def _eth_dhcp(self):
+        if not self._confirm(
+                "Restore DHCP", _eth.DISCONNECT_WARNING):
+            return
+        self._run(lambda: _eth.set_dhcp(
+            self.eth_con.text().strip(), confirm=True),
+            lambda r: self._show(self._ethernet_out, r))
+
+    # -- Interfaces ----------------------------------------------- #
+    def _build_interfaces(self):
+        page, layout = self._page(
+            "Kernel inventory from /sys/class/net + "
+            "/proc/net/dev (+ iproute2 addresses).")
+        out = self._output()
+        layout.addWidget(self._button(
+            "Refresh interfaces",
+            lambda: self._run(
+                lambda: {"interfaces":
+                         _sysinfo.interfaces(),
+                         "routes": _sysinfo.routes(),
+                         "listeners": _sysinfo.listeners()},
+                lambda r: self._show(out, r))))
+        layout.addWidget(out)
+        return page
+
+    # -- VPN ------------------------------------------------------ #
+    def _build_vpn(self):
+        page, layout = self._page(
+            "Dayo bundles no VPN provider and claims no "
+            "anonymity. Profiles come from what "
+            "NetworkManager/plugins are installed.")
+        out = self._output()
+        self.vpn_name = self._line("", "VPN profile name")
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Profile"), 0, 0)
+        grid.addWidget(self.vpn_name, 0, 1)
+        grid.addWidget(self._button(
+            "Status",
+            lambda: self._run(
+                lambda: _vpn.tech_status(),
+                lambda r: self._show(out, r))), 0, 2)
+        grid.addWidget(self._button(
+            "Profiles",
+            lambda: self._run(
+                lambda: _vpn.profiles(),
+                lambda r: self._show(out, r))), 1, 0)
+        grid.addWidget(self._button(
+            "Connect", self._vpn_connect,
+            "Connect VPN"), 1, 1)
+        grid.addWidget(self._button(
+            "Disconnect", self._vpn_disconnect,
+            "Disconnect VPN"), 1, 2)
+        grid.addWidget(self._button(
+            "Kill switch status",
+            lambda: self._run(
+                lambda: _vpn.kill_switch_status(),
+                lambda r: self._show(out, r))), 2, 0)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+        self.vpn_output = out
+
+    def _vpn_connect(self):
+        if self._confirm(
+                "Connect VPN",
+                "Connect VPN? Routing and DNS will "
+                "follow the profile settings."):
+            self._run(lambda: _vpn.connect(
+                self.vpn_name.text().strip(),
+                confirm=True),
+                lambda r: self._show(
+                    self.vpn_output, r))
+
+    def _vpn_disconnect(self):
+        if self._confirm(
+                "Disconnect VPN",
+                "Disconnect this VPN profile?"):
+            self._run(lambda: _vpn.disconnect(
+                self.vpn_name.text().strip(),
+                confirm=True),
+                lambda r: self._show(
+                    self.vpn_output, r))
+
+    # -- DNS ------------------------------------------------------ #
+    def _build_dns(self):
+        page, layout = self._page(
+            _dns.PRIVACY_NOTE + " DNS is written per "
+            "NetworkManager connection (NM owns "
+            "resolv.conf).")
+        out = self._output()
+        self.dns_con = self._line("", "Connection for DNS")
+        self.dns_servers = self._line(
+            "", "DNS servers, comma separated")
+        self.dns_auto = QCheckBox("Automatic DNS")
+        self.dns_auto.setAccessibleName("Automatic DNS")
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Connection"), 0, 0)
+        grid.addWidget(self.dns_con, 0, 1)
+        grid.addWidget(QLabel("DNS servers"), 1, 0)
+        grid.addWidget(self.dns_servers, 1, 1)
+        grid.addWidget(self.dns_auto, 1, 2)
+        grid.addWidget(self._button(
+            "DNS status",
+            lambda: self._run(
+                lambda: _dns.active(),
+                lambda r: self._show(out, r))), 2, 0)
+        grid.addWidget(self._button(
+            "Apply DNS", self._dns_apply, "Apply DNS"), 2, 1)
+        grid.addWidget(self._button(
+            "Flush cache",
+            lambda: self._run(
+                lambda: _dns.flush_cache(),
+                lambda r: self._show(out, r))), 2, 2)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+        self.dns_output = out
+
+    def _dns_apply(self):
+        if not self._confirm(
+                "Change DNS",
+                "Apply these DNS settings to the "
+                "connection?\n" + _dns.PRIVACY_NOTE):
+            return
+        servers = [s.strip() for s in
+                   self.dns_servers.text().split(",")
+                   if s.strip()]
+        out = self.dns_output
+        self._run(lambda: _dns.set_connection_dns(
+            self.dns_con.text().strip(), servers=servers,
+            automatic=self.dns_auto.isChecked(),
+            confirm=True),
+            lambda r: self._show(out, r))
+
+    # -- Firewall ------------------------------------------------- #
+    def _build_firewall(self):
+        page, layout = self._page(
+            "Firewall is owned by Security Center "
+            "(nftables, single executor with rollback). "
+            "This tab delegates — it never flushes rules.")
+        out = self._output()
+        self.fw_ack = QCheckBox(
+            "I acknowledge lockout risk (warnings)")
+        self.fw_ack.setAccessibleName(
+            "Acknowledge firewall lockout risk")
+        grid = QGridLayout()
+        grid.addWidget(self._button(
+            "Firewall status",
+            lambda: self._run(
+                lambda: _fw.status(),
+                lambda r: self._show(out, r))), 0, 0)
+        grid.addWidget(self._button(
+            "Enable firewall", self._fw_enable,
+            "Enable firewall"), 0, 1)
+        grid.addWidget(self._button(
+            "Disable firewall", self._fw_disable,
+            "Disable firewall"), 0, 2)
+        grid.addWidget(self.fw_ack, 1, 0, 1, 3)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+        self.fw_output = out
+
+    def _fw_set(self, enabled):
+        title = "Enable firewall" if enabled \
+            else "Disable firewall"
+        text = ("Enable the nftables firewall via "
+                "Security Center?" if enabled else
+                "DISABLE the firewall? All ports become "
+                "reachable per kernel defaults. "
+                "Security Center warnings apply.")
+        if not self._confirm(title, text):
+            return
+        out = self.fw_output
+        self._run(lambda: _fw.set_enabled(
+            enabled, confirm=True,
+            acknowledge_risk=self.fw_ack.isChecked()),
+            lambda r: self._show(out, r))
+
+    def _fw_enable(self):
+        self._fw_set(True)
+
+    def _fw_disable(self):
+        self._fw_set(False)
+
+    # -- Proxy ---------------------------------------------------- #
+    def _build_proxy(self):
+        page, layout = self._page(
+            "System proxy = per-user env + KDE settings "
+            "for apps that read them (support varies). "
+            "Credentials are never stored by Dayo.")
+        out = self._output()
+        self.px_http = self._line("", "HTTP proxy URL")
+        self.px_https = self._line("", "HTTPS proxy URL")
+        self.px_socks = self._line("", "SOCKS5 proxy URL")
+        self.px_excl = self._line(
+            "", "Proxy exclusions, comma separated")
+        grid = QGridLayout()
+        for row, (label, edit) in enumerate((
+                ("HTTP", self.px_http),
+                ("HTTPS", self.px_https),
+                ("SOCKS5", self.px_socks),
+                ("Exclusions", self.px_excl))):
+            grid.addWidget(QLabel(label), row, 0)
+            grid.addWidget(edit, row, 1)
+        grid.addWidget(self._button(
+            "Apply system proxy", self._proxy_apply,
+            "Apply system proxy"), 4, 1)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+        self.proxy_output = out
+
+    def _proxy_apply(self):
+        if not self._confirm(
+                "System proxy",
+                "Apply per-user system proxy settings "
+                "(next login)?"):
+            return
+        excl = [e.strip() for e in
+                self.px_excl.text().split(",") if e.strip()]
+        out = self.proxy_output
+        self._run(lambda: _proxy.set_system_proxy(
+            http=self.px_http.text().strip() or None,
+            https=self.px_https.text().strip() or None,
+            socks=self.px_socks.text().strip() or None,
+            exclusions=excl, confirm=True),
+            lambda r: self._show(out, r))
+
+    # -- Monitor -------------------------------------------------- #
+    def _build_monitor(self):
+        page, layout = self._page(
+            "Rates from live /proc/net/dev counters over "
+            "one sampled interval. No background polling. "
+            "A speed test contacts the server you name "
+            "and consumes bandwidth.")
+        out = self._output()
+        self.mon_interval = QSpinBox()
+        self.mon_interval.setRange(1, 30)
+        self.mon_interval.setValue(2)
+        self.mon_interval.setAccessibleName(
+            "Monitor sample interval seconds")
+        self.speed_url = self._line(
+            "", "Speed-test download URL (your choice)")
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Interval (s)"), 0, 0)
+        grid.addWidget(self.mon_interval, 0, 1)
+        grid.addWidget(self._button(
+            "Sample now",
+            lambda: self._run(
+                lambda: _mon.snapshot(
+                    interval_s=float(
+                        self.mon_interval.value())),
+                lambda r: self._show(out, r)),
+            "Sample network counters"), 0, 2)
+        grid.addWidget(QLabel("Test server URL"), 1, 0)
+        grid.addWidget(self.speed_url, 1, 1)
+        grid.addWidget(self._button(
+            "Run speed test", self._speed_run,
+            "Run speed test"), 1, 2)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+        self.monitor_output = out
+
+    def _speed_run(self):
+        url = self.speed_url.text().strip()
+        if not url or not self._confirm(
+                "Speed test",
+                f"Contact test server:\n{url}\n\nThis "
+                f"downloads up to 25 MB and uses "
+                f"bandwidth. Continue?"):
+            return
+        out = self.monitor_output
+        self._run(lambda: _speed.run_test(
+            url, confirm=True),
+            lambda r: self._show(out, r))
+
+    # -- Diagnostics ---------------------------------------------- #
+    def _build_diagnostics(self):
+        page, layout = self._page(
+            "Validated, structured diagnostics with "
+            "timeouts. Targets are hostname/IP only.")
+        out = self._output()
+        self.diag_target = self._line(
+            "", "Diagnostic target hostname or IP",
+            "127.0.0.1")
+        self.diag_port = self._line("", "TCP port", "22")
+        self.diag_url = self._line(
+            "", "HTTP URL to check")
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Target"), 0, 0)
+        grid.addWidget(self.diag_target, 0, 1)
+        grid.addWidget(self.diag_port, 0, 2)
+        grid.addWidget(self._button(
+            "Ping",
+            lambda: self._run(
+                lambda: _diag.ping(
+                    self.diag_target.text().strip()),
+                lambda r: self._show(out, r))), 1, 0)
+        grid.addWidget(self._button(
+            "Full battery",
+            lambda: self._run(
+                lambda: _diag.run_all(
+                    target=self.diag_target.text()
+                    .strip() or "127.0.0.1"),
+                lambda r: self._show(out, r))), 1, 1)
+        grid.addWidget(self._button(
+            "TCP connect",
+            lambda: self._run(
+                lambda: _diag.tcp_connect(
+                    self.diag_target.text().strip(),
+                    self.diag_port.text().strip()),
+                lambda r: self._show(out, r))), 1, 2)
+        grid.addWidget(self._button(
+            "Traceroute",
+            lambda: self._run(
+                lambda: _diag.traceroute(
+                    self.diag_target.text().strip()),
+                lambda r: self._show(out, r))), 2, 0)
+        grid.addWidget(self._button(
+            "MTU probe",
+            lambda: self._run(
+                lambda: _diag.mtu_probe(
+                    self.diag_target.text().strip()),
+                lambda r: self._show(out, r))), 2, 1)
+        grid.addWidget(QLabel("HTTP URL"), 3, 0)
+        grid.addWidget(self.diag_url, 3, 1)
+        grid.addWidget(self._button(
+            "HTTP check",
+            lambda: self._run(
+                lambda: _diag.http_check(
+                    self.diag_url.text().strip()),
+                lambda r: self._show(out, r))), 3, 2)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+
+    # -- Advanced ------------------------------------------------- #
+    def _build_advanced(self):
+        page, layout = self._page(
+            "Hotspot (capability-proven), VLAN/bridge/"
+            "bond/MTU/routes via NetworkManager with "
+            "backups and rollback. Changes are "
+            "confirmation-gated.")
+        out = self._output()
+        self.adv_a = self._line("", "Advanced field A")
+        self.adv_b = self._line("", "Advanced field B")
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Field A"), 0, 0)
+        grid.addWidget(self.adv_a, 0, 1)
+        grid.addWidget(QLabel("Field B"), 1, 0)
+        grid.addWidget(self.adv_b, 1, 1)
+        grid.addWidget(self._button(
+            "Hotspot capability",
+            lambda: self._run(
+                lambda: _hs.capability(),
+                lambda r: self._show(out, r))), 2, 0)
+        grid.addWidget(self._button(
+            "Start hotspot", self._hotspot_start,
+            "Start hotspot"), 2, 1)
+        grid.addWidget(self._button(
+            "Stop hotspot", self._hotspot_stop,
+            "Stop hotspot"), 2, 2)
+        grid.addWidget(self._button(
+            "Add VLAN (parent, vid)", self._adv_vlan,
+            "Add VLAN"), 3, 0)
+        grid.addWidget(self._button(
+            "Set MTU (connection, mtu)", self._adv_mtu,
+            "Set MTU"), 3, 1)
+        grid.addWidget(self._button(
+            "Neighbours",
+            lambda: self._run(
+                lambda: _hs.neighbors(),
+                lambda r: self._show(out, r))), 3, 2)
+        layout.addLayout(grid)
+        layout.addWidget(out)
+        return page
+        self.adv_output = out
+
+    def _hotspot_start(self):
+        cap = _hs.capability()
+        if cap["supported"] is False:
+            QMessageBox.warning(
+                self, "Hotspot unsupported",
+                cap["detail"])
+            return
+        if not self._confirm(
+                "Start hotspot",
+                "Start an OPEN hotspot (no password) "
+                "with SSID from Field A?\nAnyone in "
+                "range can join. For WPA2 use "
+                "`dayo-net hotspot start ... "
+                "--password-env`."):
+            return
+        self._run(lambda: _hs.start(
+            self.adv_a.text().strip(), confirm=True),
+            lambda r: self._show(self.adv_output, r))
+
+    def _hotspot_stop(self):
+        if self._confirm("Stop hotspot",
+                         "Stop the hotspot "
+                         "(connection 'Hotspot')?"):
+            self._run(lambda: _hs.stop(confirm=True),
+                      lambda r: self._show(
+                          self.adv_output, r))
+
+    def _adv_vlan(self):
+        if not self._confirm(
+                "Add VLAN",
+                "Create VLAN connection with parent "
+                "from Field A and VID from Field B? "
+                "(created disabled)"):
+            return
+        self._run(lambda: _adv.add_vlan(
+            self.adv_a.text().strip(),
+            self.adv_b.text().strip(), confirm=True),
+            lambda r: self._show(self.adv_output, r))
+
+    def _adv_mtu(self):
+        if not self._confirm(
+                "Set MTU",
+                "Stage MTU from Field B on connection "
+                "from Field A? (backup saved; reactivate "
+                "to apply)"):
+            return
+        self._run(lambda: _adv.set_mtu(
+            self.adv_a.text().strip(),
+            self.adv_b.text().strip(), confirm=True),
+            lambda r: self._show(self.adv_output, r))
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = NetworkCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
