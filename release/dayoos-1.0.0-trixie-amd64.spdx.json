@@ -469,6 +469,26 @@
       "comment": "Dayo OS original component (repo LICENSE: MIT)."
     },
     {
+      "SPDXID": "SPDXRef-pkg-dayoos-gaming",
+      "name": "dayoos-gaming",
+      "versionInfo": "NOASSERTION",
+      "supplier": "Organization: DAYO OS Project",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseInfoFromFiles": [
+        "MIT"
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/dayoos-gaming@?arch=amd64&distro=trixie"
+        }
+      ],
+      "comment": "Dayo OS original component (repo LICENSE: MIT)."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-dayoos-installer",
       "name": "dayoos-installer",
       "versionInfo": "NOASSERTION",
@@ -2260,6 +2280,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-dayoos-devices"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-dayoos-gaming"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

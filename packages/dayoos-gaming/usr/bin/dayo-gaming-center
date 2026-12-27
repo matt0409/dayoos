@@ -1,0 +1,697 @@
+#!/usr/bin/env python3
+"""Dayo Gaming Center (Phase 18).
+
+Native gaming & entertainment hub over the dayo_gaming engine:
+real installed-game library (Steam manifests/desktop/custom),
+compatibility lookup with provenance (local Dayo-tested/user
+entries vs labelled ProtonDB community data), runtime status
+and install guidance (nothing proprietary bundled/installed
+silently), Vulkan/GPU analysis, controller inventory, gaming
+performance tools + reversible Gaming Mode, entertainment
+players/library, and streaming status. Honest states only —
+absent is shown absent.
+"""
+
+import sys
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+
+from PyQt6.QtCore import QProcess, QThread, pyqtSignal
+from PyQt6.QtWidgets import (
+    QApplication, QComboBox, QGroupBox, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+    QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
+    QVBoxLayout, QWidget,
+)
+
+from dayo_gaming import compatdb  # noqa: E402
+from dayo_gaming import engine as gaming_engine  # noqa: E402
+from dayo_gaming import entertainment as media  # noqa: E402
+
+
+class Worker(QThread):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, func):
+        super().__init__()
+        self._func = func
+
+    def run(self):
+        try:
+            result = self._func()
+        except Exception as exc:  # noqa: BLE001 - surfaced to user
+            self.failed.emit(str(exc))
+            return
+        self.done.emit(result)
+
+
+class GamingCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Gaming Center")
+        self.resize(1080, 720)
+        self.engine = gaming_engine.GamingEngine()
+        self._workers = []
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_overview(), "Overview")
+        tabs.addTab(self._build_library(), "Library")
+        tabs.addTab(self._build_compat(), "Compatibility")
+        tabs.addTab(self._build_runtimes(), "Runtimes")
+        tabs.addTab(self._build_graphics(), "Graphics & Controllers")
+        tabs.addTab(self._build_performance(), "Performance")
+        tabs.addTab(self._build_entertainment(), "Entertainment")
+        tabs.addTab(self._build_streaming_mode(),
+                    "Streaming & Gaming Mode")
+        self.setCentralWidget(tabs)
+        self._refresh_overview()
+        self._refresh_library()
+        self._refresh_runtimes()
+        self._refresh_graphics()
+        self._refresh_performance()
+        self._refresh_entertainment()
+        self._refresh_streaming()
+        self._refresh_compat_list()
+        self._refresh_mode()
+
+    # -- plumbing ----------------------------------------------------- #
+    def _run(self, func, on_done):
+        worker = Worker(func)
+        worker.done.connect(on_done)
+        worker.failed.connect(
+            lambda msg: QMessageBox.warning(
+                self, "Dayo Gaming Center", msg))
+        worker.finished.connect(worker.deleteLater)
+        self._workers.append(worker)
+        worker.start()
+
+    def _table(self, headers):
+        table = QTableWidget(0, len(headers))
+        table.setHorizontalHeaderLabels(headers)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows)
+        table.verticalHeader().setVisible(False)
+        return table
+
+    @staticmethod
+    def _fill(table, rows):
+        table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, value in enumerate(row):
+                table.setItem(r, c, QTableWidgetItem(str(value)))
+
+    def _confirm(self, title, text):
+        return QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No) \
+            == QMessageBox.StandardButton.Yes
+
+    # -- Overview ------------------------------------------------------- #
+    def _build_overview(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel(
+            "Everything here is detected from this machine — no "
+            "bundled runtimes, no invented games or ratings. "
+            "Steam/Proton are installed by you via the App "
+            "Center or upstream; Dayo Gaming then manages and "
+            "explains them.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._overview_text = QPlainTextEdit()
+        self._overview_text.setReadOnly(True)
+        layout.addWidget(self._overview_text, 1)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_overview)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_overview(self):
+        def done(data):
+            lines = []
+            rt = data["runtimes"]
+            lines.append(f"Steam:  {rt['steam']['detail']}")
+            lines.append(f"Wine:   {rt['wine']['detail']}")
+            lines.append(f"Proton: {rt['proton']['detail']}")
+            lines.append(f"Library: {data['library']['count']} "
+                         f"game(s) detected")
+            lines.append(f"Graphics: "
+                         f"{data['graphics']['gpus']['detail']}; "
+                         f"Vulkan ICDs: "
+                         f"{data['graphics']['icd_count']}")
+            lines.append(f"Controllers: "
+                         f"{data['controllers']['detail']}")
+            lines.append(f"Gaming Mode: "
+                         f"{data['gaming_mode']['note']}")
+            self._overview_text.setPlainText("\n".join(lines))
+        self._run(self.engine.overview, done)
+
+    # -- Library ---------------------------------------------------------- #
+    def _build_library(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel(
+            "Discovered from Steam manifests, desktop launchers "
+            "and your custom entries — never invented. Sizes "
+            "come from Steam's own records where present.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._lib_table = self._table(
+            ["Game", "Source", "Size", "On disk"])
+        layout.addWidget(self._lib_table, 1)
+        row = QHBoxLayout()
+        launch_btn = QPushButton("Launch selected")
+        launch_btn.clicked.connect(self._launch_selected)
+        add_btn = QPushButton("Add custom entry…")
+        add_btn.clicked.connect(self._add_custom)
+        refresh_btn = QPushButton("Refresh")
+        refresh_btn.clicked.connect(self._refresh_library)
+        history_btn = QPushButton("Launch history")
+        history_btn.clicked.connect(self._show_history)
+        row.addWidget(launch_btn)
+        row.addWidget(add_btn)
+        row.addWidget(history_btn)
+        row.addWidget(refresh_btn)
+        row.addStretch(1)
+        layout.addLayout(row)
+        return page
+
+    def _refresh_library(self):
+        def done(lib):
+            rows = []
+            for game in lib["games"]:
+                size_mb = (game.get("size_bytes") or 0) // 1_000_000
+                rows.append([
+                    game["name"], game.get("source", "?"),
+                    f"{size_mb} MB" if size_mb else "—",
+                    "yes" if game.get("exists", True) else "missing"])
+            self._lib_table.setRowCount(0)
+            self._fill(self._lib_table, rows)
+            self._lib_table._games = lib["games"]  # noqa: SLF001
+        self._run(self.engine.library, done)
+
+    def _launch_selected(self):
+        row = self._lib_table.currentRow()
+        games = getattr(self._lib_table, "_games", [])
+        if row < 0 or row >= len(games):
+            QMessageBox.warning(self, "Dayo Gaming Center",
+                                "Select a game first.")
+            return
+        game = games[row]
+        compat = self.engine.compat_lookup(
+            name=game["name"], appid=game.get("appid"))
+        text = (f"Launch {game['name']} ({game.get('source')})?\n\n"
+                f"Compatibility: {compat['label']}\n"
+                f"({compat['provenance']})")
+        if compat.get("problems"):
+            text += f"\n\nKnown problems: {compat['problems']}"
+        if not self._confirm("Launch game?", text):
+            return
+
+        def done(_result):
+            QMessageBox.information(
+                self, "Dayo Gaming Center",
+                f"Launched {game['name']}.")
+        # Launch by appid/name through the engine (applies tools).
+        ident = game.get("appid") or game["name"]
+        self._run(lambda: self.engine.launch_game(ident), done)
+
+    def _add_custom(self):
+        name, ok = QInputDialog.getText(
+            self, "Add custom game", "Game name:")
+        if not ok or not name.strip():
+            return
+        command, ok = QInputDialog.getText(
+            self, "Add custom game",
+            "Launch command (exact argv, e.g. /path/to/game):")
+        if not ok or not command.strip():
+            return
+        import shlex
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            QMessageBox.warning(self, "Dayo Gaming Center",
+                                "Could not parse that command.")
+            return
+
+        def done(_entry):
+            self._refresh_library()
+        self._run(lambda: self.engine.add_custom_game(
+            name.strip(), argv), done)
+
+    def _show_history(self):
+        rows = self.engine.launch_history(50)
+        text = "\n".join(
+            f"{r['ts']}  {r['name']} [{r['source']}]"
+            for r in rows) or "(no launches recorded)"
+        box = QMessageBox(self)
+        box.setWindowTitle("Launch history")
+        box.setText(text)
+        box.exec()
+
+    # -- Compatibility ------------------------------------------------------- #
+    def _build_compat(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel(
+            "Local database (Dayo OS testing / your notes) is "
+            "shown first. ProtonDB community data appears only "
+            "if you enable it in config — always labelled with "
+            "its source and date, never as Dayo testing.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        row = QHBoxLayout()
+        self._compat_name = QLineEdit()
+        self._compat_name.setPlaceholderText("Game name")
+        self._compat_name.setAccessibleName(
+            "Game name for compatibility lookup")
+        self._compat_appid = QLineEdit()
+        self._compat_appid.setPlaceholderText("Steam AppID (optional)")
+        lookup_btn = QPushButton("Look up")
+        lookup_btn.clicked.connect(self._compat_lookup)
+        row.addWidget(self._compat_name, 2)
+        row.addWidget(self._compat_appid, 1)
+        row.addWidget(lookup_btn)
+        layout.addLayout(row)
+        self._compat_result = QPlainTextEdit()
+        self._compat_result.setReadOnly(True)
+        self._compat_result.setFixedHeight(130)
+        layout.addWidget(self._compat_result)
+        rate_row = QHBoxLayout()
+        self._rate_label = QComboBox()
+        self._rate_label.addItems(list(compatdb.LABELS))
+        self._rate_label.setAccessibleName("Compatibility label")
+        rate_btn = QPushButton("Record my result for this game")
+        rate_btn.clicked.connect(self._compat_rate)
+        rate_row.addWidget(self._rate_label)
+        rate_row.addWidget(rate_btn)
+        rate_row.addStretch(1)
+        layout.addLayout(rate_row)
+        layout.addWidget(QLabel("Local compatibility database:"))
+        self._compat_table = self._table(
+            ["Game", "Label", "Source", "Last verified"])
+        layout.addWidget(self._compat_table, 1)
+        return page
+
+    def _refresh_compat_list(self):
+        rows = [[e["name"], e["label"], e["source"],
+                 e.get("last_verified", "")]
+                for e in compatdb.list_local_entries()]
+        self._compat_table.setRowCount(0)
+        self._fill(self._compat_table, rows)
+
+    def _compat_lookup(self):
+        name = self._compat_name.text().strip()
+        appid = self._compat_appid.text().strip() or None
+        if not name and not appid:
+            QMessageBox.warning(self, "Dayo Gaming Center",
+                                "Enter a game name or AppID.")
+            return
+
+        def done(result):
+            lines = [f"{result.get('name') or name}: "
+                     f"{result['label']}",
+                     f"Provenance: {result['provenance']}"]
+            if result.get("runtime"):
+                lines.append(f"Runtime: {result['runtime']}")
+            if result.get("graphics_api"):
+                lines.append(
+                    f"Graphics API: {result['graphics_api']}")
+            if result.get("problems"):
+                lines.append(
+                    f"Known problems: {result['problems']}")
+            if result.get("suggested_config"):
+                lines.append("Suggested: "
+                             + result["suggested_config"])
+            if result.get("last_verified"):
+                lines.append(f"Last verified/fetched: "
+                             f"{result['last_verified']}")
+            self._compat_result.setPlainText("\n".join(lines))
+        self._run(lambda: self.engine.compat_lookup(
+            name=name or None, appid=appid), done)
+
+    def _compat_rate(self):
+        name = self._compat_name.text().strip()
+        if not name:
+            QMessageBox.warning(
+                self, "Dayo Gaming Center",
+                "Enter the game name first (your local result).")
+            return
+        label = self._rate_label.currentText()
+        appid = self._compat_appid.text().strip() or None
+
+        def done(_entry):
+            self._refresh_compat_list()
+            QMessageBox.information(
+                self, "Dayo Gaming Center",
+                f"Recorded locally: {name} → {label} "
+                f"(source: user).")
+        self._run(lambda: self.engine.compat_rate(
+            name, label, appid=appid, source="user"), done)
+
+    # -- Runtimes --------------------------------------------------------------- #
+    def _build_runtimes(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel(
+            "Steam and other proprietary runtimes are never "
+            "bundled or silently downloaded. Use the install "
+            "guidance to add them via the App Center or "
+            "upstream; they appear here once installed.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._runtime_text = QPlainTextEdit()
+        self._runtime_text.setReadOnly(True)
+        layout.addWidget(self._runtime_text, 1)
+        row = QHBoxLayout()
+        self._plan_combo = QComboBox()
+        self._plan_combo.addItems(
+            ["steam", "wine", "lutris", "heroic", "bottles",
+             "proton-ge"])
+        self._plan_combo.setAccessibleName("Runtime install plan")
+        plan_btn = QPushButton("Show install guidance")
+        plan_btn.clicked.connect(self._show_plan)
+        appcenter_btn = QPushButton("Open App Center")
+        appcenter_btn.clicked.connect(self._open_app_center)
+        refresh_btn = QPushButton("Refresh")
+        refresh_btn.clicked.connect(self._refresh_runtimes)
+        row.addWidget(self._plan_combo)
+        row.addWidget(plan_btn)
+        row.addWidget(appcenter_btn)
+        row.addWidget(refresh_btn)
+        row.addStretch(1)
+        layout.addLayout(row)
+        prefix_row = QHBoxLayout()
+        self._prefix_name = QLineEdit()
+        self._prefix_name.setPlaceholderText(
+            "New Wine prefix name")
+        prefix_btn = QPushButton("Create Wine prefix…")
+        prefix_btn.clicked.connect(self._create_prefix)
+        prefix_row.addWidget(self._prefix_name, 1)
+        prefix_row.addWidget(prefix_btn)
+        layout.addLayout(prefix_row)
+        return page
+
+    def _refresh_runtimes(self):
+        def done(data):
+            lines = [f"Steam: {data['steam']['detail']}"]
+            wine = data["wine"]
+            lines.append(f"Wine: {wine['detail']}")
+            prefixes = wine.get("prefixes") or []
+            lines.append(f"  prefixes: "
+                         f"{len(prefixes) if isinstance(prefixes, list) else prefixes}")
+            lines.append(f"Proton: {data['proton']['detail']}")
+            for tool in data["proton"].get("tools", []):
+                lines.append(f"  - {tool['name']} ({tool['kind']})")
+            for launcher in data["launchers"]:
+                lines.append(f"{launcher['name']}: "
+                             f"{launcher['detail']}")
+            self._runtime_text.setPlainText("\n".join(lines))
+        self._run(self.engine.runtimes, done)
+
+    def _show_plan(self):
+        runtime_id = self._plan_combo.currentText()
+        try:
+            plan = self.engine.install_plan(runtime_id)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Dayo Gaming Center", str(exc))
+            return
+        QMessageBox.information(
+            self, f"Install {runtime_id}",
+            f"{plan['note']}"
+            + (f"\n\nApp Center search: {plan['search']}"
+               if plan.get("search") else "")
+            + (f"\nUpstream: {plan['manual_url']}"
+               if plan.get("manual_url") else ""))
+
+    def _open_app_center(self):
+        if not QProcess.startDetached("dayo-app-center"):
+            QMessageBox.information(
+                self, "Dayo Gaming Center",
+                "Dayo App Center (dayo-app-center) was not found "
+                "on this system.")
+
+    def _create_prefix(self):
+        name = self._prefix_name.text().strip()
+        if not name:
+            QMessageBox.warning(self, "Dayo Gaming Center",
+                                "Name the prefix first.")
+            return
+        if not self._confirm(
+                "Create Wine prefix?",
+                f"Run wineboot for a new prefix “{name}”? This "
+                f"can take a few minutes on first run."):
+            return
+
+        def done(_result):
+            QMessageBox.information(
+                self, "Dayo Gaming Center",
+                f"Prefix {name} created/refreshed.")
+            self._refresh_runtimes()
+        self._run(lambda: self.engine.create_prefix(
+            name, confirm=True), done)
+
+    # -- Graphics & Controllers --------------------------------------------------- #
+    def _build_graphics(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._graphics_text = QPlainTextEdit()
+        self._graphics_text.setReadOnly(True)
+        layout.addWidget(self._graphics_text, 1)
+        layout.addWidget(QLabel("Controllers & peripherals:"))
+        self._controller_text = QPlainTextEdit()
+        self._controller_text.setReadOnly(True)
+        layout.addWidget(self._controller_text, 1)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_graphics)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_graphics(self):
+        def done_gfx(data):
+            lines = [f"GPUs: {data['gpus']['detail']}"]
+            for gpu in data["gpus"]["gpus"]:
+                lines.append(f"  {gpu['name']} "
+                             f"(renderer: {gpu['renderer'] or '?'})")
+            lines.append(f"Vulkan ICDs: {data['icd_count']}")
+            for icd in data["icds"]:
+                lines.append(f"  {icd['file']}: {icd['vendor']}"
+                             + (" (software)" if icd["software"]
+                                else ""))
+            lines.append(f"vulkaninfo: "
+                         f"{data['vulkaninfo']['detail']}")
+            for note in data["notes"]:
+                lines.append(f"! {note}")
+            lines.append("Missing packages / guidance:")
+            for dep in data["missing_dependencies"]:
+                if dep.get("missing"):
+                    lines.append(
+                        f"  {dep['gpu'] or 'baseline'}: missing "
+                        f"{', '.join(dep['missing'])}")
+                lines.append(f"    {dep['guidance']}")
+            self._graphics_text.setPlainText("\n".join(lines))
+
+        def done_ctl(data):
+            lines = [data["detail"]]
+            for ctl in data["controllers"]:
+                battery = (f" battery "
+                           f"{ctl['battery']['capacity']}% "
+                           f"({ctl['battery']['status']})"
+                           if ctl.get("battery") else "")
+                lines.append(
+                    f"  {ctl['name']} — {ctl['hint'] or 'input'} · "
+                    f"{ctl['connection']} · {ctl['event_node']}"
+                    f"{battery}")
+            lines.append(data["bluetooth_note"])
+            lines.append(data["tester"]["guide"])
+            self._controller_text.setPlainText("\n".join(lines))
+
+        self._run(self.engine.graphics, done_gfx)
+        self._run(self.engine.controllers, done_ctl)
+
+    # -- Performance ---------------------------------------------------------------- #
+    def _build_performance(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._perf_text = QPlainTextEdit()
+        self._perf_text.setReadOnly(True)
+        layout.addWidget(self._perf_text, 1)
+        note = QLabel(
+            "Launch tools are per-game wrappers (reversible, no "
+            "system changes, no overclocking, security services "
+            "untouched). FPS comes from the MangoHud overlay "
+            "when installed — Dayo never invents FPS numbers.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self._refresh_performance)
+        layout.addWidget(refresh)
+        return page
+
+    def _refresh_performance(self):
+        def done(data):
+            lines = []
+            for tool in data["tools"].values():
+                mark = "●" if tool["available"] else "○"
+                lines.append(f"{mark} {tool['name']:28s} "
+                             f"{tool['detail']}")
+            lines.append(f"FPS overlay: {data['fps']['detail']}")
+            system = data["system"]
+            if system.get("available"):
+                lines.append(
+                    f"CPU: {system.get('cpu_model')} · "
+                    f"max temp: {system.get('max_temperature_c')}°C · "
+                    f"power profile: {system.get('power_profile')}")
+            else:
+                lines.append(f"System: {system.get('detail')}")
+            self._perf_text.setPlainText("\n".join(lines))
+        self._run(self.engine.performance, done)
+
+    # -- Entertainment ---------------------------------------------------------------- #
+    def _build_entertainment(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._media_text = QPlainTextEdit()
+        self._media_text.setReadOnly(True)
+        layout.addWidget(self._media_text, 1)
+        row = QHBoxLayout()
+        scan_btn = QPushButton("Scan media folders")
+        scan_btn.clicked.connect(self._scan_media)
+        open_btn = QPushButton("Open App Center…")
+        open_btn.clicked.connect(self._open_app_center)
+        refresh_btn = QPushButton("Refresh players")
+        refresh_btn.clicked.connect(
+            self._refresh_entertainment)
+        row.addWidget(scan_btn)
+        row.addWidget(open_btn)
+        row.addWidget(refresh_btn)
+        row.addStretch(1)
+        layout.addLayout(row)
+        note = QLabel(
+            "Only installed players and your own media folders "
+            "are used. No media is bundled; streaming services "
+            "are your own accounts/apps.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return page
+
+    def _refresh_entertainment(self):
+        def done(data):
+            lines = []
+            for player in data["players"]:
+                mark = "●" if player["available"] else "○"
+                lines.append(f"{mark} {player['name']:38s} "
+                             f"{player['detail']}")
+            assoc = data["associations"]
+            lines.append(f"\n{assoc.get('detail', '')}")
+            for mime, app in (assoc.get("defaults") or {}).items():
+                lines.append(f"  {mime}: {app or '(none)'}")
+            self._media_text.setPlainText("\n".join(lines))
+        self._run(self.engine.entertainment, done)
+
+    def _scan_media(self):
+        def done(data):
+            lines = [data["detail"]]
+            for item in data["items"][:200]:
+                meta = item.get("metadata") or {}
+                dur = (f" ({meta['duration_s']}s)"
+                       if meta.get("duration_s") else "")
+                lines.append(
+                    f"[{item['kind']}] {item['name']}{dur} "
+                    f"— {item['size_bytes'] // 1_000_000} MB")
+            self._media_text.setPlainText("\n".join(lines))
+        self._run(lambda: self.engine.media_scan(probe=True), done)
+
+    # -- Streaming & Gaming Mode ------------------------------------------------------- #
+    def _build_streaming_mode(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self._stream_text = QPlainTextEdit()
+        self._stream_text.setReadOnly(True)
+        layout.addWidget(self._stream_text, 1)
+        mode_box = QGroupBox("Gaming Mode")
+        mode_layout = QVBoxLayout(mode_box)
+        self._mode_label = QLabel("…")
+        self._mode_label.setWordWrap(True)
+        mode_layout.addWidget(self._mode_label)
+        row = QHBoxLayout()
+        apply_btn = QPushButton("Apply Gaming Mode…")
+        apply_btn.clicked.connect(self._mode_apply)
+        restore_btn = QPushButton("Restore previous setup")
+        restore_btn.clicked.connect(self._mode_restore)
+        refresh_btn = QPushButton("Refresh streaming status")
+        refresh_btn.clicked.connect(self._refresh_streaming)
+        row.addWidget(apply_btn)
+        row.addWidget(restore_btn)
+        row.addWidget(refresh_btn)
+        row.addStretch(1)
+        mode_layout.addLayout(row)
+        mode_layout.addWidget(QLabel(
+            "Gaming Mode switches the power profile (via "
+            "Performance Center) and records your launch "
+            "defaults. It never kills services, never "
+            "disables security, never overclocks."))
+        layout.addWidget(mode_box)
+        return page
+
+    def _refresh_streaming(self):
+        def done(data):
+            lines = []
+            for key in ("sunshine", "moonlight",
+                        "steam_remote_play"):
+                item = data[key]
+                mark = "●" if item["available"] else "○"
+                lines.append(f"{mark} {item['name']:28s} "
+                             f"{item['detail']}")
+                for warning in item.get("warnings", []):
+                    lines.append(f"    ! {warning}")
+            lines.append(f"\n{data['policy']}")
+            self._stream_text.setPlainText("\n".join(lines))
+        self._run(self.engine.streaming, done)
+
+    def _refresh_mode(self):
+        status = self.engine.gaming_mode_status()
+        state = "ACTIVE" if status["active"] else "off"
+        self._mode_label.setText(
+            f"Gaming Mode: {state}. {status['note']}")
+
+    def _mode_apply(self):
+        if not self._confirm(
+                "Apply Gaming Mode?",
+                "Switch to the gaming power profile (Performance "
+                "Center) and record your current setup for "
+                "exact restore? Nothing else changes."):
+            return
+
+        def done(_result):
+            self._refresh_mode()
+            self._refresh_performance()
+        self._run(lambda: self.engine.gaming_mode_apply(
+            confirm=True), done)
+
+    def _mode_restore(self):
+        if not self._confirm(
+                "Restore previous setup?",
+                "Restore the power profile and launch defaults "
+                "recorded when Gaming Mode was applied?"):
+            return
+
+        def done(_result):
+            self._refresh_mode()
+            self._refresh_performance()
+        self._run(lambda: self.engine.gaming_mode_restore(
+            confirm=True), done)
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = GamingCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

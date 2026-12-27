@@ -1,0 +1,31 @@
+Source: dayoos-gaming
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-gaming
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-devices, dayoos-performance, dayoos-compat
+Suggests: gamemode, vulkan-tools, mesa-vulkan-drivers, vlc, mpv, pipewire-utils, pulseaudio-utils
+Description: Dayo Gaming Center — native gaming & entertainment
+ Native gaming and entertainment environment for Dayo OS
+ (Phase 18): real installed-game library discovery (Steam
+ manifests, desktop launchers, custom entries), compatibility
+ database separating Dayo-tested/user results from labelled
+ ProtonDB community data, runtime detection and install
+ guidance for Steam/Wine/Proton/Lutris/Heroic/Bottles
+ (proprietary components are detected and guided, never
+ bundled or silently installed), Vulkan/GPU analysis via the
+ Device Manager engine, controller inventory with battery
+ where the kernel exposes it, gaming performance tool
+ detection (GameMode/MangoHud/Gamescope/vkBasalt) with
+ reversible per-launch plans, read-only gaming network
+ diagnostics, an entertainment center for real media
+ players/libraries/associations, LAN streaming status
+ (Sunshine/Moonlight/Steam Remote Play — never auto-started
+ or exposed), and a reversible Gaming Mode built on the
+ Phase 13 power-profile API. No fabricated games, ratings,
+ FPS figures, or hardware claims; security services and the
+ firewall are never disabled for gaming.

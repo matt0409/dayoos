@@ -1,0 +1,10 @@
+dayoos-gaming (1.0.0-1) trixie; urgency=medium
+
+  * Initial Dayo Gaming Center (Phase 18): real game library
+    discovery, local + ProtonDB-labelled compatibility database,
+    runtime detection/guidance, Vulkan/GPU analysis, controller
+    inventory, gaming performance launch plans, reversible
+    Gaming Mode, network diagnostics, entertainment center and
+    streaming status.
+
+ -- DAYO OS Project <dayoos@example.com>  Sat, 27 Dec 2026 00:00:00 +0000

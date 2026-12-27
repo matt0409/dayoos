@@ -101,3 +101,23 @@ tests; 286 total). Honest limits:
   name advertises vision; PDF/binary contents are never sent.
 - **Blockers C1/C2/H1–H3 from Phases 15–16 are unchanged.**
   Formal status remains **NOT READY**.
+
+## Phase 18 update (Gaming & Entertainment)
+
+Dayo Gaming Center implemented + 42 tests (328 total).
+Honest limits:
+
+- No gaming binary exists in the build sandbox (Steam,
+  Wine, vulkaninfo, GameMode, MangoHud, controllers…):
+  discovery/parsers/plans are fixture- and stub-proven;
+  **no game has been launched, no Vulkan ICD exercised, no
+  controller paired** — all host-verification items.
+- The compat database starts empty by design; ProtonDB
+  lookups are opt-in, cached, and labelled community data.
+  Anti-cheat/DRM/kernel protections can block titles
+  regardless of tiers.
+- Steam/Proton payloads are never bundled (proprietary/
+  upstream); Wine remains Phase 7 compat-owned. MangoHud/
+  Gamescope availability depends on user sources.
+- GUI compiled, never rendered (C2 class).
+- **NOT READY carries over** (C1/C2/H1–H3 unchanged).

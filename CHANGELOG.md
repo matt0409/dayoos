@@ -32,6 +32,23 @@ release manifest — a development build is never labelled stable.
   Live model/voice/desktop verification pending a capable
   host — see `docs/DAYO-OS-PHASE17-REPORT.md`.
 
+### Added (Phase 18 — Gaming & Entertainment)
+
+- Dayo Gaming Center (`dayoos-gaming`): native game library
+  from Steam manifests/desktop launchers/custom entries,
+  compatibility database with fixed labels and ProtonDB
+  community-data provenance (opt-in, cached, labelled),
+  Steam/Wine/Proton/Lutris/Heroic/Bottles detection and
+  install guidance (proprietary runtimes never bundled),
+  Vulkan/GPU/controller analysis via Phase 9/13 engines,
+  GameMode/MangoHud/Gamescope/vkBasalt launch plans,
+  reversible Gaming Mode, read-only network diagnostics,
+  entertainment players/media scan/playlists, and LAN
+  streaming status with safety warnings. No fabricated
+  games, ratings, FPS or hardware claims; live gaming
+  verification pending a capable host — see
+  `docs/DAYO-OS-PHASE18-REPORT.md`.
+
 ## [1.0.0] "Aurora" — in development, unreleased
 
 Base: Debian 13 "trixie" (Ubuntu 26.04 spike gated on VM evidence).
