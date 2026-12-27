@@ -1,0 +1,70 @@
+# Dayo OS — Known Limitations (Phase 15 QA)
+
+Consolidated, honest status as of Phase 15 (2026-12-27). Anything
+listed here is **not** release-verified. This page is the single
+place release claims must be checked against.
+
+## Release blockers (Critical)
+
+1. **No ISO has ever been built or boot-tested.** The development
+   sandbox has no Docker/debootstrap/xorriso/QEMU, and GitHub
+   Actions is currently disabled account-side. The build pipeline
+   is hardened and its tooling tested (Phase 12), but UEFI boot,
+   BIOS boot, live desktop, installation, and first boot are all
+   **unverified on any machine**. Dayo OS is therefore
+   **not production-ready** and no public release may be published
+   until a real ISO boots and installs on a capable host/VM.
+2. **GUI applications have never been run.** No PyQt6/display
+   exists in the sandbox; all GUIs are compile-, symbol- and
+   pattern-verified against the Phase 11 corrections, with engines
+   fully unit-tested — but widgets have never rendered. Expect
+   first-boot GUI bugs; budget host-testing time for them.
+
+## High
+
+3. **arm64 is experimental.** The pipeline targets it via QEMU;
+   nothing arm64 has booted. amd64 is the only primary architecture.
+4. **Secure Boot boot unverified.** Components are Debian-signed
+   (shim pool); whether the full chain boots Dayo is untested.
+   Leave Secure Boot on; do not disable it as a workaround.
+5. **Real enforcement paths unverified**: nftables rule loading,
+   ClamAV scans (incl. the harmless EICAR test file), Flatpak
+   overrides, Calamares partitioning/install, LUKS creation,
+   Widevine/Wine/Waydroid/Darling runtime behavior. All are
+   fixture/fake-runner proven only.
+
+## Medium
+
+6. Per-application firewall egress rules are not offered
+   (nftables cannot attribute connections to binaries reliably).
+7. No real-time antivirus (on-demand ClamAV only; signatures
+   require FreshClam, whose service is off by default).
+8. Screen-brightness control is not in Performance Center
+   (desktop-owned); KWin effect reduction is session-scoped.
+9. `vm.swappiness` and kernel memory settings are never
+   auto-changed (recommendation-only by policy).
+10. Internal helpers (`_run`, formatters) are duplicated across
+    the eight engines by design (each package ships standalone);
+    refactors must keep cross-imports working.
+
+## Tested vs untested (summary)
+
+| Area | Code tests | Real-system execution |
+|---|---|---|
+| Backup/restore engines | 25 unit | Borg/rsync absent in sandbox |
+| Installer config + engine | 25 unit | No VM install yet |
+| Compat detection | 18 unit | No Wine/Waydroid present |
+| App Center engine | 18 unit | No apt transactions run |
+| Device Manager engine | 20 unit | Partial (sandbox /proc/sys) |
+| Update Center | 20 unit | apt-cache only |
+| Performance Center | 32 unit | Live /proc readings verified |
+| Security Center | 39 unit | /proc readings verified |
+| ISO build/boot/install | 9 tool tests | **Never executed** |
+| GUIs (8 apps) | compile/symbol | **Never rendered** |
+
+## Hardware support statement
+
+No hardware compatibility is claimed beyond "the pipeline
+targets x86_64 PCs/laptops (primary) and arm64 experiments".
+Firmware sets ship in the ISO, but Wi-Fi/GPU/audio/printer
+behavior on specific models is untested until host verification.

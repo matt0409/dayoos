@@ -54,6 +54,14 @@ base is assessed — not yet adopted — in
 The browser Web OS under `dayo-os/` is a preserved prototype/reference and
 is not part of the ISO.
 
+**Release status: pre-release.** All native components (installer,
+backup, App Center, compatibility, Device Manager, Update Center,
+Performance Center, Security Center) are implemented and unit-tested
+(224 tests), but **no ISO has yet been built and boot-tested on real
+hardware/VM** — the build/boot harnesses are ready and waiting for a
+capable host. See [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md)
+before downloading or publishing anything.
+
 ## Features
 
 - **Debian 13 base** — rock-solid, 5 years of security updates, huge package pool
