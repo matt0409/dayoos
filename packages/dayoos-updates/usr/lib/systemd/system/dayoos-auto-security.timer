@@ -1,0 +1,12 @@
+[Unit]
+Description=Dayo OS automatic security updates (admin-enabled only)
+
+[Timer]
+OnBootSec=30min
+OnUnitActiveSec=1day
+RandomizedDelaySec=2h
+Persistent=true
+Unit=dayoos-auto-security.service
+
+[Install]
+WantedBy=timers.target

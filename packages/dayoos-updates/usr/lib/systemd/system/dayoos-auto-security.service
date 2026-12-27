@@ -1,0 +1,9 @@
+[Unit]
+Description=Dayo OS automatic security updates (admin-enabled only)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/dayoos/auto-security.enabled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dayo-updates install-updates --security-only --yes

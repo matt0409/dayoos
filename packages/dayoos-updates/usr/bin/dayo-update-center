@@ -1,0 +1,743 @@
+#!/usr/bin/env python3
+"""Dayo Update Center GUI (Phase 11).
+
+Native front-end over dayo_updates.engine (which delegates package
+operations to the Phase 8 App Center transaction engine). Checking
+is unprivileged; installing/refreshing/repairing requires explicit
+confirmation and administrator rights (run via pkexec for those
+actions — the dialogs say so). Nothing is reported updated until
+apt/flatpak confirm it. The GUI never runs as root.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+for _candidate in (Path(__file__).resolve().parents[2]
+                   / "lib" / "python3" / "dist-packages",):
+    if _candidate.is_dir():
+        sys.path.insert(0, str(_candidate))
+
+try:
+    from PyQt6.QtCore import QObject, QThread, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication, QCheckBox, QHBoxLayout, QLabel, QLineEdit,
+        QMainWindow, QMessageBox, QPushButton, QSpinBox, QTableWidget,
+        QTableWidgetItem, QTabWidget, QTextEdit, QVBoxLayout, QWidget,
+    )
+except ImportError as exc:  # pragma: no cover
+    print(f"PyQt6 is required: {exc}", file=sys.stderr)
+    raise SystemExit(2) from exc
+
+from dayo_appcenter import engine as ac  # noqa: E402
+from dayo_compat import engine as compat  # noqa: E402,F401 (dep parity)
+from dayo_updates import engine as upd  # noqa: E402
+
+STYLESHEET = """
+QMainWindow, QDialog { background: #05091B; color: #E8EEFF; }
+QLabel { color: #E8EEFF; }
+QTabWidget::pane { border: 1px solid #1D2D5F; background: #07102B; }
+QTabBar::tab { background: #0A1430; color: #B9C8F5; padding: 8px 14px; }
+QTabBar::tab:selected { background: #087BFF; color: white; }
+QPushButton { background: #0A1430; color: #E8EEFF; border: 1px solid #1D2D5F;
+              border-radius: 8px; padding: 7px 14px; }
+QPushButton:hover { background: #10205A; }
+QPushButton:default { background: #087BFF; color: white; border: none; }
+QTableWidget { background: #07102B; gridline-color: #1D2D5F; color: #E8EEFF; }
+QHeaderView::section { background: #0A1430; color: #B9C8F5; border: none; padding: 6px; }
+QTextEdit, QLineEdit, QSpinBox { background: #07102B; color: #E8EEFF;
+              border: 1px solid #1D2D5F; border-radius: 6px; padding: 5px; }
+QCheckBox { color: #E8EEFF; }
+"""
+
+
+class Worker(QObject):
+    done = pyqtSignal(str, object)
+    failed = pyqtSignal(str, str)
+    progress = pyqtSignal(str, object)
+
+    def __init__(self):
+        super().__init__()
+        self._thread = None
+        self._cancel = threading.Event()
+
+    def run(self, key, fn):
+        if self._thread is not None and self._thread.isRunning():
+            self.failed.emit(key, "Another operation is already running "
+                                  "(one package transaction at a time).")
+            return
+        self._thread = QThread()
+        self._cancel = threading.Event()
+
+        def target():
+            try:
+                result = fn(lambda ev: self.progress.emit(key, ev),
+                            self._cancel)
+                self.done.emit(key, result)
+            except BaseException as exc:  # noqa: BLE001
+                self.failed.emit(key, str(exc))
+
+        self._thread.run = target
+        self._thread.started.connect(self._thread.run)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._clear)
+        self._thread.start()
+
+    def _clear(self):
+        self._thread = None
+
+    def cancel(self):
+        self._cancel.set()
+
+
+def _fill(table, rows, columns):
+    table.setRowCount(len(rows))
+    for r, row in enumerate(rows):
+        for c, key in enumerate(columns):
+            value = row.get(key)
+            if isinstance(value, (dict, list)):
+                value = "; ".join(str(v) for v in value) if value else "—"
+            table.setItem(r, c, QTableWidgetItem(
+                "—" if value is None else str(value)))
+    table.resizeColumnsToContents()
+
+
+class UpdateCenter(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Dayo Update Center")
+        self.resize(1120, 760)
+        self.worker = Worker()
+        self.worker.done.connect(self._on_done)
+        self.worker.failed.connect(self._on_failed)
+        self.worker.progress.connect(self._on_progress)
+        self._check_result = None
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._overview_tab(), "Overview")
+        self.tabs.addTab(self._updates_tab(), "Updates")
+        self.tabs.addTab(self._packages_tab(), "Packages")
+        self.tabs.addTab(self._repos_tab(), "Repositories")
+        self.tabs.addTab(self._maintenance_tab(), "Maintenance")
+        self.tabs.addTab(self._runtimes_tab(), "Compatibility Runtimes")
+        self.tabs.addTab(self._history_tab(), "History & Queue")
+        self.tabs.addTab(self._settings_tab(), "Settings")
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.addWidget(self.tabs)
+        self.setCentralWidget(central)
+        self._reload_overview()
+        self._reload_repos()
+        self._reload_maintenance()
+        self._reload_packages()
+        self._reload_history()
+        self._reload_settings()
+
+    # -- helpers -------------------------------------------------------- #
+    def _page(self, *widgets):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        for w in widgets:
+            layout.addWidget(w)
+        return page
+
+    def _buttons(self, *specs):
+        row = QHBoxLayout()
+        for label, slot in specs:
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            row.addWidget(btn)
+        row.addStretch(1)
+        return row
+
+    def _confirm(self, title, text):
+        return QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+    def _admin_hint(self):
+        QMessageBox.information(
+            self, "Administrator rights required",
+            "This action needs administrator privileges. Close this "
+            "window and run the same action with:\n\n"
+            "pkexec dayo-updates …\n\n"
+            "…or run the Dayo Update Center elevated for installs. "
+            "Checking for updates never needs root.")
+
+    def _on_progress(self, key, event):
+        if isinstance(event, dict) and event.get("line"):
+            self.statusBar().showMessage(event["line"][:160])
+
+    def _on_failed(self, key, message):
+        if "administrator" in message.lower():
+            self._admin_hint()
+        else:
+            QMessageBox.warning(self, "Operation failed", message)
+        self.statusBar().clearMessage()
+
+    def _on_done(self, key, result):
+        self.statusBar().clearMessage()
+        if key == "check":
+            self._check_result = result
+            self._render_updates(result)
+            self._reload_overview()
+        elif key == "refresh":
+            QMessageBox.information(self, "Metadata refreshed",
+                                    "Package lists are up to date.")
+            self._run_check()
+        elif key in ("install-security", "install-all", "apt"):
+            QMessageBox.information(
+                self, "Done",
+                "The package manager confirmed completion. Check the "
+                "History tab for the recorded transaction(s).")
+            self._reload_history()
+            self._reload_overview()
+            self._reload_repos()
+            self._reload_maintenance()
+            self._reload_packages()
+            self._run_check()
+        elif key == "check-runtimes":
+            self._render_runtimes(result)
+        elif key == "flatpak-update":
+            QMessageBox.information(self, "Done", "Flatpak updates completed.")
+            self._reload_history()
+        elif key == "reload-packages":
+            self._render_packages(result, search_mode=False)
+        elif key == "search":
+            self._render_packages(result, search_mode=True)
+        elif key == "retry":
+            QMessageBox.information(self, "Retry finished",
+                                    "See the History tab for the result.")
+            self._reload_history()
+
+    # -- Overview ------------------------------------------------------- #
+    def _overview_tab(self):
+        self.overview_text = QTextEdit()
+        self.overview_text.setReadOnly(True)
+        return self._page(
+            self.overview_text,
+            self._buttons(
+                ("Check for updates", self._run_check),
+                ("Refresh metadata (admin)", self._refresh),
+                ("Rollback & recovery info", self._rollback_info),
+                ("Refresh", self._reload_overview)))
+
+    def _reload_overview(self):
+        try:
+            ov = upd.overview()
+        except Exception as exc:  # noqa: BLE001
+            self.overview_text.setPlainText(f"Overview unavailable: {exc}")
+            return
+        rel = ov.get("release") or {}
+        last = ov.get("last_check") or {}
+        reboot = ov.get("reboot_required") or {}
+        lines = [
+            f"System: {rel.get('name')}  (base: {rel.get('base_distribution')})",
+            f"Dayo base package: {rel.get('dayoos_base_version') or 'not reported'}",
+            f"Kernel: {rel.get('kernel')}   Desktop: {rel.get('desktop') or 'not reported'}",
+            f"Release channel: {rel.get('channel')} — {rel.get('channels_note')}",
+            "",
+            f"Last check: {last.get('at') or 'never'}  "
+            f"APT updates: {last.get('apt')}  Security: {last.get('security')}  "
+            f"Flatpak: {last.get('flatpak')}",
+            f"Last successful update: {ov.get('last_successful_update') or 'none recorded'}",
+            f"Restart required: {reboot.get('required')}"
+            + (f" (packages: {', '.join(reboot.get('packages') or [])})"
+               if reboot.get("required") else
+               " — Dayo never restarts the machine automatically."),
+            "",
+            "Security updates are identified by their origin archive "
+            "(apt-cache policy *-security suites) and always shown with "
+            "their source. No available security updates does not by "
+            "itself mean 'fully protected'.",
+        ]
+        self.overview_text.setPlainText("\n".join(lines))
+
+    def _rollback_info(self):
+        QMessageBox.information(self, "Rollback & recovery",
+                                upd.rollback_guidance())
+
+    # -- Updates -------------------------------------------------------- #
+    def _updates_tab(self):
+        self.security_table = QTableWidget(0, 4)
+        self.security_table.setHorizontalHeaderLabels(
+            ["Package", "New version", "Suite", "Security source"])
+        self.updates_table = QTableWidget(0, 4)
+        self.updates_table.setHorizontalHeaderLabels(
+            ["Package", "New version", "Suite", "Arch"])
+        return self._page(
+            QLabel("<b>Security updates</b> (from *-security archives)"),
+            self.security_table,
+            QLabel("<b>All package updates</b>"),
+            self.updates_table,
+            self._buttons(
+                ("Check now", self._run_check),
+                ("Install security updates (admin)", self._install_security),
+                ("Install all updates (admin)", self._install_all),
+                ("Update Flatpaks", self._install_flatpak)))
+
+    def _run_check(self):
+        self.worker.run("check", lambda p, c: upd.check_updates())
+
+    def _render_updates(self, result):
+        apt = result.get("apt") or []
+        security = [u for u in apt if u.get("security")]
+        _fill(self.security_table, security,
+              ["name", "version", "suite", "security_source"])
+        _fill(self.updates_table, apt, ["name", "version", "suite", "arch"])
+        if result.get("apt_error"):
+            self.statusBar().showMessage(
+                f"apt check problem: {result['apt_error'][:160]}")
+
+    def _refresh(self):
+        if not self._confirm(
+                "Refresh metadata",
+                "Run apt-get update to refresh package lists?\n"
+                "This needs network access and administrator rights "
+                "(the action runs via pkexec when you launch the CLI; "
+                "from this GUI it will ask you to re-run elevated)."):
+            return
+        self.worker.run("refresh", lambda p, c: upd.refresh_metadata(
+            confirm=True, progress=p, cancel_event=c))
+
+    def _install_security(self):
+        if not self._confirm(
+                "Install security updates",
+                "Install all available security updates now?\n"
+                "Administrator rights are required. A pre-update config "
+                "backup is recommended first (Maintenance tab / CLI "
+                "preupdate-backup)."):
+            return
+        self.worker.run("install-security", lambda p, c: upd.install_updates(
+            security_only=True, confirm=True, progress=p, cancel_event=c))
+
+    def _install_all(self):
+        if not self._confirm(
+                "Install all updates",
+                "Install all available APT updates now?\n"
+                "Administrator rights are required."):
+            return
+        self.worker.run("install-all", lambda p, c: upd.install_updates(
+            confirm=True, progress=p, cancel_event=c))
+
+    def _install_flatpak(self):
+        if not self._confirm("Update Flatpaks",
+                             "Update all Flatpak applications now?"):
+            return
+        self.worker.run("flatpak-update",
+                        lambda p, c: ac.flatpak_update(confirm=True))
+
+    # -- Packages ------------------------------------------------------- #
+    def _packages_tab(self):
+        self.package_search = QLineEdit()
+        self.package_search.setPlaceholderText(
+            "Search archive packages (name fragment)…")
+        self.package_search.returnPressed.connect(self._search_packages)
+        self.packages_table = QTableWidget(0, 5)
+        self.packages_table.setHorizontalHeaderLabels(
+            ["Package", "Version", "Arch", "Size (KiB)", "Protected"])
+        self.package_detail = QTextEdit()
+        self.package_detail.setReadOnly(True)
+        self.package_detail.setFixedHeight(120)
+        return self._page(
+            self.package_search, self.packages_table, self.package_detail,
+            self._buttons(
+                ("Search", self._search_packages),
+                ("Show installed", self._reload_packages),
+                ("Details", self._package_details),
+                ("Install selected (admin)", self._package_install),
+                ("Remove selected (admin)", self._package_remove)))
+
+    def _reload_packages(self):
+        self.worker.run("reload-packages",
+                        lambda p, c: upd.installed_packages())
+
+    def _search_packages(self):
+        term = self.package_search.text().strip()
+        if not term:
+            self._reload_packages()
+            return
+        self.worker.run("search", lambda p, c: [
+            {"name": n} for n in ac.apt_search(term)])
+
+    def _render_packages(self, rows, search_mode):
+        if search_mode:
+            enriched = []
+            installed = {p["name"] for p in upd.installed_packages()}
+            for row in rows:
+                enriched.append({
+                    "name": row["name"], "version": "archive",
+                    "arch": "—", "installed_size_kb": None,
+                    "essential": (row["name"] in installed),
+                })
+            rows = enriched
+        _fill(self.packages_table, rows,
+              ["name", "version", "arch", "installed_size_kb", "essential"])
+        for r in range(self.packages_table.rowCount()):
+            item = self.packages_table.item(r, 4)
+            if item and item.text() == "True":
+                item.setText("installed")
+
+    def _selected_package(self):
+        row = self.packages_table.currentRow()
+        if row < 0:
+            return None
+        item = self.packages_table.item(row, 0)
+        return item.text() if item else None
+
+    def _package_details(self):
+        name = self._selected_package()
+        if not name:
+            QMessageBox.warning(self, "Nothing selected", "Select a package first.")
+            return
+        try:
+            info = ac.apt_show(name)
+            info["protection"] = upd.protection_reason(name) or \
+                "not protected by metadata rules"
+            text = "\n".join(f"{k}: {v}" for k, v in info.items()
+                             if not isinstance(v, dict))
+            self.package_detail.setPlainText(text)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Details unavailable", str(exc))
+
+    def _package_install(self):
+        name = self._selected_package()
+        if not name:
+            return
+        if not self._confirm("Install package",
+                             f"Install {name} from the configured archive?\n"
+                             "Administrator rights are required."):
+            return
+        self.worker.run("apt", lambda p, c: ac.apt_install(
+            name, confirm=True, progress=p, cancel_event=c))
+
+    def _package_remove(self):
+        name = self._selected_package()
+        if not name:
+            return
+        reason = upd.protection_reason(name)
+        if reason:
+            QMessageBox.warning(self, "Protected package", reason)
+            return
+        if not self._confirm("Remove package",
+                             f"Remove {name}?\nAdministrator rights are "
+                             "required. Essential/required/Dayo/kernel "
+                             "packages are refused."):
+            return
+        self.worker.run("apt", lambda p, c: upd.remove_package(
+            name, confirm=True, progress=p, cancel_event=c))
+
+    # -- Repositories --------------------------------------------------- #
+    def _repos_tab(self):
+        self.repos_table = QTableWidget(0, 5)
+        self.repos_table.setHorizontalHeaderLabels(
+            ["URI", "Suite", "Components", "Signed-by", "Enabled"])
+        return self._page(
+            QLabel("Enabled/disabled APT repositories with signing "
+                   "information (App Center engine). Adding/removing "
+                   "repositories uses the validated App Center workflow "
+                   "(HTTPS-gated, Dayo-managed files) — open the Dayo "
+                   "App Center → Repositories for that."),
+            self.repos_table,
+            self._buttons(
+                ("Enable selected (admin)", lambda: self._repo_toggle(True)),
+                ("Disable selected (admin)", lambda: self._repo_toggle(False)),
+                ("Refresh", self._reload_repos)))
+
+    def _reload_repos(self):
+        try:
+            repos = ac.list_repositories()
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Repositories unavailable", str(exc))
+            return
+        self._repo_rows = repos
+        _fill(self.repos_table, repos,
+              ["uri", "suite", "components", "signed_by", "enabled"])
+
+    def _repo_toggle(self, enabled):
+        row = self.repos_table.currentRow()
+        if row < 0 or not hasattr(self, "_repo_rows"):
+            QMessageBox.warning(self, "Nothing selected", "Select a repository first.")
+            return
+        repo = self._repo_rows[row]
+        if not self._confirm(
+                "Change repository",
+                f"{'Enable' if enabled else 'Disable'} repository\n"
+                f"{repo.get('uri')} {repo.get('suite')}?\n"
+                f"File: {repo.get('source_file')}\n"
+                "Administrator rights are required."):
+            return
+        self.worker.run("apt", lambda p, c: ac.set_repo_by_uri(
+            repo["uri"], repo["suite"], enabled, confirm=True))
+
+    # -- Maintenance ---------------------------------------------------- #
+    def _maintenance_tab(self):
+        self.maintenance_text = QTextEdit()
+        self.maintenance_text.setReadOnly(True)
+        return self._page(
+            self.maintenance_text,
+            self._buttons(
+                ("Refresh", self._reload_maintenance),
+                ("Clean package cache (admin)", self._clean_cache),
+                ("Remove orphans (admin)", self._clean_orphans),
+                ("Repair package DB (admin)", self._repair),
+                ("Pre-update /etc backup (admin)", self._preupdate_backup)))
+
+    def _reload_maintenance(self):
+        try:
+            cache = upd.cache_info()
+            orphans = upd.orphan_packages()
+            health = upd.db_health()
+            lines = [
+                f"Apt cache: {cache['path']} — {cache['deb_count']} .deb file(s), "
+                f"{cache['bytes']} bytes.",
+                f"Orphaned packages (apt autoremove simulation): "
+                f"{[o['name'] for o in orphans.get('orphans', [])] or 'none'}"
+                + (f" ({orphans.get('reason')})" if not orphans.get("available") else ""),
+                f"dpkg audit healthy: {(health.get('audit') or {}).get('healthy')}",
+                f"dpkg lock: {(health.get('lock') or {}).get('note')}",
+                "",
+                "Cleanup actions always ask first and never delete user "
+                "data. `apt-get clean` only removes cached .deb files.",
+            ]
+            self.maintenance_text.setPlainText("\n".join(lines))
+        except Exception as exc:  # noqa: BLE001
+            self.maintenance_text.setPlainText(f"Maintenance info unavailable: {exc}")
+
+    def _clean_cache(self):
+        if not self._confirm("Clean cache",
+                             "Delete cached .deb files (apt-get clean)?\n"
+                             "Installed packages are unaffected. "
+                             "Administrator rights required."):
+            return
+        self.worker.run("apt", lambda p, c: upd.clean_cache(
+            confirm=True, progress=p, cancel_event=c))
+
+    def _clean_orphans(self):
+        orphans = upd.orphan_packages()
+        names = [o["name"] for o in orphans.get("orphans", [])]
+        if not names:
+            QMessageBox.information(self, "Orphans", "apt reports no orphaned packages.")
+            return
+        if not self._confirm("Remove orphans",
+                             f"Remove orphaned packages: {names}?\n"
+                             "Administrator rights are required."):
+            return
+        self.worker.run("apt", lambda p, c: upd.clean_orphans(
+            confirm=True, progress=p, cancel_event=c))
+
+    def _repair(self):
+        if not self._confirm("Repair package database",
+                             "Run dpkg --configure -a + apt-get -f install?\n"
+                             "This is the supported recovery after an "
+                             "interrupted transaction. Administrator "
+                             "rights are required."):
+            return
+        self.worker.run("apt", lambda p, c: upd.repair_packages(
+            confirm=True, progress=p, cancel_event=c))
+
+    def _preupdate_backup(self):
+        if not self._confirm("Pre-update backup",
+                             "Create a Phase 6 system-configuration backup "
+                             "of /etc before updating?\nAdministrator "
+                             "rights are required; the backup engine "
+                             "refuses unprivileged system-scope runs."):
+            return
+        self.worker.run("apt", lambda p, c: upd.preupdate_backup(
+            confirm=True, progress=p, cancel_event=c))
+
+    # -- Runtimes ------------------------------------------------------- #
+    def _runtimes_tab(self):
+        self.runtimes_text = QTextEdit()
+        self.runtimes_text.setReadOnly(True)
+        return self._page(
+            QLabel("Compatibility runtime versions (Phase 7). Wine "
+                   "updates via apt; Proton is Steam/umu-managed and is "
+                   "never modified here; Waydroid updates come from its "
+                   "apt repository; Darling stays EXPERIMENTAL."),
+            self.runtimes_text,
+            self._buttons(
+                ("Refresh versions", self._reload_runtimes),
+                ("Upgrade Wine via apt (admin)", self._upgrade_wine)))
+
+    def _reload_runtimes(self):
+        self.worker.run("check-runtimes",
+                        lambda p, c: upd.compat_runtime_versions())
+
+    def _render_runtimes(self, runtimes):
+        import json as _json
+        self.runtimes_text.setPlainText(
+            _json.dumps(runtimes, indent=2, default=str))
+
+    def _upgrade_wine(self):
+        if not self._confirm("Upgrade Wine",
+                             "Upgrade the apt wine64/wine package?\n"
+                             "Wine prefixes are not modified. "
+                             "Administrator rights are required."):
+            return
+        self.worker.run("apt", lambda p, c: upd.upgrade_wine(
+            confirm=True, progress=p, cancel_event=c))
+
+    # -- History -------------------------------------------------------- #
+    def _history_tab(self):
+        self.history_table = QTableWidget(0, 5)
+        self.history_table.setHorizontalHeaderLabels(
+            ["Time", "Action", "Format", "ID", "Result"])
+        self.history_detail = QTextEdit()
+        self.history_detail.setReadOnly(True)
+        self.history_detail.setFixedHeight(100)
+        return self._page(
+            self.history_table, self.history_detail,
+            self._buttons(
+                ("Refresh", self._reload_history),
+                ("Retry selected (admin)", self._retry_selected)))
+
+    def _reload_history(self):
+        try:
+            result = upd.transactions(limit=200)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "History unavailable", str(exc))
+            return
+        self._history_entries = result["entries"]
+        lock = result.get("lock") or {}
+        self.history_table.setRowCount(len(self._history_entries))
+        for r, entry in enumerate(self._history_entries):
+            for c, key in enumerate(["time", "action", "format", "id", "result"]):
+                self.history_table.setItem(
+                    r, c, QTableWidgetItem(str(entry.get(key, "—"))))
+        self.history_table.resizeColumnsToContents()
+        self.statusBar().showMessage(
+            f"Lock: {lock.get('note', 'free')}  "
+            f"counts: {result.get('counts')}")
+
+    def _retry_selected(self):
+        row = self.history_table.currentRow()
+        if row < 0:
+            QMessageBox.warning(self, "Nothing selected",
+                                "Select a transaction to retry.")
+            return
+        if not self._confirm("Retry transaction",
+                             "Re-run this transaction?\nAdministrator "
+                             "rights may be required."):
+            return
+        self.worker.run("retry", lambda p, c: upd.retry_transaction(
+            row, confirm=True, progress=p, cancel_event=c))
+
+    # -- Settings ------------------------------------------------------- #
+    def _settings_tab(self):
+        self.set_auto_check = QCheckBox("Daily update check (user timer, notify only)")
+        self.set_notify_available = QCheckBox("Notify when updates are available")
+        self.set_notify_security = QCheckBox("Notify prominently about security updates")
+        self.set_notify_completed = QCheckBox("Notify when updates complete")
+        self.set_preupdate = QCheckBox("Offer pre-update /etc backup before installs")
+        self.interval_spin = QSpinBox()
+        self.interval_spin.setRange(1, 168)
+        self.interval_spin.setSuffix(" hours between checks")
+        return self._page(
+            self.set_auto_check,
+            self.interval_spin,
+            self.set_notify_available,
+            self.set_notify_security,
+            self.set_notify_completed,
+            self.set_preupdate,
+            QLabel("Automatic security installs are admin-enabled "
+                   "(system timer + marker file). The computer is never "
+                   "restarted automatically, whatever the settings."),
+            self._buttons(
+                ("Save settings", self._save_settings),
+                ("Enable daily check timer", self._enable_auto_check),
+                ("Disable daily check timer", self._disable_auto_check),
+                ("Enable auto security installs (admin)", self._enable_auto_security),
+                ("Disable auto security installs (admin)", self._disable_auto_security)))
+
+    def _reload_settings(self):
+        s = upd.load_settings()
+        self.set_auto_check.setChecked(bool(s.get("auto_check")))
+        self.set_notify_available.setChecked(bool(s.get("notify_available")))
+        self.set_notify_security.setChecked(bool(s.get("notify_security")))
+        self.set_notify_completed.setChecked(bool(s.get("notify_completed")))
+        self.set_preupdate.setChecked(bool(s.get("preupdate_backup")))
+        self.interval_spin.setValue(int(s.get("interval_hours") or 24))
+
+    def _save_settings(self):
+        settings = upd.load_settings()
+        settings.update({
+            "notify_available": self.set_notify_available.isChecked(),
+            "notify_security": self.set_notify_security.isChecked(),
+            "notify_completed": self.set_notify_completed.isChecked(),
+            "preupdate_backup": self.set_preupdate.isChecked(),
+            "interval_hours": self.interval_spin.value(),
+        })
+        upd.save_settings(settings)
+        QMessageBox.information(self, "Settings saved",
+                                "Update settings saved for this user.")
+
+    def _enable_auto_check(self):
+        if not self._confirm("Daily update check",
+                             "Enable the daily per-user update-check timer?\n"
+                             "It only checks and notifies — it never installs."):
+            return
+        try:
+            upd.enable_auto_check(confirm=True)
+            QMessageBox.information(self, "Enabled", "Daily update check enabled.")
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Could not enable", str(exc))
+
+    def _disable_auto_check(self):
+        if not self._confirm("Daily update check",
+                             "Disable the daily update-check timer?"):
+            return
+        upd.disable_auto_check(confirm=True)
+        self._reload_settings()
+
+    def _enable_auto_security(self):
+        if not self._confirm(
+                "Automatic security updates",
+                "Enable AUTOMATIC installation of security updates?\n"
+                "A root-managed daily service will install security "
+                "updates without asking. The system will NEVER restart "
+                "automatically. Administrator rights are required — "
+                "run this GUI via pkexec if needed."):
+            return
+        try:
+            upd.set_auto_security(True, confirm=True)
+            QMessageBox.information(self, "Enabled",
+                                    "Automatic security updates enabled.")
+        except Exception as exc:  # noqa: BLE001
+            if "administrator" in str(exc).lower():
+                self._admin_hint()
+            else:
+                QMessageBox.warning(self, "Could not enable", str(exc))
+
+    def _disable_auto_security(self):
+        if not self._confirm("Automatic security updates",
+                             "Disable automatic security installs?"):
+            return
+        try:
+            upd.set_auto_security(False, confirm=True)
+        except Exception as exc:  # noqa: BLE001
+            if "administrator" in str(exc).lower():
+                self._admin_hint()
+                return
+            QMessageBox.warning(self, "Could not disable", str(exc))
+            return
+        self._reload_settings()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="dayo-update-center")
+    parser.parse_args(argv)
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLESHEET)
+    window = UpdateCenter()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

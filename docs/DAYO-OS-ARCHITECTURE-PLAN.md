@@ -160,6 +160,7 @@ honest compatibility labels (Verified = ISO-listed + installed only; see
 `docs/DAYO-OS-PHASE8-APP-CENTER-REPORT.md`). ISO/VM/GUI verification
 pending a capable host.
 
+
 **Phase 9 (user numbering) — Hardware Drivers & Device Management.** ✅
 Implemented as `dayoos-devices` (engine/CLI/Qt GUI): sysfs-first detection
 (PCI/USB/network/storage/input/cameras/battery/sensors), NVIDIA options
@@ -179,6 +180,15 @@ both ISO lists, and ext4/btrfs-only filesystem offers (see
 `docs/DAYO-OS-PHASE10-INSTALLER-AUDIT.md` and
 `docs/DAYO-OS-PHASE10-INSTALLER-REPORT.md`). Real VM/physical installs
 pending a capable host.
+
+**Phase 11 (user numbering) — System Updates & Package Management Center.**
+✅ Implemented as `dayoos-updates` (engine/CLI/Qt GUI) layered on Phase 8
+transactions + Phase 7 runtime detection + Phase 6 backups: policy-based
+security classification, settings + user check timer + admin-gated
+auto-security service, package center with removal protection,
+maintenance/repair, deduplicated notifications (see
+`docs/DAYO-OS-PHASE11-UPDATES-AUDIT.md` and
+`docs/DAYO-OS-PHASE11-UPDATES-REPORT.md`). Host verification pending.
 
 **Phase 10 — Linux Runtime.** DEB install via existing tools, Flatpak
 (Flathub remote + portals), AppImage support libraries (`libfuse`), runtime

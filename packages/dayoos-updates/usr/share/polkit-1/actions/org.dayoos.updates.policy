@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Dayo OS Project</vendor>
+  <vendor_url>https://github.com/matt0409/dayoos</vendor_url>
+
+  <action id="org.dayoos.updates.manage">
+    <description>Install updates or manage system packages</description>
+    <message>Authentication is required to refresh package metadata,
+install or remove updates and packages, clean caches, repair the
+package database, or enable automatic security updates. All operations
+go through the distribution package manager with signature
+verification intact.</message>
+    <icon_name>dayo-update-center</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-updates</annotate>
+  </action>
+
+</policyconfig>

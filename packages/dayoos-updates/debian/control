@@ -1,0 +1,29 @@
+Source: dayoos-updates
+Section: base
+Priority: optional
+Maintainer: DAYO OS Project <dayoos@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+
+Package: dayoos-updates
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), python3-pyqt6, dayoos-appcenter, dayoos-backup, libnotify-bin
+Description: Dayo Update Center & Package Management Center
+ Centralized, real update management for Dayo OS on top of the
+ distribution package manager: APT + Flatpak update checks with
+ security updates classified by their origin archive (apt-cache
+ policy *-security suites, source always shown), confirmed+authenticated
+ installs through the Dayo App Center transaction engine, an installed-
+ package browser with Essential/required/Dayo-meta/running-kernel
+ removal protection, repository status via the App Center, cache and
+ orphan maintenance, dpkg health checks and repair, reboot-required
+ detection, Phase 7 runtime versions (Wine via apt, Proton detected
+ and never modified, Waydroid guidance, Darling EXPERIMENTAL),
+ Phase 6 pre-update config backups and honest rollback guidance, and
+ deduplicated desktop notifications.
+ .
+ Automatic security installs exist only behind an administrator-created
+ marker (/etc/dayoos/auto-security.enabled) driving a Condition-gated
+ systemd service; the daily check timer is per-user and notify-only.
+ The system is never restarted automatically. Only the Stable channel
+ (the configured distribution suites) exists and is advertised.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayo Update Center
+GenericName=Software Updates
+Comment=Check for and install Dayo OS, security and application updates
+Exec=dayo-update-center
+Icon=dayo-update-center
+Terminal=false
+Categories=System;PackageManager;
+Keywords=update;upgrade;security;patches;packages;maintenance;
+StartupNotify=true
