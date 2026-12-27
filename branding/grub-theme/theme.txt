@@ -1,0 +1,57 @@
+# DAYO OS GRUB theme (original artwork, Dayo palette).
+title-text: ""
+title-font: "unicode"
+desktop-image: "background.png"
+terminal-font: "unicode"
+terminal-left: "8%"
+terminal-top: "22%"
+terminal-width: "84%"
+terminal-height: "52%"
+terminal-border: "0"
+
++ boot_menu {
+    left = 16%
+    width = 68%
+    top = 34%
+    height = 42%
+    item_font = "unicode"
+    item_color = "#C9D6FF"
+    selected_item_color = "#FFFFFF"
+    item_height = 44
+    item_padding = 6
+    item_spacing = 2
+    selected_item_pixmap_style = "select_*.png"
+}
+
++ label {
+    top = 18%
+    left = 0%
+    width = 100%
+    align = "center"
+    font = "unicode"
+    color = "#35D8FF"
+    text = "D A Y O   O S"
+}
+
++ label {
+    top = 24%
+    left = 0%
+    width = 100%
+    align = "center"
+    font = "unicode"
+    color = "#A34BFF"
+    text = "Try or install — recovery tools below"
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 22%
+    width = 56%
+    top = 88%
+    height = 8
+    fg_color = "#087BFF"
+    bg_color = "#1D2D5F"
+    border_color = "#35D8FF"
+    text = ""
+    show_text = false
+}

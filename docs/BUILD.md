@@ -100,3 +100,77 @@ git push origin v1.0.0
 | Build fails at debootstrap | Check internet; retry. The apt cache volume speeds up retries |
 | `permission denied` on `/work` | Docker needs `SYS_ADMIN` — already set in `build-iso.sh` |
 | ISO won't boot | Test with `qemu-system-x86_64 -cdrom out/*.iso` (install `qemu`) |
+
+
+## Phase 12 release engineering
+
+### Centralized build configuration
+
+Release identity lives in `build/build.conf` (name, VOLID, channel,
+version override, build id). Environment variables override it.
+`build-iso.sh` also passes the git commit (`DAYO_GIT_SHA`) so the
+build id in `out/release-manifest.json` identifies the exact source.
+
+### Prerequisite check (run first)
+
+```bash
+tools/check-build-prereqs.sh          # docker mode (default)
+tools/check-build-prereqs.sh --native # native tools mode
+```
+
+Exit 1 lists exactly what is missing. Docker mode needs Docker + git +
+~20 GB free disk.
+
+### Build + automatic artifact verification
+
+```bash
+./build-iso.sh                      # amd64 / debian
+ARCH=arm64 DISTRO=ubuntu ./build-iso.sh
+cat out/SHA256SUMS
+cat out/release-manifest.json       # version, build id, sha256, kernel…
+cat out/packages-*.manifest.txt     # 1 package per line (installed)
+```
+
+`build.sh` verifies the finished ISO structurally with
+`tools/verify-iso.py` (label, squashfs, kernel/initrd, GRUB config,
+EFI binary) and fails the build if the artifact does not parse back.
+
+### Independent ISO verification
+
+```bash
+python3 tools/verify-iso.py --expected-label DAYOOS out/dayoos-*.iso out/SHA256SUMS
+python3 tools/report-package-composition.py build/packages.trixie.list
+```
+
+### Automated boot testing (capable host)
+
+```bash
+tools/boot-test.sh --iso out/dayoos-1.0.0-amd64.iso --direct   # kernel+serial
+tools/boot-test.sh --iso out/dayoos-1.0.0-amd64.iso --bios     # El Torito
+tools/boot-test.sh --iso out/dayoos-1.0.0-amd64.iso --uefi     # OVMF
+```
+
+Exit codes: 0 pass, 1 fail, 77 skip (QEMU/OVMF unavailable). The harness
+distinguishes automated smoke checks from interactive testing; CI runs
+the amd64 direct-kernel variant and uploads serial logs.
+
+### Clean vs incremental
+
+`build-iso.sh` rebuilds the rootfs from scratch each run (debootstrap);
+the CI cache on `apt-archives` is what makes repeat builds fast.
+Delete `out/` and the Docker image
+(`docker rmi dayoos-builder:amd64-debian`) for a fully clean build.
+
+### Package addition criteria
+
+Boot/network/install/hardware/desktop essentials stay; additions must
+serve one of: boot, install, update, drivers, backup, or the Dayo
+components. `tools/report-package-composition.py` is the review
+baseline (104 listed packages on trixie at Phase 12, incl. the
+Phase 11 `unattended-upgrades` fix).
+
+### Performance
+
+No benchmarks are claimed yet: the development sandbox has no
+Docker/QEMU. Measure on the capable host with `time ./build-iso.sh`,
+the boot-test elapsed time, and `du -h out/*.iso`, then record results.

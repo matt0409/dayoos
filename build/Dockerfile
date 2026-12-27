@@ -25,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         gnupg \
         curl \
         git \
+        python3 \
         file \
         binutils \
     && if [ "${TARGETARCH:-amd64}" = amd64 ]; then \

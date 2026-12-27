@@ -49,6 +49,7 @@ fwupd
 # --- Desktop (KDE Plasma) ---
 plasma-desktop
 sddm
+plymouth
 kde-plasma-desktop
 breeze-theme
 breeze-icon-theme
@@ -95,6 +96,7 @@ wireplumber
 pavucontrol
 htop
 curl
+unattended-upgrades
 libnotify-bin
 wget
 git
