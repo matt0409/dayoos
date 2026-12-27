@@ -1,5 +1,11 @@
 # Building DAYO OS
 
+> **Architecture direction:** the build currently targets Debian 13
+> (Trixie). A migration to Ubuntu LTS is planned but **not yet adopted** —
+> see [DAYO-OS-ARCHITECTURE-PLAN.md](DAYO-OS-ARCHITECTURE-PLAN.md) for the
+> inspection, migration requirements, and approval gates. Until a switch is
+> approved, everything below describes the Debian-based build.
+
 ## Requirements
 
 - [Docker](https://www.docker.com/) (with the daemon running)

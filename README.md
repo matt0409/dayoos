@@ -45,6 +45,15 @@ sha256sum -c SHA256SUMS
 
 📖 Full guide: [docs/INSTALL.md](docs/INSTALL.md)
 
+## Architecture status
+
+Dayo OS is a native, bootable Linux distribution (this ISO track). The
+current build base is **Debian 13 (Trixie)**; migration to an **Ubuntu LTS**
+base is assessed — not yet adopted — in
+[docs/DAYO-OS-ARCHITECTURE-PLAN.md](docs/DAYO-OS-ARCHITECTURE-PLAN.md).
+The browser Web OS under `dayo-os/` is a preserved prototype/reference and
+is not part of the ISO.
+
 ## Features
 
 - **Debian 13 base** — rock-solid, 5 years of security updates, huge package pool
