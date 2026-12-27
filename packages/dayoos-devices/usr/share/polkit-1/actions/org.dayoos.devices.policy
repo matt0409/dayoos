@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Dayo OS Project</vendor>
+  <vendor_url>https://github.com/matt0409/dayoos</vendor_url>
+
+  <action id="org.dayoos.devices.manage">
+    <description>Install or remove hardware drivers</description>
+    <message>Authentication is required to install or remove driver
+packages from the distribution archive. Driver packages are installed
+through the Dayo App Center transaction engine with confirmation,
+locking and history; no packages are ever fetched from unverified
+websites.</message>
+    <icon_name>dayo-device-manager</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dayo-devices</annotate>
+  </action>
+
+</policyconfig>

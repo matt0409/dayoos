@@ -16,6 +16,8 @@ dayoos-live
 dayoos-backup
 dayoos-compat
 dayoos-appcenter
+dayoos-devices
+dayoos-installer
 
 # --- Kernel & boot ---
 linux-image-generic
@@ -71,6 +73,10 @@ sweeper
 
 # --- Installer & live session ---
 calamares
+parted
+dosfstools
+btrfs-progs
+e2fsprogs
 live-boot
 live-config
 live-tools
@@ -90,6 +96,10 @@ htop
 curl
 wget
 git
+pciutils
+usbutils
+smartmontools
+lm-sensors
 unzip
 7zip
 rsync

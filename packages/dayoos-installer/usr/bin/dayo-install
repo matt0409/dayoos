@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Dayo Installer CLI (Phase 10).
+
+Preflight, disk inventory, partition planning/validation and target
+verification are read-only. Executing an installation is done by
+Calamares (`launch`), which always asks its own confirmations; this
+CLI adds a further explicit confirmation before launch. This tool
+itself never partitions, formats or copies anything.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+for _candidate in (Path(__file__).resolve().parents[2]
+                   / "lib" / "python3" / "dist-packages",):
+    if _candidate.is_dir():
+        sys.path.insert(0, str(_candidate))
+
+from dayo_installer import engine as inst  # noqa: E402
+
+
+def emit(obj, as_json):
+    if as_json:
+        print(json.dumps(obj, indent=2, default=str))
+    elif isinstance(obj, str):
+        print(obj)
+    elif isinstance(obj, dict):
+        for key, value in obj.items():
+            if isinstance(value, (dict, list)):
+                print(f"{key}:")
+                for item in value:
+                    print(f"  {item}")
+            else:
+                print(f"{key}: {value}")
+    elif isinstance(obj, list):
+        for item in obj:
+            print(f"- {item}")
+    else:
+        print(obj)
+
+
+def confirm(text):
+    print(f"\nWARNING — READ CAREFULLY\n{text}\n")
+    try:
+        answer = input("Type 'yes' to continue: ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer != "yes":
+        raise inst.ConfirmationRequired(
+            "Confirmation required but not given. Nothing was changed.")
+
+
+def plan_args(parser, sub):
+    sub.add_argument("--disk", required=True,
+                     help="target disk name or /dev path (never the live media)")
+    sub.add_argument("--firmware", choices=["auto", "uefi", "bios"], default="auto")
+    sub.add_argument("--fs", default="ext4", choices=["ext4", "btrfs"],
+                     help="root filesystem (only tooling-supported options)")
+    sub.add_argument("--swap", default="file", choices=["file", "partition", "none"])
+    sub.add_argument("--separate-home", action="store_true",
+                     help="erase mode: separate /home partition")
+    sub.add_argument("--free-bytes", type=int,
+                     help="alongside mode: measured free space in bytes")
+    sub.add_argument("--yes", action="store_true")
+
+
+def build_plan(args):
+    disk = inst.find_disk(args.disk)
+    firmware = None if args.firmware == "auto" else args.firmware
+    if getattr(args, "mode", "erase") == "alongside":
+        return inst.plan_alongside(
+            disk, args.free_bytes, firmware=firmware, filesystem=args.fs,
+            swap_mode=args.swap, ram_bytes=inst.total_ram_bytes()), disk
+    return inst.plan_auto(
+        disk, firmware=firmware, filesystem=args.fs, swap_mode=args.swap,
+        separate_home=args.separate_home,
+        ram_bytes=inst.total_ram_bytes()), disk
+
+
+def show_plan(plan, validation):
+    print(f"Mode: {plan['mode']}  Disk: {plan['disk']}  "
+          f"Firmware: {plan['firmware']}  FS: {plan['filesystem']}  "
+          f"Swap: {plan['swap_mode']}")
+    for part in plan["partitions"]:
+        size = part.get("size_bytes")
+        size_text = f"{size // (1024 * 1024)} MiB" if size else "existing"
+        print(f"- [{part.get('action')}] {part['label']}: {size_text} "
+              f"fs={part.get('filesystem')} mount={part.get('mountpoint')} "
+              f"flags={','.join(part.get('flags') or []) or '-'}")
+    for warning in plan.get("warnings") or []:
+        print(f"WARNING: {warning}")
+    for warning in validation["warnings"]:
+        print(f"validate: warning: {warning}")
+    for error in validation["errors"]:
+        print(f"validate: ERROR: {error}", file=sys.stderr)
+    print("Plan valid." if validation["valid"] else "Plan INVALID.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="dayo-install", description="Dayo OS installer preflight, planning and launch")
+    parser.add_argument("--json", action="store_true")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("preflight", help="hardware/install readiness checks")
+    sub.add_parser("disks", help="detected disks and partitions")
+    p = sub.add_parser("plan", help="print a validated partition plan (no changes made)")
+    plan_args(parser, p)
+    p.add_argument("--mode", choices=["erase", "alongside"], default="erase")
+    p = sub.add_parser("verify", help="verify an installed target (read-only)")
+    p.add_argument("--target", required=True)
+    sub.add_parser("recovery", help="recovery & repair guidance (Phase 6 integrated)")
+    p = sub.add_parser("launch", help="launch the Calamares installer")
+    p.add_argument("--yes", action="store_true")
+    p.add_argument("--i-understand-disks-can-be-erased", action="store_true",
+                   help="required with --yes: assert you reviewed the disk warnings")
+    sub.add_parser("backup-tool", help="open Dayo Backup Manager (Phase 6)")
+
+    args = parser.parse_args(argv)
+    cmd = args.command
+    try:
+        if cmd == "preflight":
+            result = inst.preflight()
+            if args.json:
+                emit(result, True)
+            else:
+                print(f"Firmware: {result['firmware']}  Arch: {result['arch']}  "
+                      f"RAM: {result['ram_bytes']}")
+                for check in result["checks"]:
+                    print(f"[{check['status']}] {check['label']}: {check['detail']}")
+                print("\nReady:" , result["ok"])
+        elif cmd == "disks":
+            disks = inst.disk_inventory()
+            if args.json:
+                emit(disks, True)
+            else:
+                for disk in disks:
+                    size = disk.get("size_bytes") or 0
+                    print(f"{disk['device']}  {disk.get('model') or '-'}  "
+                          f"{size // (1024**3)} GiB  transport={disk.get('transport')}  "
+                          f"{'LIVE MEDIA' if disk.get('is_live_media') else ''}")
+                    for part in disk.get("partitions") or []:
+                        psize = part.get("size_bytes") or 0
+                        print(f"    {part['device']}  {psize // (1024**2)} MiB  "
+                              f"fs={part.get('fstype')}  parttype={part.get('parttype_name') or part.get('parttype')}  "
+                              f"mounts={','.join(part.get('mountpoints') or []) or '-'}")
+                    for hint in disk.get("existing_os_hints") or []:
+                        print(f"    hint: {hint}")
+                if not disks:
+                    print("No disks detected.")
+        elif cmd == "plan":
+            plan, disk = build_plan(args)
+            validation = inst.validate_plan(plan, disk)
+            if args.json:
+                emit({"plan": plan, "validation": validation}, True)
+            else:
+                show_plan(plan, validation)
+            return 0 if validation["valid"] else 1
+        elif cmd == "verify":
+            result = inst.verify_target(args.target)
+            if args.json:
+                emit(result, True)
+            else:
+                for check in result["checks"]:
+                    print(f"[{check['status']}] {check['label']}: {check['detail']}")
+                print("Valid:", result["valid"])
+            return 0 if result["valid"] else 1
+        elif cmd == "recovery":
+            print(inst.recovery_info())
+        elif cmd == "launch":
+            if not args.yes:
+                confirm(
+                    "You are about to launch the Dayo OS installer "
+                    "(Calamares). It can ERASE the disk you select. "
+                    "Never select the live install media. Back up "
+                    "anything you need first (Dayo Backup Manager). "
+                    "The installer will ask again before executing.")
+                ok = True
+            else:
+                if not args.i_understand_disks_can_be_erased:
+                    print("Error: --yes with launch also requires "
+                          "--i-understand-disks-can-be-erased", file=sys.stderr)
+                    return 1
+                ok = True
+            if ok:
+                emit(inst.launch_installer(confirm=True), args.json)
+        elif cmd == "backup-tool":
+            emit(inst.launch_backup_tool(), args.json)
+        return 0
+    except inst.ConfirmationRequired as exc:
+        print(f"Confirmation required: {exc}", file=sys.stderr)
+        return 1
+    except inst.InstallerError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except BrokenPipeError:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

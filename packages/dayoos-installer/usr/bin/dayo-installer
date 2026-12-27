@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Dayo OS Installer launcher GUI (Phase 10).
+
+Welcome screen + preflight + destination/plan preview in front of the
+real Calamares installer. This GUI never partitions a disk itself:
+it shows the exact target disk and proposed layout, validates the
+plan, and only then — after an explicit, disk-specific confirmation —
+launches Calamares (elevated via pkexec), which asks again before
+executing anything destructive. Language, keyboard, users and
+time-zone selection happen inside Calamares' own modules.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+for _candidate in (Path(__file__).resolve().parents[2]
+                   / "lib" / "python3" / "dist-packages",):
+    if _candidate.is_dir():
+        sys.path.insert(0, str(_candidate))
+
+try:
+    from PyQt6.QtCore import QObject, QThread, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout,
+        QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+        QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
+        QTextEdit, QVBoxLayout, QWidget,
+    )
+except ImportError as exc:  # pragma: no cover
+    print(f"PyQt6 is required: {exc}", file=sys.stderr)
+    raise SystemExit(2) from exc
+
+from dayo_installer import engine as inst  # noqa: E402
+
+STYLESHEET = """
+QMainWindow, QDialog { background: #05091B; color: #E8EEFF; }
+QLabel { color: #E8EEFF; }
+QPushButton { background: #0A1430; color: #E8EEFF; border: 1px solid #1D2D5F;
+              border-radius: 8px; padding: 8px 16px; }
+QPushButton:hover { background: #10205A; }
+QPushButton:default { background: #087BFF; color: white; border: none; }
+QTableWidget { background: #07102B; gridline-color: #1D2D5F; color: #E8EEFF; }
+QHeaderView::section { background: #0A1430; color: #B9C8F5; border: none; padding: 6px; }
+QTextEdit { background: #07102B; color: #E8EEFF; border: 1px solid #1D2D5F; }
+QComboBox, QDoubleSpinBox { background: #0A1430; color: #E8EEFF;
+              border: 1px solid #1D2D5F; border-radius: 6px; padding: 5px; }
+QRadioButton, QCheckBox { color: #E8EEFF; }
+"""
+
+GIB = 1024 * 1024 * 1024
+
+
+class LaunchWorker(QObject):
+    done = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self):
+        super().__init__()
+        self._thread = None
+
+    def run(self):
+        if self._thread is not None and self._thread.isRunning():
+            self.failed.emit("The installer launcher is already running.")
+            return
+        self._thread = QThread()
+
+        def target():
+            try:
+                self.done.emit(inst.launch_installer(confirm=True))
+            except BaseException as exc:  # noqa: BLE001
+                self.failed.emit(str(exc))
+
+        self._thread.run = target
+        self._thread.started.connect(self._thread.run)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._clear)
+        self._thread.start()
+
+    def _clear(self):
+        self._thread = None
+
+
+class InstallerWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Install Dayo OS")
+        self.resize(1020, 760)
+        self.worker = LaunchWorker()
+        self.worker.done.connect(self._on_launched)
+        self.worker.failed.connect(self._on_failed)
+        self._disks = []
+
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.addWidget(QLabel(
+            "<b><span style='font-size:20pt'>Welcome to Dayo OS</span></b>\n"
+            "Install Dayo OS onto this computer. You are running the live "
+            "session — nothing is installed until you launch the installer "
+            "and confirm the target disk there. Language, keyboard layout, "
+            "user account and time zone are chosen inside the installer."))
+        layout.addWidget(QLabel("System checks"))
+        self.checks_table = QTableWidget(0, 3)
+        self.checks_table.setHorizontalHeaderLabels(["Check", "Status", "Detail"])
+        layout.addWidget(self.checks_table)
+
+        form = QFormLayout()
+        self.disk_combo = QComboBox()
+        self.disk_combo.currentIndexChanged.connect(self._refresh_plan)
+        form.addRow("Destination disk", self.disk_combo)
+        self.mode_erase = QRadioButton("Erase whole disk (automatic)")
+        self.mode_alongside = QRadioButton("Install alongside (free space)")
+        self.mode_erase.setChecked(True)
+        self.mode_erase.toggled.connect(self._refresh_plan)
+        self.mode_alongside.toggled.connect(self._refresh_plan)
+        mode_box = QHBoxLayout()
+        mode_box.addWidget(self.mode_erase)
+        mode_box.addWidget(self.mode_alongside)
+        mode_box.addStretch(1)
+        form.addRow("Installation type", mode_box)
+        self.free_spin = QDoubleSpinBox()
+        self.free_spin.setRange(0, 4096)
+        self.free_spin.setDecimals(1)
+        self.free_spin.setSuffix(" GiB free space (alongside only)")
+        self.free_spin.valueChanged.connect(self._refresh_plan)
+        form.addRow("Measured free space", self.free_spin)
+        self.fs_combo = QComboBox()
+        self.fs_combo.addItems(["ext4", "btrfs"])
+        self.fs_combo.currentIndexChanged.connect(self._refresh_plan)
+        form.addRow("Root filesystem", self.fs_combo)
+        self.swap_combo = QComboBox()
+        self.swap_combo.addItems(["file", "partition", "none"])
+        self.swap_combo.currentIndexChanged.connect(self._refresh_plan)
+        form.addRow("Swap", self.swap_combo)
+        self.home_check = QCheckBox("Separate /home partition (erase mode)")
+        self.home_check.toggled.connect(self._refresh_plan)
+        form.addRow("", self.home_check)
+        self.firmware_label = QLabel("Firmware: …")
+        form.addRow("Boot mode", self.firmware_label)
+        layout.addLayout(form)
+
+        layout.addWidget(QLabel("Proposed partition plan (preview — the "
+                                "installer confirms again before executing)"))
+        self.plan_text = QTextEdit()
+        self.plan_text.setReadOnly(True)
+        self.plan_text.setFixedHeight(170)
+        layout.addWidget(self.plan_text)
+
+        buttons = QHBoxLayout()
+        self.launch_btn = QPushButton("Launch installer…")
+        self.launch_btn.setDefault(True)
+        self.launch_btn.clicked.connect(self._launch)
+        for label, slot in (("Recovery & repair info", self._recovery),
+                            ("Open Backup Manager", self._backup),
+                            ("Refresh checks", self._reload)):
+            btn = QPushButton(label)
+            btn.clicked.connect(slot)
+            buttons.addWidget(btn)
+        buttons.addWidget(self.launch_btn)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+        self.setCentralWidget(central)
+
+        self._current_plan = None
+        self._current_validation = None
+        self._reload()
+
+    # -- data ----------------------------------------------------------- #
+    def _reload(self):
+        try:
+            result = inst.preflight()
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Preflight failed", str(exc))
+            return
+        self._disks = result["disks"]
+        self.firmware_label.setText(
+            f"{result['firmware'].upper()} firmware"
+            + (f", Secure Boot {'on' if result['secure_boot'] else 'off'}"
+               if result["secure_boot"] is not None else ""))
+        self.checks_table.setRowCount(len(result["checks"]))
+        for r, check in enumerate(result["checks"]):
+            for c, value in enumerate([check["label"], check["status"],
+                                       check["detail"]]):
+                self.checks_table.setItem(r, c, QTableWidgetItem(str(value)))
+        self.checks_table.resizeColumnsToContents()
+
+        self.disk_combo.blockSignals(True)
+        self.disk_combo.clear()
+        for disk in self._disks:
+            size_gib = (disk.get("size_bytes") or 0) // GIB
+            tag = " — LIVE MEDIA (cannot install here)" \
+                if disk.get("is_live_media") else ""
+            self.disk_combo.addItem(
+                f"{disk['device']} · {disk.get('model') or 'unknown model'}"
+                f" · {size_gib} GiB{tag}", disk["name"])
+            if disk.get("is_live_media"):
+                idx = self.disk_combo.count() - 1
+                item = self.disk_combo.model().item(idx)
+                if item is not None:
+                    from PyQt6.QtCore import Qt
+                    item.setEnabled(False)
+        self.disk_combo.blockSignals(False)
+        self._refresh_plan()
+
+    def _selected_disk(self):
+        name = self.disk_combo.currentData()
+        if not name:
+            return None
+        for disk in self._disks:
+            if disk["name"] == name:
+                return disk
+        return None
+
+    def _refresh_plan(self):
+        disk = self._selected_disk()
+        self._current_plan = None
+        if disk is None:
+            self.plan_text.setPlainText("No destination disk selected.")
+            return
+        try:
+            if self.mode_alongside.isChecked():
+                plan = inst.plan_alongside(
+                    disk, int(self.free_spin.value() * GIB),
+                    filesystem=self.fs_combo.currentText(),
+                    swap_mode=self.swap_combo.currentText(),
+                    ram_bytes=inst.total_ram_bytes())
+            else:
+                plan = inst.plan_auto(
+                    disk, filesystem=self.fs_combo.currentText(),
+                    swap_mode=self.swap_combo.currentText(),
+                    separate_home=self.home_check.isChecked(),
+                    ram_bytes=inst.total_ram_bytes())
+        except Exception as exc:  # noqa: BLE001 - show refusal reason
+            self.plan_text.setPlainText(f"Cannot create plan: {exc}")
+            return
+        validation = inst.validate_plan(plan, disk)
+        self._current_plan = plan
+        self._current_validation = validation
+        lines = [f"Disk: {plan['disk']}   Mode: {plan['mode']}   "
+                 f"Firmware: {plan['firmware']}   Filesystem: {plan['filesystem']}"]
+        for part in plan["partitions"]:
+            size = part.get("size_bytes")
+            size_text = f"{size // (1024 * 1024)} MiB" if size else "existing"
+            lines.append(
+                f"• [{part.get('action')}] {part['label']}: {size_text} "
+                f"fs={part.get('filesystem')} mount={part.get('mountpoint')}")
+        lines += [f"WARNING: {w}" for w in plan.get("warnings") or []]
+        lines += [f"Validation warning: {w}" for w in validation["warnings"]]
+        if validation["errors"]:
+            lines += [f"ERROR: {e}" for e in validation["errors"]]
+        else:
+            lines.append("✓ Plan valid — Calamares will still ask you to "
+                         "confirm these exact changes before executing.")
+        self.plan_text.setPlainText("\n".join(lines))
+
+    # -- actions -------------------------------------------------------- #
+    def _launch(self):
+        if self._current_plan is None or not self._current_validation["valid"]:
+            QMessageBox.warning(
+                self, "No valid plan",
+                "Select a destination disk and fix the plan errors first.")
+            return
+        plan = self._current_plan
+        mode_text = ("ERASE the entire disk" if plan["mode"] == "erase"
+                     else "install into free space on")
+        if not QMessageBox.question(
+                self, "Launch the Dayo OS installer?",
+                f"You are about to launch the installer for:\n\n"
+                f"Disk: {plan['disk']}\nMode: {mode_text}\n"
+                f"Filesystem: {plan['filesystem']}\n\n"
+                "The installer will show this layout again and require "
+                "its own confirmation before erasing or partitioning "
+                "anything. Back up anything important first.\n\n"
+                "Launch now?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+        ) == QMessageBox.StandardButton.Yes:
+            return
+        self.worker.run()
+
+    def _on_launched(self, result):
+        rc = result.get("returncode")
+        QMessageBox.information(
+            self, "Installer finished",
+            f"The installer exited with code {rc}.\n\n"
+            "If it completed, restart and remove the install media. "
+            "Verify the installed system from a live session with:\n"
+            "dayo-install verify --target /mnt")
+
+    def _on_failed(self, message):
+        QMessageBox.warning(self, "Launch failed", message)
+
+    def _recovery(self):
+        QMessageBox.information(self, "Recovery & repair", inst.recovery_info())
+
+    def _backup(self):
+        try:
+            info = inst.launch_backup_tool()
+            QMessageBox.information(self, "Dayo Backup Manager",
+                                    f"Launched: {info['launched']}")
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Backup Manager unavailable", str(exc))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="dayo-installer")
+    parser.parse_args(argv)
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLESHEET)
+    window = InstallerWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -160,6 +160,26 @@ honest compatibility labels (Verified = ISO-listed + installed only; see
 `docs/DAYO-OS-PHASE8-APP-CENTER-REPORT.md`). ISO/VM/GUI verification
 pending a capable host.
 
+**Phase 9 (user numbering) — Hardware Drivers & Device Management.** ✅
+Implemented as `dayoos-devices` (engine/CLI/Qt GUI): sysfs-first detection
+(PCI/USB/network/storage/input/cameras/battery/sensors), NVIDIA options
+from the archive via the App Center transaction engine, BlueZ/PipeWire
+management, evidence-based compatibility DB (seeded empty), read-only
+diagnostics; ISO lists gain pciutils/usbutils/smartmontools/lm-sensors
+(see `docs/DAYO-OS-PHASE9-HARDWARE-AUDIT.md` and
+`docs/DAYO-OS-PHASE9-DEVICES-REPORT.md`). Physical-hardware/VM
+verification pending a capable host.
+
+**Phase 10 (user numbering) — Native Installer & Partition Manager.** ✅
+Implemented as `dayoos-installer` (preflight, disk inventory, partition
+planner/validator, target verification, recovery) around the shipped
+Calamares engine — including the audit-found missing `unpackfs` step that
+actually installs OS files, parted/dosfstools/btrfs-progs/e2fsprogs in
+both ISO lists, and ext4/btrfs-only filesystem offers (see
+`docs/DAYO-OS-PHASE10-INSTALLER-AUDIT.md` and
+`docs/DAYO-OS-PHASE10-INSTALLER-REPORT.md`). Real VM/physical installs
+pending a capable host.
+
 **Phase 10 — Linux Runtime.** DEB install via existing tools, Flatpak
 (Flathub remote + portals), AppImage support libraries (`libfuse`), runtime
 health view. *(Mostly package/config work on the shipped desktop.)*

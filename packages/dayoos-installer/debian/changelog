@@ -1,0 +1,7 @@
+dayoos-installer (1.0.0-1) unstable; urgency=medium
+
+  * Initial release: installer preflight, disk inventory, partition
+    planner/validator, target verification, recovery guidance and
+    live-session launcher GUI/CLI around Calamares.
+
+ -- DAYO OS Project <dayoos@example.com>  Sun, 27 Dec 2026 13:30:00 +0000
