@@ -71,8 +71,8 @@ entry.
 
 `dayo-install recovery` (and the GUI button) prints the full procedure:
 restore from a Dayo Backup first when available, GRUB repair via
-chroot + `grub-install`/`update-grub`, initramfs rebuild (`dracut -f`;
-`update-initramfs -u` if present), `fsck` on unmounted partitions,
+chroot + `grub-install`/`update-grub`, initramfs rebuild
+(`update-initramfs -u -k all`), `fsck` on unmounted partitions,
 what to do after an interrupted install, and password reset via chroot
 with physical access. Data already overwritten cannot be recovered —
 that is stated in the tool, not hidden.

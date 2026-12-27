@@ -5,7 +5,7 @@
   "name": "dayoos-1.0.0-resolute-amd64",
   "documentNamespace": "https://github.com/matt0409/dayoos/releases/dayoos-1.0.0-resolute-amd64-ea82f7cc-be11-5d6a-9129-9ab763d39163",
   "creationInfo": {
-    "created": "2026-12-27T13:46:37Z",
+    "created": "2026-12-27T13:57:20Z",
     "creators": [
       "Tool: dayoos-make-sbom (tools/make_sbom.py)",
       "Organization: DAYO OS Project"
@@ -845,24 +845,6 @@
       "comment": "Upstream Debian component; see /usr/share/doc/dosfstools/copyright in the image."
     },
     {
-      "SPDXID": "SPDXRef-pkg-dracut",
-      "name": "dracut",
-      "versionInfo": "NOASSERTION",
-      "supplier": "NOASSERTION",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "NOASSERTION",
-      "licenseInfoFromFiles": [],
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:deb/debian/dracut@?arch=amd64&distro=resolute"
-        }
-      ],
-      "comment": "Upstream Debian component; see /usr/share/doc/dracut/copyright in the image."
-    },
-    {
       "SPDXID": "SPDXRef-pkg-e2fsprogs",
       "name": "e2fsprogs",
       "versionInfo": "NOASSERTION",
@@ -1295,6 +1277,24 @@
       "comment": "Upstream Debian component; see /usr/share/doc/htop/copyright in the image."
     },
     {
+      "SPDXID": "SPDXRef-pkg-initramfs-tools",
+      "name": "initramfs-tools",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/initramfs-tools@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/initramfs-tools/copyright in the image."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-inkscape",
       "name": "inkscape",
       "versionInfo": "NOASSERTION",
@@ -1617,6 +1617,24 @@
         }
       ],
       "comment": "Upstream Debian component; see /usr/share/doc/live-boot/copyright in the image."
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-live-boot-initramfs-tools",
+      "name": "live-boot-initramfs-tools",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/live-boot-initramfs-tools@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/live-boot-initramfs-tools/copyright in the image."
     },
     {
       "SPDXID": "SPDXRef-pkg-live-config",
@@ -2285,6 +2303,24 @@
       "comment": "Upstream Debian component; see /usr/share/doc/usbutils/copyright in the image."
     },
     {
+      "SPDXID": "SPDXRef-pkg-user-setup",
+      "name": "user-setup",
+      "versionInfo": "NOASSERTION",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseInfoFromFiles": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/user-setup@?arch=amd64&distro=resolute"
+        }
+      ],
+      "comment": "Upstream Debian component; see /usr/share/doc/user-setup/copyright in the image."
+    },
+    {
       "SPDXID": "SPDXRef-pkg-vlc",
       "name": "vlc",
       "versionInfo": "NOASSERTION",
@@ -2581,11 +2617,6 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-pkg-dracut"
-    },
-    {
-      "spdxElementId": "SPDXRef-dayo-root",
-      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-e2fsprogs"
     },
     {
@@ -2706,6 +2737,11 @@
     {
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-initramfs-tools"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-inkscape"
     },
     {
@@ -2792,6 +2828,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-live-boot"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-live-boot-initramfs-tools"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",
@@ -2977,6 +3018,11 @@
       "spdxElementId": "SPDXRef-dayo-root",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-pkg-usbutils"
+    },
+    {
+      "spdxElementId": "SPDXRef-dayo-root",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-pkg-user-setup"
     },
     {
       "spdxElementId": "SPDXRef-dayo-root",

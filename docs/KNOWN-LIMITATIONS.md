@@ -370,3 +370,27 @@ Dayo Virtualization Center implemented + 89 tests
   Unsupported (licensing).
 - **NOT READY carries over** (C1/C2/H1-H3 unchanged).
 
+## Final Build update (boot-chain repair; ISO still BLOCKED)
+
+The Final Build audit found and repaired three probable first-boot
+breakers that unit tests had not caught: (1) the ISO used a
+dracut/Fedora layout (`LiveOS/squashfs.img`, `rd.live.image`) while
+the image ships Debian live-boot — now unified on
+`live/filesystem.squashfs` + `boot=live components`; (2) the
+`dracut` metapackage conflicted with `initramfs-tools` (required by
+`live-boot-initramfs-tools`) — replaced; (3) the baked-in locked
+`liveuser` could not autologin — live-config now creates
+`liveuser` at boot in the overlay only (`user-setup` +
+`username=liveuser`). The ISO verifier also had an off-by-one
+ISO9660 name offset and no Rock Ridge `NM` handling; both fixed
+and fixture-tested. Local regression: **891/891 PASS**.
+
+Still true, unchanged: **no ISO has been built or boot-tested**
+(this sandbox has no Docker/debootstrap/xorriso/QEMU and Debian
+mirror egress fails; GitHub Actions is disabled account-side, so
+the workflow has 0 runs). UEFI/BIOS boot, live desktop, Calamares
+install, installed first boot, Secure Boot chain, and all GUI
+rendering remain **NOT TESTED**. Exact capable-host steps:
+`docs/DAYO-OS-FINAL-BUILD-REPORT.md` §5. Formal status:
+**NOT READY**.
+

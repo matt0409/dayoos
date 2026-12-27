@@ -89,6 +89,16 @@ done
 # Copy any locally built .debs into the rootfs and install everything.
 mkdir -p "$ROOTFS/dayoos-debs"
 find "$SRC/packages" -name '*.deb' -exec cp {} "$ROOTFS/dayoos-debs/" \; 2>/dev/null || true
+# Fail loudly instead of shipping an ISO silently missing a Dayo
+# component whose .deb failed to build above.
+for _p in $(grep -v '^[[:space:]#]' "$PACKAGES_LIST" \
+              | grep -E '^[[:space:]]*dayoos-' \
+              | tr -d ' \r'); do
+    ls "$ROOTFS/dayoos-debs/${_p}_"*.deb >/dev/null 2>&1 || {
+        echo "ERROR: Dayo meta-package $_p did not build (.deb missing) — aborting rather than shipping an incomplete ISO." >&2
+        exit 1
+    }
+done
 
 # The dayoos-* meta-packages are built locally above, so keep them out of
 # the remote apt line and install the .debs separately below.
@@ -158,10 +168,10 @@ if [ -f "$SRC/branding/wallpaper.png" ]; then
 fi
 
 # ---------------------------------------------------------------- squashfs
-log "Squashing rootfs → LiveOS/squashfs.img…"
+log "Squashing rootfs → live/filesystem.squashfs…"
 rm -rf "$TREE" "$SQUASH"
-mkdir -p "$TREE/LiveOS" "$TREE/live" "$TREE/boot/grub" "$SQUASH"
-mksquashfs "$ROOTFS" "$TREE/LiveOS/squashfs.img" \
+mkdir -p "$TREE/live" "$TREE/boot/grub" "$SQUASH"
+mksquashfs "$ROOTFS" "$TREE/live/filesystem.squashfs" \
     -comp zstd -Xcompression-level 19 -b 1M -noappend -quiet
 
 # Kernel + initrd from the installed system.

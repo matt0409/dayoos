@@ -14,8 +14,27 @@ release manifest — a development build is never labelled stable.
 - **Not released.** 1.0.0 "Aurora" is in preparation: components are
   implemented and unit-tested, but no ISO has yet been built and
   boot-tested on a capable host. See `docs/KNOWN-LIMITATIONS.md`
-  and `docs/DAYO-OS-PHASE16-RELEASE-REPORT.md` before relying on
+  and `docs/DAYO-OS-FINAL-BUILD-REPORT.md` before relying on
   any of this. No download artifacts exist yet.
+
+### Fixed (Final Build — boot-chain repair, no new features)
+
+- Unified the live-boot dialect on Debian `live-boot`/`live-config`:
+  payload `live/filesystem.squashfs`, cmdline
+  `boot=live components live-media-path=/live username=liveuser
+  hostname=DAYOOS` (was dracut/Fedora `LiveOS/squashfs.img` +
+  `rd.live.image`, which the shipped initramfs would not boot).
+- Replaced the conflicting `dracut` metapackage with
+  `initramfs-tools` and made `live-boot-initramfs-tools` explicit
+  in both ISO package lists (SBOMs: trixie 130 / resolute 129).
+- Live user is now created at boot by live-config (`user-setup` +
+  `username=liveuser`) in the overlay only, instead of a locked
+  account baked into the squashfs; remove-liveuser safeguard
+  hardened. ISO verifier fixed (ISO9660 name offsets + Rock Ridge
+  `NM` names). `build.sh` fails loudly if a Dayo meta-package
+  `.deb` fails to build. Full local regression: 891/891 PASS.
+  ISO generation remains BLOCKED in the audit sandbox / disabled
+  Actions — see `docs/DAYO-OS-FINAL-BUILD-REPORT.md`.
 
 ### Added (Phase 29 — Virtualization, Containers & Sandbox Environment)
 
